@@ -1,0 +1,162 @@
+package planning
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Jason-skd/play-pair-rev/internal/fault"
+	"github.com/Jason-skd/play-pair-rev/internal/plan"
+)
+
+type memoryRepo struct {
+	mu    sync.Mutex
+	state State
+}
+
+func clone(s State) State {
+	data, _ := json.Marshal(s)
+	var copy State
+	_ = json.Unmarshal(data, &copy)
+	return copy
+}
+func (r *memoryRepo) GetPlanning(_ context.Context, owner, id string) (string, State, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if owner != "owner" || id != "trip" {
+		return "", State{}, fault.NotFound
+	}
+	return "idea", clone(r.state), nil
+}
+func (r *memoryRepo) MutatePlanning(ctx context.Context, owner, id string, rev int64, f func(*State) error) (State, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return State{}, err
+	}
+	if owner != "owner" || id != "trip" {
+		return State{}, fault.NotFound
+	}
+	if rev != r.state.Revision {
+		return State{}, fault.Conflict
+	}
+	next := clone(r.state)
+	if err := f(&next); err != nil {
+		return State{}, err
+	}
+	next.Revision++
+	r.state = next
+	return clone(next), nil
+}
+
+type generatorFunc func(context.Context, Input) (Output, error)
+
+func (f generatorFunc) Generate(ctx context.Context, in Input) (Output, error) { return f(ctx, in) }
+func draft(t *testing.T) *plan.Draft {
+	t.Helper()
+	data, err := os.ReadFile("../plan/testdata/daytrip.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d plan.Draft
+	if err := json.Unmarshal(data, &d); err != nil {
+		t.Fatal(err)
+	}
+	return &d
+}
+func TestDiscussionConfirmationPublication(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	s := New(r, generatorFunc(func(_ context.Context, in Input) (Output, error) {
+		if len(in.Messages) != 1 || in.Messages[0].Role != "user" {
+			t.Fatal(in)
+		}
+		return Output{Reply: "请确认预算", Draft: draft(t)}, nil
+	}), time.Second)
+	state, err := s.Discuss(t.Context(), "owner", "trip", 1, "去杭州")
+	if err != nil || state.Revision != 3 || len(state.Problems) != 0 {
+		t.Fatalf("%+v %v", state, err)
+	}
+	if _, err := s.Publish(t.Context(), "owner", "trip", 3); !errors.Is(err, fault.Conflict) {
+		t.Fatal(err)
+	}
+	if _, err := s.Confirm(t.Context(), "owner", "trip", 3, []string{"unknown"}); !errors.Is(err, fault.Invalid) {
+		t.Fatal(err)
+	}
+	state, err = s.Confirm(t.Context(), "owner", "trip", 3, []string{"budget"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err = s.Publish(t.Context(), "owner", "trip", state.Revision)
+	if err != nil || state.Published == nil {
+		t.Fatalf("%+v %v", state, err)
+	}
+	again, err := s.Publish(t.Context(), "owner", "trip", 1)
+	if err != nil || !again.Published.PublishedAt.Equal(state.Published.PublishedAt) {
+		t.Fatal(err)
+	}
+	if _, err := s.Discuss(t.Context(), "owner", "trip", state.Revision, "改一下"); !errors.Is(err, fault.Conflict) {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(t.Context(), "other", "trip"); !errors.Is(err, fault.NotFound) {
+		t.Fatal(err)
+	}
+}
+func TestFailedGenerationKeepsInputAndBlocksPublication(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1, Draft: draft(t), Confirmed: []string{"budget"}}}
+	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { return Output{}, fault.Unavailable }), time.Second)
+	if _, err := s.Discuss(t.Context(), "owner", "trip", 1, "换日期"); !errors.Is(err, fault.Unavailable) {
+		t.Fatal(err)
+	}
+	state, _ := s.Get(t.Context(), "owner", "trip")
+	if len(state.Messages) != 1 || state.Revision != 2 || len(state.Confirmed) != 0 {
+		t.Fatal(state)
+	}
+	if _, err := s.Publish(t.Context(), "owner", "trip", 2); !errors.Is(err, fault.Conflict) {
+		t.Fatal(err)
+	}
+}
+func TestLateGenerationCannotOverwriteNewInput(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	s := New(r, generatorFunc(func(ctx context.Context, _ Input) (Output, error) {
+		close(entered)
+		select {
+		case <-release:
+			return Output{Reply: "old", Draft: draft(t)}, nil
+		case <-ctx.Done():
+			return Output{}, ctx.Err()
+		}
+	}), time.Second)
+	done := make(chan error, 1)
+	go func() { _, err := s.Discuss(t.Context(), "owner", "trip", 1, "old"); done <- err }()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("generation did not start")
+	}
+	_, err := r.MutatePlanning(t.Context(), "owner", "trip", 2, func(state *State) error {
+		state.Messages = append(state.Messages, Message{Role: "user", Content: "new"})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	select {
+	case err := <-done:
+		if !errors.Is(err, fault.Conflict) {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("generation did not finish")
+	}
+	state, _ := s.Get(t.Context(), "owner", "trip")
+	if state.Draft != nil || state.Messages[len(state.Messages)-1].Content != "new" {
+		t.Fatal(state)
+	}
+}

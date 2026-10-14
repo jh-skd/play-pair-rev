@@ -82,9 +82,6 @@ func TestStoreIntegration(t *testing.T) {
 func TestMigrationsIntegration(t *testing.T) {
 	ctx, databaseURL, conn := testDatabase(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	if err := Migrate(ctx, databaseURL, "up", logger); err != nil {
-		t.Fatal(err)
-	}
 	files := fstest.MapFS{
 		"00001_test.sql": {Data: []byte("-- +goose Up\nCREATE TABLE migration_test (id bigint PRIMARY KEY);\n-- +goose Down\nDROP TABLE migration_test;\n")},
 	}
