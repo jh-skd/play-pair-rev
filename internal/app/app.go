@@ -1,0 +1,101 @@
+// Package app assembles capabilities and owns the process resource lifecycle.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"sync/atomic"
+	"time"
+
+	"github.com/Jason-skd/play-pair-rev/internal/api"
+	"github.com/Jason-skd/play-pair-rev/internal/db"
+)
+
+// Run loads configuration and serves until cancellation or a server failure.
+func Run(ctx context.Context, logger *slog.Logger) error {
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	startupCtx, cancel := context.WithTimeout(ctx, cfg.startupTimeout)
+	store, err := db.Open(startupCtx, cfg.databaseURL)
+	cancel()
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.httpAddr)
+	if err != nil {
+		return fmt.Errorf("listen for HTTP: %w", err)
+	}
+	return serve(ctx, listener, cfg, store, logger)
+}
+
+type readiness struct {
+	checker  api.ReadinessChecker
+	stopping atomic.Bool
+}
+
+func (r *readiness) CheckReady(ctx context.Context) error {
+	if r.stopping.Load() {
+		return errors.New("server is shutting down")
+	}
+	return r.checker.CheckReady(ctx)
+}
+
+func serve(ctx context.Context, listener net.Listener, cfg config, checker api.ReadinessChecker, logger *slog.Logger) error {
+	defer listener.Close()
+	ready := &readiness{checker: checker}
+	server := &http.Server{
+		Handler:           api.New(ready, cfg.readyTimeout, logger),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      cfg.readyTimeout + 10*time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
+	}
+	result := make(chan error, 1)
+	go func() { result <- server.Serve(listener) }()
+	logger.Info("HTTP server started", "address", listener.Addr().String())
+	select {
+	case err := <-result:
+		ready.stopping.Store(true)
+		_ = server.Close()
+		return fmt.Errorf("serve HTTP: %w", err)
+	case <-ctx.Done():
+		ready.stopping.Store(true)
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.shutdownTimeout)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		_ = server.Close()
+		<-result
+		return fmt.Errorf("shut down HTTP: %w", err)
+	}
+	if err := <-result; !errors.Is(err, http.ErrServerClosed) {
+		return fmt.Errorf("serve HTTP: %w", err)
+	}
+	logger.Info("HTTP server stopped")
+	return nil
+}
+
+// Migrate is the composition entry for the separate migration process.
+func Migrate(ctx context.Context, command string, logger *slog.Logger) error {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	timeout, err := durationEnv("MIGRATION_TIMEOUT", time.Minute)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return db.Migrate(ctx, databaseURL, command, logger)
+}

@@ -1,0 +1,63 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"strconv"
+	"time"
+)
+
+type config struct {
+	httpAddr        string
+	databaseURL     string
+	startupTimeout  time.Duration
+	readyTimeout    time.Duration
+	shutdownTimeout time.Duration
+}
+
+func loadConfig() (config, error) {
+	cfg := config{httpAddr: ":8080", databaseURL: os.Getenv("DATABASE_URL")}
+	if cfg.databaseURL == "" {
+		return config{}, errors.New("DATABASE_URL is required")
+	}
+	if value, set := os.LookupEnv("HTTP_ADDR"); set {
+		cfg.httpAddr = value
+	}
+	_, port, err := net.SplitHostPort(cfg.httpAddr)
+	if err != nil {
+		return config{}, errors.New("HTTP_ADDR must be host:port")
+	}
+	portNumber, err := strconv.Atoi(port)
+	if err != nil || portNumber < 1 || portNumber > 65535 {
+		return config{}, errors.New("HTTP_ADDR must contain a port between 1 and 65535")
+	}
+	for _, setting := range []struct {
+		name     string
+		fallback time.Duration
+		target   *time.Duration
+	}{
+		{"STARTUP_TIMEOUT", 5 * time.Second, &cfg.startupTimeout},
+		{"READY_TIMEOUT", time.Second, &cfg.readyTimeout},
+		{"SHUTDOWN_TIMEOUT", 10 * time.Second, &cfg.shutdownTimeout},
+	} {
+		*setting.target, err = durationEnv(setting.name, setting.fallback)
+		if err != nil {
+			return config{}, err
+		}
+	}
+	return cfg, nil
+}
+
+func durationEnv(name string, fallback time.Duration) (time.Duration, error) {
+	value, set := os.LookupEnv(name)
+	if !set {
+		return fallback, nil
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil || duration <= 0 {
+		return 0, fmt.Errorf("%s must be a positive duration", name)
+	}
+	return duration, nil
+}

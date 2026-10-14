@@ -156,11 +156,11 @@
 
 ### 版本与交付
 
-- Issue 驱动的 PR 按 `develop` 实际合并顺序递增 `vX.Y.Z`；普通 PR 递增 Z，与 ROADMAP 章节顺序无关，M1 完成前使用 `v0.0.Z`。
+- Issue 驱动的 PR 按 `main` 实际合并顺序递增 `vX.Y.Z`；普通 PR 递增 Z，与 ROADMAP 章节顺序无关，M1 完成前使用 `v0.0.Z`。
 - M1 - Mn 按序完成时分别使用 `v0.1.0`–`v0.n.0`，递增 Y 并重置 Z；当前 ROADMAP 的 alpha 规划全部完成时使用 `v1.0.0`。
 - PR 合并关闭后，tag 指向 Merge commit；打 tag 前若紧接相关紧急修复或修复分支，合并记录该修复链并将 tag 打在最后一个修复的 Merge commit 上。已创建的 tag 不移动。
 - 非 Issue 驱动的合并以 Merge commit hash 索引 ROADMAP 和 CHANGELOG，不创建版本 tag；ROADMAP 在实际完成章节下事后补记 tag/hash，不预分配版本。
 
 ### 文档收尾
 
-- 合并收尾（有 tag 时在打 tag 后），在 `develop` 直接产生一次 docs 提交，同步 ROADMAP、CHANGELOG 并核对 README；三者的当前状态与索引必须反映当时 `develop` 的真实状况。该 docs 提交不再触发产品 tag。
+- 合并收尾（有 tag 时在打 tag 后），在 `main` 直接产生一次 docs 提交，同步 ROADMAP、CHANGELOG 并核对 README；三者的当前状态与索引必须反映当时 `main` 的真实状况。该 docs 提交不再触发产品 tag。

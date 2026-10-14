@@ -1,0 +1,57 @@
+package app
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func configEnv(t *testing.T) {
+	t.Helper()
+	for name, value := range map[string]string{
+		"DATABASE_URL": "postgres://localhost/playpair",
+		"HTTP_ADDR":    ":8080", "STARTUP_TIMEOUT": "5s", "READY_TIMEOUT": "1s", "SHUTDOWN_TIMEOUT": "10s",
+	} {
+		t.Setenv(name, value)
+	}
+}
+
+func TestLoadConfig(t *testing.T) {
+	configEnv(t)
+	t.Setenv("HTTP_ADDR", "127.0.0.1:9090")
+	t.Setenv("READY_TIMEOUT", "250ms")
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.httpAddr != "127.0.0.1:9090" || cfg.readyTimeout != 250*time.Millisecond {
+		t.Fatalf("unexpected HTTP configuration: %q %v", cfg.httpAddr, cfg.readyTimeout)
+	}
+}
+
+func TestLoadConfigRejectsInvalidSettings(t *testing.T) {
+	for _, test := range []struct{ name, value string }{
+		{"DATABASE_URL", ""}, {"HTTP_ADDR", "localhost"}, {"HTTP_ADDR", ":0"},
+		{"HTTP_ADDR", ":65536"}, {"HTTP_ADDR", ":http"}, {"HTTP_ADDR", ""},
+		{"STARTUP_TIMEOUT", "0s"}, {"READY_TIMEOUT", "-1s"}, {"SHUTDOWN_TIMEOUT", "bad"},
+	} {
+		t.Run(test.name+"="+test.value, func(t *testing.T) {
+			configEnv(t)
+			t.Setenv(test.name, test.value)
+			_, err := loadConfig()
+			if err == nil || !strings.Contains(err.Error(), test.name) {
+				t.Fatalf("error = %v; want error naming %s", err, test.name)
+			}
+		})
+	}
+}
+
+func TestDurationEnv(t *testing.T) {
+	if got, err := durationEnv("PLAYPAIR_TEST_UNSET_DURATION", 3*time.Second); err != nil || got != 3*time.Second {
+		t.Fatalf("default duration = %v, %v", got, err)
+	}
+	t.Setenv("MIGRATION_TIMEOUT", "")
+	if _, err := durationEnv("MIGRATION_TIMEOUT", time.Minute); err == nil {
+		t.Fatal("empty duration must be rejected")
+	}
+}
