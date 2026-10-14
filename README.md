@@ -34,6 +34,8 @@ make migrate
 make run
 ```
 
+配置、探针契约、迁移操作与镜像下载来源见 [CHANGELOG.md](CHANGELOG.md)。
+
 ## 开发验证
 
 ```sh
@@ -48,6 +50,7 @@ TEST_DATABASE_URL='postgres://playpair:playpair@127.0.0.1:5432/playpair?sslmode=
 
 ## 文档索引
 
+- [CHANGELOG.md](CHANGELOG.md)：版本变化、配置与运行细节。
 - [ROADMAP.md](ROADMAP.md)：产品目标、里程碑与验收要求。
 - [迁移源说明](internal/db/migrations/README.md)：数据库结构与迁移源的维护方式。
 - [项目框架说明](docs/PlayPair_1.0_模块化框架说明.docx)：产品框架原始资料。
