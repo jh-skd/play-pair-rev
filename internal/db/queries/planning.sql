@@ -8,5 +8,5 @@ WHERE owner_id = $1 AND id = $2 RETURNING *;
 -- name: GetVersion :one
 SELECT * FROM plan_versions WHERE trip_id = $1;
 
--- name: CreateVersion :exec
-INSERT INTO plan_versions (trip_id, publisher_id, payload, published_at) VALUES ($1, $2, $3, $4);
+-- name: CreateVersion :one
+INSERT INTO plan_versions (trip_id, publisher_id, payload, published_at) VALUES ($1, $2, $3, $4) RETURNING *;

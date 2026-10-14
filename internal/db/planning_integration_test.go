@@ -151,6 +151,21 @@ func TestPlanningTransactionsIntegration(t *testing.T) {
 	if success != 1 || conflict != 1 {
 		t.Fatalf("success=%d conflict=%d", success, conflict)
 	}
+	third, err := trips.Create(ctx, owner.ID, "timestamp precision")
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := store.MutatePlanning(ctx, owner.ID, third.ID, 1, func(state *planning.State) error {
+		state.Published = &planning.Version{Number: 1, Draft: d, Confirmed: []string{"budget"}, PublisherID: owner.ID, PublishedAt: time.Date(2026, 10, 14, 8, 0, 0, 123456789, time.UTC)}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, read, err := store.GetPlanning(ctx, owner.ID, third.ID)
+	if err != nil || !created.Published.PublishedAt.Equal(read.Published.PublishedAt) {
+		t.Fatalf("publication timestamp changed: %v %v", created.Published, err)
+	}
 }
 func TestProductionMigrationsRoundTripIntegration(t *testing.T) {
 	ctx, url, conn := testDatabase(t)

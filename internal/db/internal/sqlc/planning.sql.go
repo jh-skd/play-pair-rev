@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const createVersion = `-- name: CreateVersion :exec
-INSERT INTO plan_versions (trip_id, publisher_id, payload, published_at) VALUES ($1, $2, $3, $4)
+const createVersion = `-- name: CreateVersion :one
+INSERT INTO plan_versions (trip_id, publisher_id, payload, published_at) VALUES ($1, $2, $3, $4) RETURNING trip_id, publisher_id, payload, published_at
 `
 
 type CreateVersionParams struct {
@@ -22,14 +22,21 @@ type CreateVersionParams struct {
 	PublishedAt pgtype.Timestamptz
 }
 
-func (q *Queries) CreateVersion(ctx context.Context, arg CreateVersionParams) error {
-	_, err := q.db.Exec(ctx, createVersion,
+func (q *Queries) CreateVersion(ctx context.Context, arg CreateVersionParams) (PlanVersion, error) {
+	row := q.db.QueryRow(ctx, createVersion,
 		arg.TripID,
 		arg.PublisherID,
 		arg.Payload,
 		arg.PublishedAt,
 	)
-	return err
+	var i PlanVersion
+	err := row.Scan(
+		&i.TripID,
+		&i.PublisherID,
+		&i.Payload,
+		&i.PublishedAt,
+	)
+	return i, err
 }
 
 const getVersion = `-- name: GetVersion :one

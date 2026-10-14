@@ -111,10 +111,13 @@ func (s *Store) MutatePlanning(ctx context.Context, owner, id string, revision i
 		if err != nil {
 			return state, fmt.Errorf("encode version: %w", err)
 		}
-		err = q.CreateVersion(ctx, sqlc.CreateVersionParams{TripID: id, PublisherID: owner, Payload: data, PublishedAt: pgtype.Timestamptz{Time: version.PublishedAt, Valid: true}})
+		saved, err := q.CreateVersion(ctx, sqlc.CreateVersionParams{TripID: id, PublisherID: owner, Payload: data, PublishedAt: pgtype.Timestamptz{Time: version.PublishedAt, Valid: true}})
 		if err != nil {
 			return state, databaseError(err)
 		}
+		// PostgreSQL timestamps have microsecond precision. Return the persisted value
+		// so the initial response equals subsequent reads and idempotent publications.
+		version.PublishedAt = saved.PublishedAt.Time
 	}
 	state.Published = version
 	return state, databaseError(tx.Commit(ctx))
