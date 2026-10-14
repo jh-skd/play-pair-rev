@@ -7,9 +7,14 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
 
 // ReadinessChecker is the capability required by the readiness endpoint.
@@ -17,12 +22,57 @@ type ReadinessChecker interface {
 	CheckReady(context.Context) error
 }
 
-// New constructs the HTTP handler. The caller owns checker and its lifetime.
-func New(checker ReadinessChecker, timeout time.Duration, logger *slog.Logger) http.Handler {
+type Dependencies struct {
+	Ready          ReadinessChecker
+	ReadyTimeout   time.Duration
+	Logger         *slog.Logger
+	Users          Users
+	Trips          Trips
+	Planning       Planning
+	RequestTimeout time.Duration
+}
+
+type Planning interface {
+	Get(context.Context, string, string) (planning.State, error)
+	Discuss(context.Context, string, string, int64, string) (planning.State, error)
+	Confirm(context.Context, string, string, int64, []string) (planning.State, error)
+	Publish(context.Context, string, string, int64) (planning.State, error)
+}
+
+type Users interface {
+	Register(context.Context, string, string) (user.User, error)
+	Login(context.Context, string, string) (user.Session, error)
+	Authenticate(context.Context, string) (user.User, error)
+	Logout(context.Context, string) error
+}
+
+type Trips interface {
+	Create(context.Context, string, string) (trip.Trip, error)
+	Get(context.Context, string, string) (trip.Trip, error)
+	List(context.Context, string, int32, int32) ([]trip.Trip, error)
+	UpdateIdea(context.Context, string, string, int64, string) (trip.Trip, error)
+}
+
+// New constructs the HTTP handler. The caller owns its dependencies.
+func New(deps Dependencies) http.Handler {
+	checker, timeout, logger := deps.Ready, deps.ReadyTimeout, deps.Logger
 	router := gin.New()
 	router.HandleMethodNotAllowed = true
 	router.RedirectTrailingSlash = false
 	router.RedirectFixedPath = false
+	router.Use(func(c *gin.Context) {
+		timeout := deps.RequestTimeout
+		if timeout <= 0 {
+			timeout = 2 * time.Minute
+		}
+		if !strings.HasSuffix(c.Request.URL.Path, "/messages") {
+			timeout = min(timeout, 15*time.Second)
+		}
+		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)
+		defer cancel()
+		c.Request = c.Request.WithContext(ctx)
+		c.Next()
+	})
 	router.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, recovered any) {
 		logger.ErrorContext(c.Request.Context(), "request panicked", "panic", recovered, "stack", string(debug.Stack()))
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal_server_error"})
@@ -31,7 +81,7 @@ func New(checker ReadinessChecker, timeout time.Duration, logger *slog.Logger) h
 		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
 	})
 	router.NoMethod(func(c *gin.Context) {
-		c.Header("Allow", http.MethodGet)
+		c.Header("Allow", allowedMethods(router.Routes(), c.Request.URL.Path))
 		c.JSON(http.StatusMethodNotAllowed, gin.H{"error": "method_not_allowed"})
 	})
 	router.GET("/health", func(c *gin.Context) {
@@ -49,5 +99,6 @@ func New(checker ReadinessChecker, timeout time.Duration, logger *slog.Logger) h
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ready"})
 	})
+	registerBusiness(router, deps)
 	return router
 }

@@ -15,12 +15,22 @@ type config struct {
 	startupTimeout  time.Duration
 	readyTimeout    time.Duration
 	shutdownTimeout time.Duration
+	planningTimeout time.Duration
+	deepseekKey     string
+	tavilyKey       string
 }
 
 func loadConfig() (config, error) {
 	cfg := config{httpAddr: ":8080", databaseURL: os.Getenv("DATABASE_URL")}
 	if cfg.databaseURL == "" {
 		return config{}, errors.New("DATABASE_URL is required")
+	}
+	cfg.deepseekKey, cfg.tavilyKey = os.Getenv("DEEPSEEK_API_KEY"), os.Getenv("TAVILY_API_KEY")
+	if cfg.deepseekKey == "" {
+		return config{}, errors.New("DEEPSEEK_API_KEY is required")
+	}
+	if cfg.tavilyKey == "" {
+		return config{}, errors.New("TAVILY_API_KEY is required")
 	}
 	if value, set := os.LookupEnv("HTTP_ADDR"); set {
 		cfg.httpAddr = value
@@ -41,11 +51,15 @@ func loadConfig() (config, error) {
 		{"STARTUP_TIMEOUT", 5 * time.Second, &cfg.startupTimeout},
 		{"READY_TIMEOUT", time.Second, &cfg.readyTimeout},
 		{"SHUTDOWN_TIMEOUT", 10 * time.Second, &cfg.shutdownTimeout},
+		{"PLANNING_TIMEOUT", 2 * time.Minute, &cfg.planningTimeout},
 	} {
 		*setting.target, err = durationEnv(setting.name, setting.fallback)
 		if err != nil {
 			return config{}, err
 		}
+	}
+	if cfg.planningTimeout > 5*time.Minute {
+		return config{}, errors.New("PLANNING_TIMEOUT must not exceed 5m")
 	}
 	return cfg, nil
 }

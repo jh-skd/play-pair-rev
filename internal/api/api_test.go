@@ -17,10 +17,10 @@ type readinessFunc func(context.Context) error
 func (f readinessFunc) CheckReady(ctx context.Context) error { return f(ctx) }
 
 func TestHealthDoesNotCheckDependencies(t *testing.T) {
-	handler := New(readinessFunc(func(context.Context) error {
+	handler := New(Dependencies{Ready: readinessFunc(func(context.Context) error {
 		t.Fatal("health must not check the database")
 		return nil
-	}), time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}), ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/health", nil))
 	assertResponse(t, response, http.StatusOK, `{"status":"ok"}`)
@@ -41,7 +41,7 @@ func TestReadiness(t *testing.T) {
 		{"timeout", func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }, 503, `{"status":"not_ready"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			handler := New(test.check, 20*time.Millisecond, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			handler := New(Dependencies{Ready: test.check, ReadyTimeout: 20 * time.Millisecond, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/ready", nil))
 			assertResponse(t, response, test.status, test.body)
@@ -54,13 +54,13 @@ func TestReadiness(t *testing.T) {
 
 func TestReadinessPropagatesRequestCancellation(t *testing.T) {
 	called := false
-	handler := New(readinessFunc(func(ctx context.Context) error {
+	handler := New(Dependencies{Ready: readinessFunc(func(ctx context.Context) error {
 		called = true
 		if !errors.Is(ctx.Err(), context.Canceled) {
 			t.Fatalf("context error = %v", ctx.Err())
 		}
 		return ctx.Err()
-	}), time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	}), ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	response := httptest.NewRecorder()
@@ -72,8 +72,7 @@ func TestReadinessPropagatesRequestCancellation(t *testing.T) {
 }
 
 func TestRouting(t *testing.T) {
-	handler := New(readinessFunc(func(context.Context) error { return nil }), time.Second,
-		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := New(Dependencies{Ready: readinessFunc(func(context.Context) error { return nil }), ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	for _, test := range []struct {
 		method string
 		path   string
@@ -97,8 +96,7 @@ func TestRouting(t *testing.T) {
 }
 
 func TestRecoveryDoesNotExposePanic(t *testing.T) {
-	handler := New(readinessFunc(func(context.Context) error { panic("private details") }), time.Second,
-		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	handler := New(Dependencies{Ready: readinessFunc(func(context.Context) error { panic("private details") }), ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/ready", nil))
 	assertResponse(t, response, 500, `{"error":"internal_server_error"}`)

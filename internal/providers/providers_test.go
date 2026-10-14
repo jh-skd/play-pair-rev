@@ -1,0 +1,167 @@
+package providers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Jason-skd/play-pair-rev/internal/fault"
+	"github.com/Jason-skd/play-pair-rev/internal/plan"
+	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	sdk "github.com/cohesion-org/deepseek-go"
+)
+
+type searchFunc func(context.Context, string) ([]plan.Source, error)
+
+func (f searchFunc) Search(ctx context.Context, q string) ([]plan.Source, error) { return f(ctx, q) }
+func modelServer(t *testing.T, handler http.HandlerFunc, search Searcher) *DeepSeek {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	p, err := NewDeepSeek("test-key", server.Client(), search, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.client.BaseURL = server.URL + "/"
+	return p
+}
+func completion(w http.ResponseWriter, message sdk.Message, finish string) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(sdk.ChatCompletionResponse{ID: "response", Choices: []sdk.Choice{{Message: message, FinishReason: finish}}})
+}
+func TestModelSearchProvenance(t *testing.T) {
+	calls, searches := 0, 0
+	p := modelServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Path != "/chat/completions" || r.Header.Get("Authorization") != "Bearer test-key" {
+			t.Error("SDK protocol")
+		}
+		var req sdk.ChatCompletionRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		if req.Model != "deepseek-flash" || req.ResponseFormat.Type != "json_object" || req.Thinking.Type != "disabled" {
+			t.Error("model configuration")
+		}
+		if calls == 1 {
+			completion(w, sdk.Message{Role: "assistant", ToolCalls: []sdk.ToolCall{{ID: "search-1", Type: "function", Function: sdk.ToolCallFunction{Name: "search_web", Arguments: `{"query":"杭州开放时间"}`}}}}, "tool_calls")
+			return
+		}
+		if req.Messages[len(req.Messages)-1].Role != "tool" || req.Messages[len(req.Messages)-1].ToolCallID != "search-1" {
+			t.Error("missing tool response")
+		}
+		completion(w, sdk.Message{Role: "assistant", Content: `{"reply":"已找到依据，票务仍需核实","draft":{"sources":[{"url":"https://fabricated.example"}],"facts":[{"claim":"开放时间","source_urls":["https://official.example/hours"],"pending":false,"note":""},{"claim":"余票","source_urls":["https://fabricated.example"],"pending":false,"note":""}]}}`}, "stop")
+	}, searchFunc(func(_ context.Context, q string) ([]plan.Source, error) {
+		searches++
+		if q != "杭州开放时间" {
+			t.Fatal(q)
+		}
+		return []plan.Source{{URL: "https://official.example/hours", Title: "营业信息", Excerpt: "9–17时", RetrievedAt: time.Now().UTC()}}, nil
+	}))
+	output, err := p.Generate(t.Context(), planning.Input{Idea: "去杭州"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || searches != 1 || len(output.Draft.Sources) != 1 || output.Draft.Sources[0].URL != "https://official.example/hours" || output.Draft.Facts[0].Pending || !output.Draft.Facts[1].Pending || len(output.Draft.Facts[1].SourceURLs) != 0 {
+		t.Fatalf("%+v", output)
+	}
+}
+func TestModelFailureBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		handler http.HandlerFunc
+		want    error
+	}{
+		{"rate limit", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(429)
+			_, _ = w.Write([]byte(`{"error":"secret"}`))
+		}, fault.RateLimited},
+		{"invalid JSON", func(w http.ResponseWriter, _ *http.Request) { completion(w, sdk.Message{Content: "not json"}, "stop") }, fault.Unavailable},
+		{"truncated output", func(w http.ResponseWriter, _ *http.Request) {
+			completion(w, sdk.Message{Content: `{"reply":"incomplete"}`}, "length")
+		}, fault.Unavailable},
+		{"tool budget", func(w http.ResponseWriter, _ *http.Request) {
+			calls := []sdk.ToolCall{}
+			for i := 0; i < 4; i++ {
+				calls = append(calls, sdk.ToolCall{ID: "x", Type: "function", Function: sdk.ToolCallFunction{Name: "search_web", Arguments: `{"query":"x"}`}})
+			}
+			completion(w, sdk.Message{ToolCalls: calls}, "tool_calls")
+		}, fault.Unavailable},
+		{"oversized response", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(strings.Repeat("x", (2<<20)+1))) }, fault.Unavailable},
+		{"unknown tool", func(w http.ResponseWriter, _ *http.Request) {
+			completion(w, sdk.Message{ToolCalls: []sdk.ToolCall{{ID: "x", Type: "function", Function: sdk.ToolCallFunction{Name: "exec", Arguments: `{}`}}}}, "tool_calls")
+		}, fault.Unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := modelServer(t, tc.handler, searchFunc(func(context.Context, string) ([]plan.Source, error) { t.Fatal("unexpected search"); return nil, nil }))
+			_, err := p.Generate(t.Context(), planning.Input{Idea: "x"})
+			if !errors.Is(err, tc.want) {
+				t.Fatal(err)
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatal("leaked response")
+			}
+		})
+	}
+}
+func TestSearchFailureIsVisibleToModel(t *testing.T) {
+	calls := 0
+	p := modelServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			completion(w, sdk.Message{ToolCalls: []sdk.ToolCall{{ID: "x", Type: "function", Function: sdk.ToolCallFunction{Name: "search_web", Arguments: `{"query":"hours"}`}}}}, "tool_calls")
+			return
+		}
+		var req sdk.ChatCompletionRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "search unavailable") {
+			t.Error("hidden search failure")
+		}
+		completion(w, sdk.Message{Content: `{"reply":"收到","draft":null}`}, "stop")
+	}, searchFunc(func(context.Context, string) ([]plan.Source, error) { return nil, fault.Unavailable }))
+	out, err := p.Generate(t.Context(), planning.Input{Idea: "x"})
+	if err != nil || out.Draft != nil || !strings.Contains(out.Reply, "搜索失败") {
+		t.Fatalf("%+v %v", out, err)
+	}
+}
+func TestTavilyProtocol(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer search-key" {
+			t.Error("search protocol")
+		}
+		var req map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req["search_depth"] != "basic" || req["max_results"] != float64(5) || req["include_answer"] != false {
+			t.Error(req)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]string{{"url": "https://official.example/info", "title": "title", "content": strings.Repeat("x", 4000)}, {"url": "file:///secret", "content": "bad"}}})
+	}))
+	defer server.Close()
+	s := NewTavily("search-key", server.Client())
+	s.endpoint = server.URL
+	sources, err := s.Search(t.Context(), "query")
+	if err != nil || len(sources) != 1 || len(sources[0].Excerpt) != 3000 || sources[0].RetrievedAt.IsZero() {
+		t.Fatalf("%v %v", sources, err)
+	}
+}
+func TestProviderCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	s := NewTavily("key", &http.Client{Timeout: time.Second})
+	if _, err := s.Search(ctx, "query"); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	p, err := NewDeepSeek("key", &http.Client{Timeout: time.Second}, s, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Generate(ctx, planning.Input{Idea: "x"}); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+}

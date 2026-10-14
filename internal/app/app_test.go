@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/Jason-skd/play-pair-rev/internal/api"
 )
 
 type readinessFunc func(context.Context) error
@@ -54,7 +56,9 @@ func TestServeShutdown(t *testing.T) {
 				cfg.shutdownTimeout = time.Second
 			}
 			served := make(chan error, 1)
-			go func() { served <- serve(ctx, listener, cfg, checker, slog.New(slog.NewTextHandler(io.Discard, nil))) }()
+			go func() {
+				served <- serve(ctx, listener, cfg, api.Dependencies{Ready: checker}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			}()
 			client := &http.Client{Timeout: 3 * time.Second}
 			defer client.CloseIdleConnections()
 			requested := make(chan error, 1)

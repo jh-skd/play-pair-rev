@@ -1,4 +1,4 @@
-.PHONY: run build fmt fmt-check vet test test-integration generate generate-check check up db-up down migrate
+.PHONY: run build fmt fmt-check vet test test-integration test-live generate generate-check check up db-up down migrate
 
 run:
 	GIN_MODE=release go run ./cmd/server
@@ -22,6 +22,9 @@ test:
 test-integration:
 	@test -n "$$TEST_DATABASE_URL" || { echo 'TEST_DATABASE_URL is required'; exit 1; }
 	go test -race -timeout 90s -tags=integration ./...
+
+test-live:
+	go test -timeout 180s -tags=live -run '^TestLiveProviders$$' ./internal/providers
 
 generate:
 	go tool sqlc generate
