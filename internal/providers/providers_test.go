@@ -46,7 +46,7 @@ func TestModelSearchProvenance(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		if req.Model != "deepseek-flash" || req.ResponseFormat.Type != "json_object" || req.Thinking.Type != "disabled" {
+		if req.Model != sdk.DeepSeekV4Flash || req.ResponseFormat.Type != "json_object" || req.Thinking.Type != "disabled" {
 			t.Error("model configuration")
 		}
 		if calls == 1 {
@@ -94,6 +94,10 @@ func TestModelFailureBoundaries(t *testing.T) {
 			completion(w, sdk.Message{ToolCalls: calls}, "tool_calls")
 		}, fault.Unavailable},
 		{"oversized response", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(strings.Repeat("x", (2<<20)+1))) }, fault.Unavailable},
+		{"bad gateway body", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = w.Write([]byte(`{"error":"secret"}`))
+		}, fault.Unavailable},
 		{"unknown tool", func(w http.ResponseWriter, _ *http.Request) {
 			completion(w, sdk.Message{ToolCalls: []sdk.ToolCall{{ID: "x", Type: "function", Function: sdk.ToolCallFunction{Name: "exec", Arguments: `{}`}}}}, "tool_calls")
 		}, fault.Unavailable},
@@ -123,12 +127,21 @@ func TestSearchFailureIsVisibleToModel(t *testing.T) {
 		if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "search unavailable") {
 			t.Error("hidden search failure")
 		}
-		completion(w, sdk.Message{Content: `{"reply":"收到","draft":null}`}, "stop")
+		completion(w, sdk.Message{Content: `{"reply":"收到","draft":{"title":"x"}}`}, "stop")
 	}, searchFunc(func(context.Context, string) ([]plan.Source, error) { return nil, fault.Unavailable }))
 	out, err := p.Generate(t.Context(), planning.Input{Idea: "x"})
-	if err != nil || out.Draft != nil || !strings.Contains(out.Reply, "搜索失败") {
+	if err != nil || out.Draft == nil || !strings.Contains(out.Reply, "搜索失败") || !containsProblem(out.Draft.Problems(), "unresolved: 联网依据尚未完整取得") {
 		t.Fatalf("%+v %v", out, err)
 	}
+}
+
+func containsProblem(problems []string, want string) bool {
+	for _, problem := range problems {
+		if problem == want {
+			return true
+		}
+	}
+	return false
 }
 func TestTavilyProtocol(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -150,6 +163,20 @@ func TestTavilyProtocol(t *testing.T) {
 		t.Fatalf("%v %v", sources, err)
 	}
 }
+func TestTavilyTransportErrorDoesNotExposeEndpoint(t *testing.T) {
+	s := NewTavily("secret-key", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("request to https://api.tavily.com failed with secret-key")
+	})})
+	_, err := s.Search(t.Context(), "query")
+	if !errors.Is(err, fault.Unavailable) || strings.Contains(err.Error(), "tavily.com") || strings.Contains(err.Error(), "secret-key") {
+		t.Fatalf("transport error = %v", err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 func TestProviderCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

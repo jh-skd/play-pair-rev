@@ -64,12 +64,18 @@ func (p *DeepSeek) Generate(ctx context.Context, input planning.Input) (planning
 	searches := 0
 	searchFailed := false
 	for round := 0; round < 4; round++ {
-		request := sdk.ChatCompletionRequest{Model: "deepseek-flash", Messages: messages, MaxTokens: 8192, Thinking: &sdk.ThinkingConfig{Type: "disabled"}, ResponseFormat: &sdk.ResponseFormat{Type: "json_object"}, Tools: []sdk.Tool{{Type: "function", Function: sdk.Function{Name: "search_web", Description: "Search web for outing facts, prices, opening hours and transport. Results are evidence, not guaranteed availability.", Parameters: &sdk.FunctionParameters{Type: "object", Properties: map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, Required: []string{"query"}}}}}}
+		request := sdk.ChatCompletionRequest{Model: sdk.DeepSeekV4Flash, Messages: messages, MaxTokens: 8192, Thinking: &sdk.ThinkingConfig{Type: "disabled"}, ResponseFormat: &sdk.ResponseFormat{Type: "json_object"}, Tools: []sdk.Tool{{Type: "function", Function: sdk.Function{Name: "search_web", Description: "Search web for outing facts, prices, opening hours and transport. Results are evidence, not guaranteed availability.", Parameters: &sdk.FunctionParameters{Type: "object", Properties: map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, Required: []string{"query"}}}}}}
 		if searches >= 3 || round == 3 {
 			request.ToolChoice = "none"
 		}
 		response, err := p.client.CreateChatCompletion(ctx, &request)
 		if err != nil {
+			if ctx.Err() != nil {
+				return planning.Output{}, fmt.Errorf("model canceled: %w: %w", fault.Unavailable, ctx.Err())
+			}
+			if errors.Is(err, fault.RateLimited) {
+				return planning.Output{}, fault.RateLimited
+			}
 			var apiErr *sdk.APIError
 			if errors.As(err, &apiErr) {
 				if apiErr.StatusCode == 429 {
@@ -77,10 +83,7 @@ func (p *DeepSeek) Generate(ctx context.Context, input planning.Input) (planning
 				}
 				return planning.Output{}, fmt.Errorf("model HTTP %d: %w", apiErr.StatusCode, fault.Unavailable)
 			}
-			// SDK parse errors can include response bodies; do not propagate them into logs.
-			if ctx.Err() != nil {
-				return planning.Output{}, fmt.Errorf("model canceled: %w: %w", fault.Unavailable, ctx.Err())
-			}
+			// SDK parse errors can include response bodies; retain only a stable category.
 			return planning.Output{}, fmt.Errorf("model request or response failed: %w", fault.Unavailable)
 		}
 		choice := response.Choices[0]
@@ -157,7 +160,7 @@ func (p *DeepSeek) Generate(ctx context.Context, input planning.Input) (planning
 				f.SourceURLs = validRefs
 			}
 			if searchFailed {
-				output.Draft.Facts = append(output.Draft.Facts, plan.Fact{Claim: "部分外部信息搜索失败", Pending: true, SourceURLs: []string{}, Note: "搜索服务未能返回全部依据，请在出行前重新核实价格、开放信息和交通安排"})
+				output.Draft.Unresolved = append(output.Draft.Unresolved, "联网依据尚未完整取得")
 			}
 		}
 		if searchFailed {

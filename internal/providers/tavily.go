@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -50,7 +51,13 @@ func (s *Tavily) Search(ctx context.Context, query string) ([]plan.Source, error
 	req.Header.Set("Authorization", "Bearer "+s.key)
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("search request: %w: %w", fault.Unavailable, err)
+		if errors.Is(err, fault.RateLimited) {
+			return nil, fault.RateLimited
+		}
+		if ctx.Err() != nil {
+			return nil, fmt.Errorf("search canceled: %w: %w", fault.Unavailable, ctx.Err())
+		}
+		return nil, fmt.Errorf("search request failed: %w", fault.Unavailable)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 429 {
