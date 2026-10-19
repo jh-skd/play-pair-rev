@@ -54,6 +54,14 @@ TEST_DATABASE_URL='postgres://playpair:playpair@127.0.0.1:5432/playpair?sslmode=
 配置两项供应商密钥后运行 `make test-live`，验证真实模型与联网搜索（会产生供应商费用）。
 此检查与 `make check` 分开；缺少密钥会失败。普通测试通过本地 HTTP 协议场景验证供应商 adapter。
 
+本地集成测试可以在未跟踪的 `.env.local` 中配置，再由 shell 显式加载：
+
+```sh
+TEST_DATABASE_URL='postgres://playpair:playpair@127.0.0.1:5432/playpair?sslmode=disable'
+```
+
+`.env.local` 已被 `.gitignore` 忽略，不要提交真实数据库地址或供应商密钥。
+
 ## 文档索引
 
 - [CHANGELOG.md](CHANGELOG.md)：版本变化、配置与运行细节。

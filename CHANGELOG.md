@@ -24,7 +24,7 @@ M1 交付纯后端 API：用户从任意不完整点子开始，与 AI 讨论形
 | `DEEPSEEK_API_KEY` | 应用必填，DeepSeek API 凭据 |
 | `TAVILY_API_KEY` | 应用必填，Tavily Search API 凭据 |
 | `PLANNING_TIMEOUT` | 默认 `2m`；正数 Go duration，最大 `5m`；约束一次讨论的保存、模型、搜索与结果保存 |
-| DeepSeek 模型 | `deepseek-flash`（DeepSeek-V4.1-Flash），关闭 thinking，JSON object 输出，最多 8192 输出 token |
+| DeepSeek 模型 | SDK 常量 `deepseek-v4-flash`（DeepSeek-V4.1-Flash），关闭 thinking，JSON object 输出，最多 8192 输出 token |
 | DeepSeek SDK | `github.com/cohesion-org/deepseek-go v1.4.0`，社区 Go SDK；复用模型协议与类型 |
 | Tavily | 标准库 HTTP adapter 调用 `https://api.tavily.com/search`；官方 SDK 目录提供 Python/JavaScript，未额外引入 Go SDK |
 | 搜索范围 | `basic`，每次最多 5 条结果、每条摘要最多 3000 字符；单次搜索最长 15 秒 |
@@ -64,7 +64,7 @@ DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自
 | `GET /trips/:id` | 项目 ID | 200：项目 |
 | `PUT /trips/:id/idea` | `revision`, `idea` | 200：更新后的项目；重置旧讨论、草稿和确认 |
 | `GET /trips/:id/planning` | 项目 ID | 200：规划状态 |
-| `POST /trips/:id/messages` | `revision`, `message` | 200：保存输入并生成回复后的规划状态 |
+| `POST /trips/:id/messages` | `revision`, `message` | 200：保存输入并生成回复后的规划状态；依赖失败时返回 `input_saved` 与最新 `revision` |
 | `PUT /trips/:id/assumptions` | `revision`, `assumption_ids` 数组 | 200：该草稿当前已确认的全部假设 ID；可用空数组撤销确认 |
 | `POST /trips/:id/plan` | `revision` | 200：显式发布或返回已有 V1 |
 | `GET /trips/:id/plan` | 项目 ID | 200：V1；未发布时 404 |
@@ -98,6 +98,8 @@ DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自
 用户输入先持久化，模型及搜索调用在数据库事务之外进行。模型失败/超时/取消时保留输入和旧草稿，
 旧草稿不可发布；通过读取规划状态取得新修订号，再发送下一条消息继续。晚到的 AI 结果遇到修订号变化返回 409，
 不会覆盖较新的输入。每项目最多保存约 80 条讨论消息，模型输入序列化上限 256 KiB；达到上限时可另建项目或修改点子重置讨论。
+讨论依赖失败返回 503、`input_saved: true` 和输入保存后的 `revision`；客户端应直接使用该修订号继续，
+不要用旧修订号重放原消息。只有模型结果提交成功后才返回 200。
 单进程最多同时处理 8 次 AI 讨论，超额返回 429。普通请求期限最多 15 秒，AI 请求由 `PLANNING_TIMEOUT` 约束；
 服务写超时比规划/就绪期限长 10 秒，关闭仍使用 `SHUTDOWN_TIMEOUT`。
 
@@ -114,19 +116,19 @@ DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自
 | 415 | `unsupported_media_type` | 写请求不是 JSON |
 | 422 | `invalid_input` | 业务输入无效、草稿不完整/有矛盾，或模型上下文过大 |
 | 429 | `rate_limited` | 注册/登录、模型供应商或 AI 并发限额 |
-| 503 | `dependency_unavailable` | 模型不可用、响应无效、工具超限或模型调用超时 |
+| 503 | `dependency_unavailable` | 模型或搜索不可用、响应无效、工具超限或调用超时；讨论入口同时返回 `input_saved` 与最新 `revision` |
 | 500 | `internal_server_error` | 数据库等其他内部失败；响应不泄露根因 |
 
-`make check` 已通过：格式、vet、构建、竞态测试、sqlc 同步和真实 PostgreSQL 集成。
+`make check` 需要 `TEST_DATABASE_URL`，覆盖格式、vet、构建、竞态测试、sqlc 同步和真实 PostgreSQL 集成。
 覆盖账号/会话生命周期、三个不完整点子样例、所有者隔离、草稿校验、确认、并发发布、修订冲突、
 迟到结果、失败后保留输入、发布后只读，以及生产迁移上下回滚。
 供应商测试使用本地 HTTP 服务验证 SDK 请求、工具结果回传、来源过滤、搜索失败提示、错误映射、取消和响应上限。
 `go mod verify`、`go mod tidy -diff` 与 Compose 配置校验通过。
-Docker 多阶段镜像构建通过，容器验证覆盖数据库迁移、就绪、非 root 运行、注册/登录、点子、规划读取与会话撤销，
-容器验证使用占位供应商密钥，未执行真实模型调用。
+容器验证在具备 Docker 环境时覆盖数据库迁移、就绪、非 root 运行、注册/登录、点子、规划读取与会话撤销；
+全程使用占位供应商密钥，不执行真实模型调用。
 
 `make test-live` 是独立的付费联网验证入口，调用真实 Tavily 与 DeepSeek 并要求模型执行搜索后返回带来源的草稿。
-本次运行因两项密钥缺失明确失败，未进行真实供应商请求；真实模型行为与端到端联网规划验收待收尾。
+真实模型行为与端到端联网规划验收仍待使用有效密钥验证；缺少密钥时该命令会明确失败。
 
 ## 39f23d3 — M1 数据与业务流程
 
