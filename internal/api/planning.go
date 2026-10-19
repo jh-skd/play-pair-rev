@@ -27,6 +27,10 @@ func registerPlanning(private *gin.RouterGroup, deps Dependencies) {
 		}
 		state, err := deps.Planning.Discuss(c.Request.Context(), owner(c), c.Param("id"), input.Revision, input.Message)
 		if err != nil {
+			if state.Revision > 0 {
+				respondDiscussionError(c, deps, state, err)
+				return
+			}
 			respondError(c, deps, err)
 			return
 		}

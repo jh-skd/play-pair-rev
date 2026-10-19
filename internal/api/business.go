@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
+	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 	"github.com/gin-gonic/gin"
 )
@@ -70,7 +71,7 @@ func decode(c *gin.Context, target any) bool {
 	return true
 }
 
-func respondError(c *gin.Context, deps Dependencies, err error) {
+func errorResponse(err error) (int, string) {
 	status, code := 500, "internal_server_error"
 	switch {
 	case errors.Is(err, fault.Invalid):
@@ -86,6 +87,11 @@ func respondError(c *gin.Context, deps Dependencies, err error) {
 	case errors.Is(err, fault.RateLimited):
 		status, code = 429, "rate_limited"
 	}
+	return status, code
+}
+
+func respondError(c *gin.Context, deps Dependencies, err error) {
+	status, code := errorResponse(err)
 	if status >= 500 {
 		deps.Logger.ErrorContext(c.Request.Context(), "request failed", "error", err)
 	}
@@ -93,6 +99,14 @@ func respondError(c *gin.Context, deps Dependencies, err error) {
 		c.Header("WWW-Authenticate", "Bearer")
 	}
 	c.AbortWithStatusJSON(status, gin.H{"error": code})
+}
+
+func respondDiscussionError(c *gin.Context, deps Dependencies, state planning.State, err error) {
+	status, code := errorResponse(err)
+	if status >= 500 {
+		deps.Logger.ErrorContext(c.Request.Context(), "discussion failed after saving input", "error", err)
+	}
+	c.AbortWithStatusJSON(status, gin.H{"error": code, "input_saved": true, "revision": state.Revision})
 }
 
 type authWindow struct {

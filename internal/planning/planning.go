@@ -112,7 +112,7 @@ func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64,
 	}
 	idea, _, err := s.repo.GetPlanning(ctx, owner, id)
 	if err != nil {
-		return State{}, err
+		return describe(state), err
 	}
 	output, err := s.generator.Generate(ctx, Input{Idea: idea, Messages: state.Messages, Draft: state.Draft})
 	if err != nil {

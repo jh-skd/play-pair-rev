@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http/httptest"
@@ -81,6 +82,9 @@ func TestAuthRateLimit(t *testing.T) {
 	for i := 0; i < 11; i++ {
 		r := httptest.NewRequest("POST", "/sessions", strings.NewReader(`{"email":"x","password":"x"}`))
 		r.Header.Set("Content-Type", "application/json")
+		if i < 10 {
+			r.Header.Set("X-Forwarded-For", fmt.Sprintf("203.0.113.%d", i+1))
+		}
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		if i == 10 && (w.Code != 429 || w.Header().Get("Retry-After") == "") {

@@ -60,6 +60,7 @@ func New(deps Dependencies) http.Handler {
 	router.HandleMethodNotAllowed = true
 	router.RedirectTrailingSlash = false
 	router.RedirectFixedPath = false
+	_ = router.SetTrustedProxies(nil) // An empty trusted-proxy list cannot fail parsing.
 	router.Use(func(c *gin.Context) {
 		timeout := deps.RequestTimeout
 		if timeout <= 0 {

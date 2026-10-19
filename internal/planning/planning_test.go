@@ -108,7 +108,8 @@ func TestDiscussionConfirmationPublication(t *testing.T) {
 func TestFailedGenerationKeepsInputAndBlocksPublication(t *testing.T) {
 	r := &memoryRepo{state: State{Revision: 1, Draft: draft(t), Confirmed: []string{"budget"}}}
 	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { return Output{}, fault.Unavailable }), time.Second)
-	if _, err := s.Discuss(t.Context(), "owner", "trip", 1, "换日期"); !errors.Is(err, fault.Unavailable) {
+	failed, err := s.Discuss(t.Context(), "owner", "trip", 1, "换日期")
+	if !errors.Is(err, fault.Unavailable) || failed.Revision != 2 {
 		t.Fatal(err)
 	}
 	state, _ := s.Get(t.Context(), "owner", "trip")

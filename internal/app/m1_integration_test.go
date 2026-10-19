@@ -165,7 +165,16 @@ func TestM1APIIntegration(t *testing.T) {
 	var second trip.Trip
 	request("POST", "/trips", token, `{"idea":"另一个点子"}`, 201, &second)
 	generator.fail = true
-	request("POST", "/trips/"+second.ID+"/messages", token, `{"revision":1,"message":"再聊聊"}`, 503, nil)
+	var failed struct {
+		Error      string `json:"error"`
+		InputSaved bool   `json:"input_saved"`
+		Revision   int64  `json:"revision"`
+	}
+	request("POST", "/trips/"+second.ID+"/messages", token, `{"revision":1,"message":"再聊聊"}`, 503, &failed)
+	if failed.Error != "dependency_unavailable" || !failed.InputSaved || failed.Revision != 2 {
+		t.Fatalf("failed discussion response: %+v", failed)
+	}
+	request("POST", "/trips/"+second.ID+"/messages", token, `{"revision":1,"message":"重复"}`, 409, nil)
 	request("GET", "/trips/"+second.ID+"/planning", token, "", 200, &state)
 	if len(state.Messages) != 1 || state.Revision != 2 || len(state.Problems) == 0 {
 		t.Fatal("failed input lost")
