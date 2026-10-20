@@ -119,7 +119,8 @@ DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自
 | 503 | `dependency_unavailable` | 模型或搜索不可用、响应无效、工具超限或调用超时；讨论入口同时返回 `input_saved` 与最新 `revision` |
 | 500 | `internal_server_error` | 数据库等其他内部失败；响应不泄露根因 |
 
-`make check` 需要 `TEST_DATABASE_URL`，覆盖格式、vet、构建、竞态测试、sqlc 同步和真实 PostgreSQL 集成。
+`make check` 需要 `TEST_DATABASE_URL`，覆盖格式、vet、构建、竞态测试、sqlc 同步和真实 PostgreSQL 集成；
+`make check-local` 从 `.env` 显式加载同一配置。模板 `.env.example` 只包含本地开发默认值，个人 `.env` 不提交。
 覆盖账号/会话生命周期、三个不完整点子样例、所有者隔离、草稿校验、确认、并发发布、修订冲突、
 迟到结果、失败后保留输入、发布后只读，以及生产迁移上下回滚。
 供应商测试使用本地 HTTP 服务验证 SDK 请求、工具结果回传、来源过滤、搜索失败提示、错误映射、取消和响应上限。

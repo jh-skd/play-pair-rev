@@ -28,14 +28,19 @@ Compose 依次等待 PostgreSQL 可用、独立迁移进程完成和应用就绪
 make down
 ```
 
-本机运行 Go 服务：
+本机运行 Go 服务前，先从模板创建未跟踪的本地配置：
 
 ```sh
+cp .env.example .env
+set -a; . ./.env; set +a
 make db-up
-export DATABASE_URL='postgres://playpair:playpair@127.0.0.1:5432/playpair?sslmode=disable'
+export DATABASE_URL="$TEST_DATABASE_URL"
 make migrate
 make run
 ```
+
+`.env.example` 只包含本地开发和测试默认值；`.env` 保存个人覆盖值，已被 Git 忽略。
+应用本身不会自动读取 `.env`，需要先按上面的命令显式加载。
 
 配置、探针契约、迁移操作与镜像下载来源见 [CHANGELOG.md](CHANGELOG.md)。
 账号注册从 `POST /users` 开始，完整 API 流程见 [M1 使用说明](CHANGELOG.md#ab88dc7--m1-后端-api-与供应商接入)。
@@ -45,22 +50,15 @@ make run
 ```sh
 make generate
 make db-up
-TEST_DATABASE_URL='postgres://playpair:playpair@127.0.0.1:5432/playpair?sslmode=disable' make check
+make check-local
 ```
 
-`make check` 检查格式、静态分析、构建、竞态检测、sqlc 生成同步及真实 PostgreSQL 集成行为。
+`make check-local` 加载 `.env` 后执行 `make check`；后者检查格式、静态分析、构建、竞态检测、
+sqlc 生成同步及真实 PostgreSQL 集成行为。
 缺少集成测试数据库时检查失败，不会静默跳过。测试在独立临时 schema 内执行并清理。
 `make test` 可单独运行不需要数据库的测试；`make build` 生成 `bin/server` 和 `bin/migrate`。
 配置两项供应商密钥后运行 `make test-live`，验证真实模型与联网搜索（会产生供应商费用）。
 此检查与 `make check` 分开；缺少密钥会失败。普通测试通过本地 HTTP 协议场景验证供应商 adapter。
-
-本地集成测试可以在未跟踪的 `.env.local` 中配置，再由 shell 显式加载：
-
-```sh
-TEST_DATABASE_URL='postgres://playpair:playpair@127.0.0.1:5432/playpair?sslmode=disable'
-```
-
-`.env.local` 已被 `.gitignore` 忽略，不要提交真实数据库地址或供应商密钥。
 
 ## 文档索引
 
