@@ -1,6 +1,142 @@
 # 变更记录
 
-无 tag 的变更以本地 commit hash 索引。以下工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
+无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
+
+## ff021e3 — 发布响应时间一致性
+
+首次发布返回数据库实际保存的发布时间，使随后读取与重复发布的 V1 响应保持一致。
+真实 PostgreSQL 回归测试覆盖精度转换，sqlc 查询与生成代码同步更新；完整 `make check` 通过。
+
+## ab88dc7 — M1 后端 API 与供应商接入
+
+M1 交付纯后端 API：用户从任意不完整点子开始，与 AI 讨论形成草稿，确认假设后显式发布 V1。
+发布后项目、讨论、假设和 V1 只读。邀请、多人共同编辑、新版本、版本比较和回溯归入 M2/M3；
+邮箱验证、密码找回和前端不纳入 M1。
+
+### 启动与供应商配置
+
+在运行环境中设置 `DATABASE_URL`、`DEEPSEEK_API_KEY` 和 `TAVILY_API_KEY`，然后 `make migrate`、`make run`。
+使用 Compose 时只需提供两项供应商密钥，数据库配置由 Compose 提供；`make db-up` 和迁移进程不要求供应商密钥。
+密钥为空时应用启动失败，不会启用模拟供应商。密钥是否有效由实际调用验证，`/ready` 只检查数据库。
+
+| 配置或依赖 | 当前值与行为 |
+| --- | --- |
+| `DEEPSEEK_API_KEY` | 应用必填，DeepSeek API 凭据 |
+| `TAVILY_API_KEY` | 应用必填，Tavily Search API 凭据 |
+| `PLANNING_TIMEOUT` | 默认 `2m`；正数 Go duration，最大 `5m`；约束一次讨论的保存、模型、搜索与结果保存 |
+| DeepSeek 模型 | SDK 常量 `deepseek-v4-flash`（DeepSeek-V4.1-Flash），关闭 thinking，JSON object 输出，最多 8192 输出 token |
+| DeepSeek SDK | `github.com/cohesion-org/deepseek-go v1.4.0`，社区 Go SDK；复用模型协议与类型 |
+| Tavily | 标准库 HTTP adapter 调用 `https://api.tavily.com/search`；官方 SDK 目录提供 Python/JavaScript，未额外引入 Go SDK |
+| 搜索范围 | `basic`，每次最多 5 条结果、每条摘要最多 3000 字符；单次搜索最长 15 秒 |
+| 工具与调用预算 | 一次讨论最多 3 次搜索、4 次模型请求；不自动重试付费调用 |
+| 外部响应 | 单次 HTTP 响应最多 2 MiB；草稿与回复合计最多 128 KiB |
+
+DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自带可用的联网搜索工具。
+模型获得当前点子、讨论记录和草稿；搜索查询发给 Tavily。来源 URL、标题、摘要和获取时间由 adapter 写入，
+模型虚构的来源被丢弃，缺乏依据的事实保留 `pending=true`。草稿最多保存 30 条被引用的来源，优先使用最近获取的依据。
+搜索失败时回复和草稿中的外部事实明确保留核实提示。
+
+`pending=false` 表示有可追溯依据，不表示已独立验证事实。搜索摘要不能保证实时价格、余票、预订或营业状况；
+这些信息需要用户出行前复核。对自然语言硬性需求的提取仍依赖模型，用户发布前须审阅整个草稿，
+包括 `requirements`、结构化 `constraints`、`unresolved` 和假设；服务器检查已结构化的约束和内部一致性。
+
+供应商权威来源：[DeepSeek 模型说明](https://api-docs.deepseek.com/quick_start/pricing)、
+[Chat API](https://api-docs.deepseek.com/api/create-chat-completion)、
+[函数工具](https://api-docs.deepseek.com/guides/tool_calls)、
+[Tavily Search](https://docs.tavily.com/documentation/api-reference/endpoint/search)、
+[Tavily SDK 目录](https://docs.tavily.com/sdk)。
+
+### HTTP 契约
+
+业务请求和响应使用 JSON。写请求要求 `Content-Type: application/json`，最多 1 MiB，拒绝未知字段和多个 JSON 值。
+点子与单条用户消息分别最多 4000 UTF-8 字节，不能仅包含空白；AI 回复最多 12000 UTF-8 字节。
+注册、登录之外的业务入口都要求 `Authorization: Bearer <token>`。只有项目所有者能访问项目、讨论、草稿和 V1；
+其他用户访问同一 ID 返回 404。业务响应使用 `Cache-Control: no-store`。
+
+| 方法与路径 | 输入 | 成功响应 |
+| --- | --- | --- |
+| `POST /users` | `email`, `password` | 201：`id`, `email`, `created_at` |
+| `POST /sessions` | `email`, `password` | 201：`token`, `expires_at`, `user` |
+| `GET /users/me` | Bearer token | 200：当前用户 |
+| `DELETE /sessions/current` | Bearer token | 204：撤销当前会话 |
+| `POST /trips` | `idea` | 201：项目 |
+| `GET /trips` | 查询 `limit`（默认 20、范围 1–50）、`offset`（默认 0、范围 0–10000） | 200：`{"trips":[...]}`，按创建时间及 ID 倒序 |
+| `GET /trips/:id` | 项目 ID | 200：项目 |
+| `PUT /trips/:id/idea` | `revision`, `idea` | 200：更新后的项目；重置旧讨论、草稿和确认 |
+| `GET /trips/:id/planning` | 项目 ID | 200：规划状态 |
+| `POST /trips/:id/messages` | `revision`, `message` | 200：保存输入并生成回复后的规划状态；依赖失败时返回 `input_saved` 与最新 `revision` |
+| `PUT /trips/:id/assumptions` | `revision`, `assumption_ids` 数组 | 200：该草稿当前已确认的全部假设 ID；可用空数组撤销确认 |
+| `POST /trips/:id/plan` | `revision` | 200：显式发布或返回已有 V1 |
+| `GET /trips/:id/plan` | 项目 ID | 200：V1；未发布时 404 |
+
+项目包含 `id`、`owner_id`、`idea`、`revision`、`created_at` 和 `updated_at`。
+规划状态包含 `revision`、`messages`（`role` 与 `content`）、`draft`、`confirmed_assumptions`、`problems` 和 `published`。
+创建时修订号为 1；点子更新、用户输入、AI 结果、假设确认和首次发布各递增一次。一次正常讨论通常递增两次。
+所有写请求使用最近读取的项目修订号，409 后重新读取；不能假设失败响应意味着没有保存输入。
+
+注册时邮箱去除首尾空白并转小写，密码长度为 12–72 UTF-8 字节，使用 bcrypt 散列。
+会话 token 为随机 256 位值，数据库只存 SHA-256 散列，7 天过期，退出即撤销。
+注册和登录共享每个直接连接 IP 每分钟 10 次限额，最多 8 个并发密码操作；限流为单进程内存状态，
+不信任转发头。部署在反向代理后时按代理连接 IP 计数，多实例部署需要在入口统一限流。
+过期会话不会被认证；M1 不提供定时清理或后台管理入口。
+
+### 草稿、确认和发布
+
+草稿可不完整，缺项与矛盾由 `problems` 返回。字段包括标题、时区、起止日期、人数、目的地、需求、
+硬性日期/预算/目的地约束、未解决事项、带时间的活动及交通、整组预算明细、住宿决策与安排、假设、事实和来源。
+完整 JSON 示例见 [一日游测试样例](internal/plan/testdata/daytrip.json)。金额使用对应货币的最小单位整数，例如 CNY 的分。
+
+发布前须满足：有效时区及不超过 32 天的日期范围、1–1000 人、目的地和需求、每天有安排、活动时间有效且无重叠、
+地点/活动/交通说明齐全、预算明细与总额一致且符合硬性上限、需要住宿时覆盖全部过夜日期、没有未解决事项，
+并确认草稿中每个假设。来源引用必须对应真实检索记录，待核实事实必须说明原因。
+人工确认 ID 只对当前修订有效；任何新输入都清除旧确认，确认接口拒绝模型尚未回复的状态。
+
+先阅读 `GET /trips/:id/planning`，逐项核对草稿和假设，再将需要确认的全部 ID 写入 `PUT /trips/:id/assumptions`，
+使用响应的新修订号调用 `POST /trips/:id/plan`。V1 返回 `number: 1`、`plan`、`confirmed_assumptions`、`publisher_id`、`published_at`。
+重复发布返回原 V1，发布时间不变；发布后继续发送消息、修改点子或确认假设都返回 409。
+
+用户输入先持久化，模型及搜索调用在数据库事务之外进行。模型失败/超时/取消时保留输入和旧草稿，
+旧草稿不可发布；通过读取规划状态取得新修订号，再发送下一条消息继续。晚到的 AI 结果遇到修订号变化返回 409，
+不会覆盖较新的输入。每项目最多保存约 80 条讨论消息，模型输入序列化上限 256 KiB；达到上限时可另建项目或修改点子重置讨论。
+讨论依赖失败返回 503、`input_saved: true` 和输入保存后的 `revision`；客户端应直接使用该修订号继续，
+不要用旧修订号重放原消息。只有模型结果提交成功后才返回 200。
+单进程最多同时处理 8 次 AI 讨论，超额返回 429。普通请求期限最多 15 秒，AI 请求由 `PLANNING_TIMEOUT` 约束；
+服务写超时比规划/就绪期限长 10 秒，关闭仍使用 `SHUTDOWN_TIMEOUT`。
+
+### 错误与验证
+
+| 状态码 | `error` | 行为 |
+| --- | --- | --- |
+| 400 | `invalid_json` | JSON 损坏、未知字段或多值 |
+| 401 | `unauthenticated` | 缺少、无效、过期或撤销的会话，或账号密码不匹配；包含 Bearer challenge |
+| 404 | `not_found` | 不存在、非所有者资源，或尚未发布 V1 |
+| 405 | `method_not_allowed` | 返回对应 `Allow` |
+| 409 | `conflict` | 邮箱重复、修订过期、确认缺失、等待 AI、讨论上限或已发布后尝试修改 |
+| 413 | `request_too_large` | 请求超过 1 MiB |
+| 415 | `unsupported_media_type` | 写请求不是 JSON |
+| 422 | `invalid_input` | 业务输入无效、草稿不完整/有矛盾，或模型上下文过大 |
+| 429 | `rate_limited` | 注册/登录、模型供应商或 AI 并发限额 |
+| 503 | `dependency_unavailable` | 模型或搜索不可用、响应无效、工具超限或调用超时；讨论入口同时返回 `input_saved` 与最新 `revision` |
+| 500 | `internal_server_error` | 数据库等其他内部失败；响应不泄露根因 |
+
+`make check` 需要 `TEST_DATABASE_URL`，覆盖格式、vet、构建、竞态测试、sqlc 同步和真实 PostgreSQL 集成；
+`make check-local` 从 `.env` 显式加载同一配置。模板 `.env.example` 只包含本地开发默认值，个人 `.env` 不提交。
+覆盖账号/会话生命周期、三个不完整点子样例、所有者隔离、草稿校验、确认、并发发布、修订冲突、
+迟到结果、失败后保留输入、发布后只读，以及生产迁移上下回滚。
+供应商测试使用本地 HTTP 服务验证 SDK 请求、工具结果回传、来源过滤、搜索失败提示、错误映射、取消和响应上限。
+`go mod verify`、`go mod tidy -diff` 与 Compose 配置校验通过。
+容器验证在具备 Docker 环境时覆盖数据库迁移、就绪、非 root 运行、注册/登录、点子、规划读取与会话撤销；
+全程使用占位供应商密钥，不执行真实模型调用。
+
+`make test-live` 是独立的付费联网验证入口，调用真实 Tavily 与 DeepSeek 并要求模型执行搜索后返回带来源的草稿。
+真实模型行为与端到端联网规划验收仍待使用有效密钥验证；缺少密钥时该命令会明确失败。
+
+## 39f23d3 — M1 数据与业务流程
+
+新增用户与可撤销会话、用户所属点子项目、讨论/草稿/假设确认和每项目唯一的 V1 快照。
+业务模块与 API/数据库驱动分离；goose 迁移和 sqlc 查询覆盖完整持久化，项目行锁配合修订号隔离规划写入。
+预算、时间、住宿、显式硬约束与来源引用在业务层校验，V1 由所有者确认后发布并保持只读。
+新增数据库迁移说明与真实 PostgreSQL 并发、唯一性、会话过期和迁移回滚验证。
 
 ## bc7542b — sqlc 生成产物完整性
 

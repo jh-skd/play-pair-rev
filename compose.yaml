@@ -42,6 +42,9 @@ services:
     environment:
       DATABASE_URL: postgres://playpair:playpair@db:5432/playpair?sslmode=disable
       HTTP_ADDR: :8080
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      PLANNING_TIMEOUT: ${PLANNING_TIMEOUT:-2m}
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     stop_grace_period: 15s

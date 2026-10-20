@@ -3,3 +3,31 @@
 //   sqlc v1.31.1
 
 package sqlc
+
+import (
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type PlanVersion struct {
+	TripID      string
+	PublisherID string
+	Payload     []byte
+	PublishedAt pgtype.Timestamptz
+}
+
+type Trip struct {
+	ID            string
+	OwnerID       string
+	Idea          string
+	Revision      int64
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	PlanningState []byte
+}
+
+type User struct {
+	ID           string
+	Email        string
+	PasswordHash []byte
+	CreatedAt    pgtype.Timestamptz
+}

@@ -14,6 +14,10 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/api"
 	"github.com/Jason-skd/play-pair-rev/internal/db"
+	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/providers"
+	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
 
 // Run loads configuration and serves until cancellation or a server failure.
@@ -29,11 +33,21 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	defer store.Close()
+	users, err := user.New(store)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: cfg.planningTimeout}
+	defer client.CloseIdleConnections()
+	model, err := providers.NewDeepSeek(cfg.deepseekKey, client, providers.NewTavily(cfg.tavilyKey, client), cfg.planningTimeout)
+	if err != nil {
+		return err
+	}
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.httpAddr)
 	if err != nil {
 		return fmt.Errorf("listen for HTTP: %w", err)
 	}
-	return serve(ctx, listener, cfg, store, logger)
+	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Trips: trip.New(store), Planning: planning.New(store, model, cfg.planningTimeout)}, logger)
 }
 
 type readiness struct {
@@ -48,14 +62,16 @@ func (r *readiness) CheckReady(ctx context.Context) error {
 	return r.checker.CheckReady(ctx)
 }
 
-func serve(ctx context.Context, listener net.Listener, cfg config, checker api.ReadinessChecker, logger *slog.Logger) error {
+func serve(ctx context.Context, listener net.Listener, cfg config, deps api.Dependencies, logger *slog.Logger) error {
 	defer listener.Close()
-	ready := &readiness{checker: checker}
+	ready := &readiness{checker: deps.Ready}
+	deps.Ready, deps.ReadyTimeout, deps.Logger = ready, cfg.readyTimeout, logger
+	deps.RequestTimeout = cfg.planningTimeout
 	server := &http.Server{
-		Handler:           api.New(ready, cfg.readyTimeout, logger),
+		Handler:           api.New(deps),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
-		WriteTimeout:      cfg.readyTimeout + 10*time.Second,
+		WriteTimeout:      max(cfg.planningTimeout, cfg.readyTimeout) + 10*time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),

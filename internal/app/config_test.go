@@ -9,8 +9,9 @@ import (
 func configEnv(t *testing.T) {
 	t.Helper()
 	for name, value := range map[string]string{
-		"DATABASE_URL": "postgres://localhost/playpair",
-		"HTTP_ADDR":    ":8080", "STARTUP_TIMEOUT": "5s", "READY_TIMEOUT": "1s", "SHUTDOWN_TIMEOUT": "10s",
+		"DATABASE_URL":     "postgres://localhost/playpair",
+		"DEEPSEEK_API_KEY": "test-key", "TAVILY_API_KEY": "test-key", "PLANNING_TIMEOUT": "2m",
+		"HTTP_ADDR": ":8080", "STARTUP_TIMEOUT": "5s", "READY_TIMEOUT": "1s", "SHUTDOWN_TIMEOUT": "10s",
 	} {
 		t.Setenv(name, value)
 	}
@@ -34,6 +35,7 @@ func TestLoadConfigRejectsInvalidSettings(t *testing.T) {
 		{"DATABASE_URL", ""}, {"HTTP_ADDR", "localhost"}, {"HTTP_ADDR", ":0"},
 		{"HTTP_ADDR", ":65536"}, {"HTTP_ADDR", ":http"}, {"HTTP_ADDR", ""},
 		{"STARTUP_TIMEOUT", "0s"}, {"READY_TIMEOUT", "-1s"}, {"SHUTDOWN_TIMEOUT", "bad"},
+		{"DEEPSEEK_API_KEY", ""}, {"TAVILY_API_KEY", ""}, {"PLANNING_TIMEOUT", "6m"}, {"PLANNING_TIMEOUT", "0s"},
 	} {
 		t.Run(test.name+"="+test.value, func(t *testing.T) {
 			configEnv(t)
