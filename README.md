@@ -8,7 +8,7 @@ PlayPair 是面向多人休闲出行的 AI 规划助手。后端 API 提供账�
 
 项目使用单一 Go module：`cmd` 提供进程入口，`internal/app` 负责能力装配与资源生命周期，
 `internal/api` 隔离 Gin，`internal/db` 隔离 PostgreSQL 驱动、sqlc 和 goose。
-`user`、`trip`、`plan`、`planning` 承担业务，`providers` 接入 DeepSeek/Tavily。
+`user`、`trip`、`plan`、`planning` 承担业务，`providers` 接入 DeepSeek 模型与搜索 API。
 模块通过消费者声明的最小接口连接；业务不依赖 api、db，
 api 与 db 不互相依赖。goose SQL 迁移是数据库结构的权威来源，sqlc 生成代码仅供 db 使用。
 `api/openapi.yaml` 是 HTTP 契约的唯一权威来源；后端只生成实际使用的 Go DTO，前端从固定
@@ -16,8 +16,8 @@ commit 的契约快照生成 TypeScript 类型。
 
 ## 快速开始
 
-需要 Docker、Docker Compose v2，以及 DeepSeek 与 Tavily API 密钥。本机开发还需要 Go 1.27 或更新版本。
-先在运行环境中设置 `DEEPSEEK_API_KEY` 和 `TAVILY_API_KEY`，再执行：
+需要 Docker、Docker Compose v2，以及 DeepSeek API 密钥。本机开发还需要 Go 1.27 或更新版本。
+先在运行环境中设置 `DEEPSEEK_API_KEY`，再执行：
 
 ```sh
 make up
@@ -91,7 +91,7 @@ make check-local
 OpenAPI 生成同步、路由契约、sqlc 生成同步及真实 PostgreSQL 集成行为。
 缺少集成测试数据库时检查失败，不会静默跳过。测试在独立临时 schema 内执行并清理。
 `make test` 可单独运行不需要数据库的测试；`make build` 生成 `bin/server` 和 `bin/migrate`。
-配置两项供应商密钥后运行 `make test-live`，验证真实模型与联网搜索（会产生供应商费用）。
+配置 `DEEPSEEK_API_KEY` 后运行 `make test-live`，验证真实模型与联网搜索（会产生供应商费用）。
 此检查与 `make check` 分开；缺少密钥会失败。普通测试通过本地 HTTP 协议场景验证供应商 adapter。
 
 ## 文档索引

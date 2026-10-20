@@ -17,7 +17,6 @@ type config struct {
 	shutdownTimeout time.Duration
 	planningTimeout time.Duration
 	deepseekKey     string
-	tavilyKey       string
 }
 
 func loadConfig() (config, error) {
@@ -25,12 +24,9 @@ func loadConfig() (config, error) {
 	if cfg.databaseURL == "" {
 		return config{}, errors.New("DATABASE_URL is required")
 	}
-	cfg.deepseekKey, cfg.tavilyKey = os.Getenv("DEEPSEEK_API_KEY"), os.Getenv("TAVILY_API_KEY")
+	cfg.deepseekKey = os.Getenv("DEEPSEEK_API_KEY")
 	if cfg.deepseekKey == "" {
 		return config{}, errors.New("DEEPSEEK_API_KEY is required")
-	}
-	if cfg.tavilyKey == "" {
-		return config{}, errors.New("TAVILY_API_KEY is required")
 	}
 	if value, set := os.LookupEnv("HTTP_ADDR"); set {
 		cfg.httpAddr = value
