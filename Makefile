@@ -1,4 +1,10 @@
-.PHONY: run build fmt fmt-check vet test test-integration test-live generate generate-check check check-local up db-up down migrate
+OAPI_CODEGEN := $(CURDIR)/.tools/bin/oapi-codegen
+OAPI_VERSION := v2.8.0
+
+.PHONY: run dev build fmt fmt-check vet test test-integration test-live tools openapi-generate openapi-verify generate generate-check check check-local up db-up down migrate
+
+dev:
+	./scripts/dev-local.sh
 
 run:
 	GIN_MODE=release go run ./cmd/server
@@ -27,10 +33,23 @@ test-live:
 	go test -timeout 180s -tags=live -run '^TestLiveProviders$$' ./internal/providers
 
 generate:
+	$(MAKE) openapi-generate
 	go tool sqlc generate
 
+$(OAPI_CODEGEN):
+	GOBIN=$(CURDIR)/.tools/bin go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_VERSION)
+
+tools: $(OAPI_CODEGEN)
+
+openapi-generate: $(OAPI_CODEGEN)
+	$(OAPI_CODEGEN) --config api/codegen.yaml api/openapi.yaml
+
 generate-check:
+	$(MAKE) openapi-verify
 	go tool sqlc diff
+
+openapi-verify: $(OAPI_CODEGEN)
+	./scripts/check-openapi.sh
 
 check: fmt-check vet build test generate-check test-integration
 

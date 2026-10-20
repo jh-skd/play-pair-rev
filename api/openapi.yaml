@@ -1,0 +1,932 @@
+openapi: 3.0.3
+info:
+  title: PlayPair API
+  version: 0.1.0
+  description: M1 account, trip, planning, and published-plan API.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Process liveness
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        default:
+          $ref: '#/components/responses/Error'
+  /ready:
+    get:
+      operationId: getReadiness
+      summary: Dependency readiness
+      responses:
+        '200':
+          description: Dependencies are ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ready'
+        '503':
+          $ref: '#/components/responses/NotReady'
+        default:
+          $ref: '#/components/responses/Error'
+  /users:
+    post:
+      operationId: registerUser
+      summary: Register an account
+      requestBody:
+        $ref: '#/components/requestBodies/RegisterRequest'
+      responses:
+        '201':
+          description: Registered account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Error'
+  /sessions:
+    post:
+      operationId: login
+      summary: Create a session
+      requestBody:
+        $ref: '#/components/requestBodies/LoginRequest'
+      responses:
+        '201':
+          description: Session and authenticated user
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Error'
+  /users/me:
+    get:
+      operationId: getCurrentUser
+      summary: Read the current account
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        default:
+          $ref: '#/components/responses/Error'
+  /sessions/current:
+    delete:
+      operationId: logout
+      summary: Revoke the current session
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Session revoked
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips:
+    post:
+      operationId: createTrip
+      summary: Create a trip from an initial idea
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTripRequest'
+      responses:
+        '201':
+          description: Created trip
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listTrips
+      summary: List owned trips
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/TripLimit'
+        - $ref: '#/components/parameters/TripOffset'
+      responses:
+        '200':
+          description: Owned trips
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: getTrip
+      summary: Read an owned trip
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Trip
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/idea:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    put:
+      operationId: updateTripIdea
+      summary: Replace a trip's initial idea
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTripIdeaRequest'
+      responses:
+        '200':
+          description: Updated trip
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/planning:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: getPlanning
+      summary: Read planning state
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Planning state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanningState'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: discussPlanning
+      summary: Send a planning message and wait for AI output
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscussRequest'
+      responses:
+        '200':
+          description: Planning state after the AI reply
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanningState'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/PlanningError'
+        '409':
+          $ref: '#/components/responses/PlanningError'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/PlanningError'
+        '429':
+          $ref: '#/components/responses/PlanningError'
+        '500':
+          $ref: '#/components/responses/PlanningInternalError'
+        '503':
+          $ref: '#/components/responses/PlanningError'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/assumptions:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    put:
+      operationId: confirmAssumptions
+      summary: Replace confirmed assumption IDs
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmAssumptionsRequest'
+      responses:
+        '200':
+          description: Planning state after confirmation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanningState'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/plan:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: publishPlan
+      summary: Publish or read the immutable V1
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishPlanRequest'
+      responses:
+        '200':
+          description: Published V1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedPlan'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: getPublishedPlan
+      summary: Read the immutable V1
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Published V1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublishedPlan'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Opaque session token returned by POST /sessions.
+  headers:
+    NoStore:
+      description: Responses containing credentials must not be cached.
+      schema:
+        type: string
+        enum: [no-store]
+  parameters:
+    TripID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+    TripLimit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 50
+        default: 20
+    TripOffset:
+      name: offset
+      in: query
+      required: false
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        maximum: 10000
+        default: 0
+  requestBodies:
+    RegisterRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/RegisterRequest'
+    LoginRequest:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/LoginRequest'
+  responses:
+    Health:
+      description: Healthy
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Health'
+    NotReady:
+      description: Dependencies are not ready
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/NotReady'
+    PlanningError:
+      description: Planning failure; input_saved states whether the user message was persisted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PlanningError'
+    PlanningInternalError:
+      description: Planning failure or recovered internal server panic
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ErrorResponse'
+              - $ref: '#/components/schemas/PlanningError'
+    Error:
+      description: Protocol or business error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InvalidJSON:
+      description: Malformed JSON, an unknown field, or more than one JSON value
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RequestTooLarge:
+      description: Request body exceeds 1 MiB
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    UnsupportedMediaType:
+      description: Write request is not application/json
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthenticated:
+      description: Missing, invalid, expired, or revoked session
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            enum: [Bearer]
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Authentication or AI concurrency limit reached
+      headers:
+        Retry-After:
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 12
+          maxLength: 72
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 72
+    NotReady:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [not_ready]
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, created_at]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Session:
+      type: object
+      additionalProperties: false
+      required: [token, expires_at, user]
+      properties:
+        token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/User'
+    Trip:
+      type: object
+      additionalProperties: false
+      required: [id, owner_id, idea, revision, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        owner_id:
+          type: string
+        idea:
+          type: string
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    TripList:
+      type: object
+      additionalProperties: false
+      required: [trips]
+      properties:
+        trips:
+          type: array
+          items:
+            $ref: '#/components/schemas/Trip'
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    Ready:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ready]
+    CreateTripRequest:
+      type: object
+      additionalProperties: false
+      required: [idea]
+      properties:
+        idea:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    UpdateTripIdeaRequest:
+      type: object
+      additionalProperties: false
+      required: [idea, revision]
+      properties:
+        idea:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+    DiscussRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, message]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        message:
+          type: string
+          minLength: 1
+          maxLength: 4000
+    ConfirmAssumptionsRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, assumption_ids]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        assumption_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+    PublishPlanRequest:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+    PlanningState:
+      type: object
+      additionalProperties: false
+      required: [revision, messages, draft, confirmed_assumptions, problems, published]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanningMessage'
+        draft:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/PlanDraft'
+        confirmed_assumptions:
+          type: array
+          items:
+            type: string
+        problems:
+          type: array
+          items:
+            type: string
+        published:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/PublishedPlan'
+    PlanningMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+    PlanDraft:
+      type: object
+      additionalProperties: false
+      required: [title, timezone, start_date, end_date, participants, destinations, requirements, constraints, unresolved, activities, budget, lodging_needed, lodging, assumptions, facts, sources]
+      properties:
+        title:
+          type: string
+        timezone:
+          type: string
+        start_date:
+          type: string
+          format: date
+        end_date:
+          type: string
+          format: date
+        participants:
+          type: integer
+        destinations:
+          type: array
+          items:
+            type: string
+        requirements:
+          type: array
+          items:
+            type: string
+        constraints:
+          $ref: '#/components/schemas/PlanConstraints'
+        unresolved:
+          type: array
+          items:
+            type: string
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanActivity'
+        budget:
+          $ref: '#/components/schemas/PlanBudget'
+        lodging_needed:
+          type: boolean
+          nullable: true
+        lodging:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanStay'
+        assumptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanAssumption'
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanFact'
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanSource'
+    PlanConstraints:
+      type: object
+      additionalProperties: false
+      required: [earliest_date, latest_date, max_budget_minor, required_destinations]
+      properties:
+        earliest_date:
+          type: string
+        latest_date:
+          type: string
+        max_budget_minor:
+          type: integer
+          format: int64
+          nullable: true
+        required_destinations:
+          type: array
+          items:
+            type: string
+    PlanActivity:
+      type: object
+      additionalProperties: false
+      required: [start, end, location, description, transport]
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        location:
+          type: string
+        description:
+          type: string
+        transport:
+          type: string
+    PlanBudget:
+      type: object
+      additionalProperties: false
+      required: [currency, total_minor, items]
+      properties:
+        currency:
+          type: string
+        total_minor:
+          type: integer
+          format: int64
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanCost'
+    PlanCost:
+      type: object
+      additionalProperties: false
+      required: [label, amount_minor]
+      properties:
+        label:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+    PlanStay:
+      type: object
+      additionalProperties: false
+      required: [place, check_in, check_out]
+      properties:
+        place:
+          type: string
+        check_in:
+          type: string
+        check_out:
+          type: string
+    PlanAssumption:
+      type: object
+      additionalProperties: false
+      required: [id, text]
+      properties:
+        id:
+          type: string
+        text:
+          type: string
+    PlanFact:
+      type: object
+      additionalProperties: false
+      required: [claim, source_urls, pending, note]
+      properties:
+        claim:
+          type: string
+        source_urls:
+          type: array
+          items:
+            type: string
+        pending:
+          type: boolean
+        note:
+          type: string
+    PlanSource:
+      type: object
+      additionalProperties: false
+      required: [url, title, excerpt, retrieved_at]
+      properties:
+        url:
+          type: string
+        title:
+          type: string
+        excerpt:
+          type: string
+        retrieved_at:
+          type: string
+          format: date-time
+    PublishedPlan:
+      type: object
+      additionalProperties: false
+      required: [number, plan, confirmed_assumptions, publisher_id, published_at]
+      properties:
+        number:
+          type: integer
+          format: int32
+          enum: [1]
+        plan:
+          $ref: '#/components/schemas/PlanDraft'
+        confirmed_assumptions:
+          type: array
+          items:
+            type: string
+        publisher_id:
+          type: string
+        published_at:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorResponseError'
+    ErrorResponseError:
+      type: string
+      enum:
+        - invalid_json
+        - request_too_large
+        - unsupported_media_type
+        - invalid_input
+        - unauthenticated
+        - not_found
+        - conflict
+        - dependency_unavailable
+        - rate_limited
+        - method_not_allowed
+        - internal_server_error
+    PlanningError:
+      type: object
+      additionalProperties: false
+      required: [error, input_saved, revision]
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorResponseError'
+        input_saved:
+          type: boolean
+        revision:
+          type: integer
+          format: int64
+          minimum: 0

@@ -2,14 +2,17 @@
 
 ## 项目概览
 
-PlayPair 是面向多人休闲出行的 AI 规划助手。当前纯后端 API 提供账号、点子项目、AI 讨论、
-草稿与假设确认、V1 发布及只读查看；M1 真实供应商联调待收尾。
+PlayPair 是面向多人休闲出行的 AI 规划助手。后端 API 提供账号、点子项目、AI 讨论、
+草稿与假设确认、V1 发布及只读查看；M1 真实供应商联调待收尾。Web 前端位于同级的
+`play-pair-rev-frontend` 仓库，通过 `make dev` 与后端同时运行。
 
 项目使用单一 Go module：`cmd` 提供进程入口，`internal/app` 负责能力装配与资源生命周期，
 `internal/api` 隔离 Gin，`internal/db` 隔离 PostgreSQL 驱动、sqlc 和 goose。
 `user`、`trip`、`plan`、`planning` 承担业务，`providers` 接入 DeepSeek/Tavily。
 模块通过消费者声明的最小接口连接；业务不依赖 api、db，
 api 与 db 不互相依赖。goose SQL 迁移是数据库结构的权威来源，sqlc 生成代码仅供 db 使用。
+`api/openapi.yaml` 是 HTTP 契约的唯一权威来源；后端只生成实际使用的 Go DTO，前端从固定
+commit 的契约快照生成 TypeScript 类型。
 
 ## 快速开始
 
@@ -45,6 +48,37 @@ make run
 配置、探针契约、迁移操作与镜像下载来源见 [CHANGELOG.md](CHANGELOG.md)。
 账号注册从 `POST /users` 开始，完整 API 流程见 [M1 使用说明](CHANGELOG.md#ab88dc7--m1-后端-api-与供应商接入)。
 
+### 完整网站本地联调
+
+需要同级 clone 前端仓库并预先安装其锁定依赖，同时准备 PostgreSQL、迁移和已填入供应商
+密钥的 `.env`：
+
+```sh
+git clone https://github.com/Jason-skd/play-pair-rev-frontend.git ../play-pair-rev-frontend
+pnpm --dir ../play-pair-rev-frontend install --frozen-lockfile
+make db-up
+make migrate
+make dev
+```
+
+`make dev` 读取 `.env` 后只启动 Go 服务和 Vite，不安装依赖、不启动数据库、不执行迁移，
+也不执行健康检查。任一服务退出时，命令会终止并回收另一个服务。访问
+`http://127.0.0.1:5173`；Vite 代理使前后端同源，业务请求使用相对路径，不需要 CORS。
+前端目录不在默认位置时可设置 `FRONTEND_DIR`，代理目标可用 `BACKEND_URL` 覆盖。
+
+修改或生成契约产物：
+
+```sh
+make openapi-generate
+```
+
+契约权威文件是 [`api/openapi.yaml`](api/openapi.yaml)；生成的 Go DTO 位于 `internal/api/generated`，
+不应手工编辑。`make openapi-verify` 检查规范与引用、路由/方法/鉴权覆盖、代表性真实响应
+和生成 DTO 同步。
+
+前端保存固定后端 commit 的契约快照，并通过 `pnpm api:generate` 生成 TypeScript 类型；
+`pnpm api:check` 校验快照摘要、生成同步和 TypeScript 编译。后端不保存 TypeScript 产物。
+
 ## 开发验证
 
 ```sh
@@ -54,7 +88,7 @@ make check-local
 ```
 
 `make check-local` 加载 `.env` 后执行 `make check`；后者检查格式、静态分析、构建、竞态检测、
-sqlc 生成同步及真实 PostgreSQL 集成行为。
+OpenAPI 生成同步、路由契约、sqlc 生成同步及真实 PostgreSQL 集成行为。
 缺少集成测试数据库时检查失败，不会静默跳过。测试在独立临时 schema 内执行并清理。
 `make test` 可单独运行不需要数据库的测试；`make build` 生成 `bin/server` 和 `bin/migrate`。
 配置两项供应商密钥后运行 `make test-live`，验证真实模型与联网搜索（会产生供应商费用）。

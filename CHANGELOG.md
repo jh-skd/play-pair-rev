@@ -2,6 +2,26 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## 本地全栈启动与 OpenAPI 契约
+
+新增 `make dev`：读取可选 `.env` 后同时启动 Go 后端和同级前端仓库的 Vite。该命令不安装
+依赖、不启动数据库、不执行迁移或健康检查；任一服务退出时终止并回收另一个服务。前端
+代理目标可用 `BACKEND_URL` 覆盖，前端目录可用 `FRONTEND_DIR` 覆盖。
+
+新增 `api/openapi.yaml` 作为 HTTP 唯一机器可读契约，覆盖当前全部路由、请求、响应和
+错误语义；oapi-codegen 只生成后端实际使用的 Go DTO。`make openapi-generate` 更新 DTO，
+`make openapi-verify` 校验规范与引用、路由/方法/鉴权覆盖、代表性真实响应和生成同步；
+二者已纳入 `make generate` / `make check`。
+
+前端仓库新增 Vite 开发代理，将 `/health`、`/ready`、`/users`、`/sessions`、`/trips`
+转发到后端，并以 `127.0.0.1:5173` 严格固定端口。前端与后端同源，不需要 CORS。
+后端 OpenAPI 只描述 PlayPair API，不暴露 DeepSeek、Tavily 或其他供应商 API，也不包含
+任何供应商密钥；前端只能通过后端使用这些能力。
+
+前端以固定后端 commit 保存契约快照并生成 TypeScript 类型，`pnpm api:check` 与相关 CI
+验证快照摘要、生成同步和 TypeScript 编译。当前前端仍是脚手架，`make dev` 启动成功不表示
+业务前端或真实供应商调用已经完成。
+
 ## ff021e3 — 发布响应时间一致性
 
 首次发布返回数据库实际保存的发布时间，使随后读取与重复发布的 V1 响应保持一致。

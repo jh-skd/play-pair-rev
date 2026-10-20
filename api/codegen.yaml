@@ -1,0 +1,12 @@
+package: generated
+generate:
+  models: true
+output: internal/api/generated/api.gen.go
+output-options:
+  type-mapping:
+    string:
+      formats:
+        date:
+          type: string
+        email:
+          type: string

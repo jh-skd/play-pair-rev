@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
@@ -98,7 +99,7 @@ func respondError(c *gin.Context, deps Dependencies, err error) {
 	if status == 401 {
 		c.Header("WWW-Authenticate", "Bearer")
 	}
-	c.AbortWithStatusJSON(status, gin.H{"error": code})
+	c.AbortWithStatusJSON(status, generated.ErrorResponse{Error: generated.ErrorResponseError(code)})
 }
 
 func respondDiscussionError(c *gin.Context, deps Dependencies, state planning.State, err error) {
@@ -106,7 +107,9 @@ func respondDiscussionError(c *gin.Context, deps Dependencies, state planning.St
 	if status >= 500 {
 		deps.Logger.ErrorContext(c.Request.Context(), "discussion failed after saving input", "error", err)
 	}
-	c.AbortWithStatusJSON(status, gin.H{"error": code, "input_saved": true, "revision": state.Revision})
+	c.AbortWithStatusJSON(status, generated.PlanningError{
+		Error: generated.ErrorResponseError(code), InputSaved: state.Revision > 0, Revision: state.Revision,
+	})
 }
 
 type authWindow struct {
@@ -140,7 +143,7 @@ func (l *authLimiter) middleware(c *gin.Context) {
 	l.mu.Unlock()
 	if !allowed {
 		c.Header("Retry-After", "60")
-		c.AbortWithStatusJSON(429, gin.H{"error": "rate_limited"})
+		c.AbortWithStatusJSON(429, generated.RateLimited{Error: generated.ErrorResponseErrorRateLimited})
 		return
 	}
 	select {
@@ -149,7 +152,7 @@ func (l *authLimiter) middleware(c *gin.Context) {
 		c.Next()
 	default:
 		c.Header("Retry-After", "1")
-		c.AbortWithStatusJSON(429, gin.H{"error": "rate_limited"})
+		c.AbortWithStatusJSON(429, generated.RateLimited{Error: generated.ErrorResponseErrorRateLimited})
 	}
 }
 
@@ -158,13 +161,9 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		return
 	}
 	limiter := &authLimiter{windows: make(map[string]authWindow), active: make(chan struct{}, 8)}
-	credentials := struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
-	}{}
 	router.POST("/users", limiter.middleware, func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		input := credentials
+		var input generated.RegisterRequest
 		if !decode(c, &input) {
 			return
 		}
@@ -173,10 +172,10 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 			respondError(c, deps, err)
 			return
 		}
-		c.JSON(201, u)
+		c.JSON(201, contractUser(u))
 	})
 	router.POST("/sessions", limiter.middleware, func(c *gin.Context) {
-		input := credentials
+		var input generated.LoginRequest
 		if !decode(c, &input) {
 			return
 		}
@@ -186,7 +185,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 			return
 		}
 		c.Header("Cache-Control", "no-store")
-		c.JSON(201, s)
+		c.JSON(201, contractSession(s))
 	})
 	private := router.Group("", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
@@ -204,7 +203,9 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		c.Set("user", u)
 		c.Set("token", token)
 	})
-	private.GET("/users/me", func(c *gin.Context) { c.JSON(200, c.MustGet("user")) })
+	private.GET("/users/me", func(c *gin.Context) {
+		c.JSON(200, contractUser(c.MustGet("user").(user.User)))
+	})
 	private.DELETE("/sessions/current", func(c *gin.Context) {
 		if err := deps.Users.Logout(c.Request.Context(), c.MustGet("token").(string)); err != nil {
 			respondError(c, deps, err)
@@ -216,9 +217,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		return
 	}
 	private.POST("/trips", func(c *gin.Context) {
-		var input struct {
-			Idea string `json:"idea"`
-		}
+		var input generated.CreateTripRequest
 		if !decode(c, &input) {
 			return
 		}
@@ -227,7 +226,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 			respondError(c, deps, err)
 			return
 		}
-		c.JSON(201, result)
+		c.JSON(201, contractTrip(result))
 	})
 	private.GET("/trips", func(c *gin.Context) {
 		limit, err := strconv.ParseInt(c.DefaultQuery("limit", "20"), 10, 32)
@@ -241,7 +240,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 			respondError(c, deps, err)
 			return
 		}
-		c.JSON(200, gin.H{"trips": result})
+		c.JSON(200, contractTripList(result))
 	})
 	private.GET("/trips/:id", func(c *gin.Context) {
 		result, err := deps.Trips.Get(c.Request.Context(), owner(c), c.Param("id"))
@@ -249,13 +248,10 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 			respondError(c, deps, err)
 			return
 		}
-		c.JSON(200, result)
+		c.JSON(200, contractTrip(result))
 	})
 	private.PUT("/trips/:id/idea", func(c *gin.Context) {
-		var input struct {
-			Idea     string `json:"idea"`
-			Revision int64  `json:"revision"`
-		}
+		var input generated.UpdateTripIdeaRequest
 		if !decode(c, &input) {
 			return
 		}
@@ -264,7 +260,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 			respondError(c, deps, err)
 			return
 		}
-		c.JSON(200, result)
+		c.JSON(200, contractTrip(result))
 	})
 	registerPlanning(private, deps)
 }

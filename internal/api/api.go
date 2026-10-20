@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
@@ -76,18 +77,18 @@ func New(deps Dependencies) http.Handler {
 	})
 	router.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, recovered any) {
 		logger.ErrorContext(c.Request.Context(), "request panicked", "panic", recovered, "stack", string(debug.Stack()))
-		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal_server_error"})
+		c.AbortWithStatusJSON(http.StatusInternalServerError, generated.ErrorResponse{Error: generated.ErrorResponseErrorInternalServerError})
 	}))
 	router.NoRoute(func(c *gin.Context) {
-		c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+		c.JSON(http.StatusNotFound, generated.ErrorResponse{Error: generated.ErrorResponseErrorNotFound})
 	})
 	router.NoMethod(func(c *gin.Context) {
 		c.Header("Allow", allowedMethods(router.Routes(), c.Request.URL.Path))
-		c.JSON(http.StatusMethodNotAllowed, gin.H{"error": "method_not_allowed"})
+		c.JSON(http.StatusMethodNotAllowed, generated.ErrorResponse{Error: generated.ErrorResponseErrorMethodNotAllowed})
 	})
 	router.GET("/health", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
-		c.JSON(http.StatusOK, gin.H{"status": "ok"})
+		c.JSON(http.StatusOK, generated.Health{Status: generated.Ok})
 	})
 	router.GET("/ready", func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
@@ -95,10 +96,10 @@ func New(deps Dependencies) http.Handler {
 		defer cancel()
 		if err := checker.CheckReady(ctx); err != nil {
 			logger.WarnContext(ctx, "readiness check failed", "error", err)
-			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "not_ready"})
+			c.JSON(http.StatusServiceUnavailable, generated.NotReady{Status: generated.NotReadyStatusNotReady})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "ready"})
+		c.JSON(http.StatusOK, generated.Ready{Status: generated.ReadyStatusReady})
 	})
 	registerBusiness(router, deps)
 	return router
