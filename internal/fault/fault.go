@@ -8,6 +8,7 @@ var (
 	Unauthenticated = errors.New("authentication required")
 	NotFound        = errors.New("not found")
 	Conflict        = errors.New("conflict")
+	Forbidden       = errors.New("forbidden")
 	Unavailable     = errors.New("dependency unavailable")
 	RateLimited     = errors.New("rate limited")
 )

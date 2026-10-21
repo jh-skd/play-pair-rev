@@ -83,6 +83,8 @@ func errorResponse(err error) (int, string) {
 		status, code = 404, "not_found"
 	case errors.Is(err, fault.Conflict):
 		status, code = 409, "conflict"
+	case errors.Is(err, fault.Forbidden):
+		status, code = 403, "forbidden"
 	case errors.Is(err, fault.Unavailable):
 		status, code = 503, "dependency_unavailable"
 	case errors.Is(err, fault.RateLimited):
@@ -213,6 +215,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		}
 		c.Status(204)
 	})
+	registerAdmin(router, private, deps)
 	if deps.Trips == nil {
 		return
 	}

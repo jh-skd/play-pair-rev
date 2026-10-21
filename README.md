@@ -90,7 +90,9 @@ make check-local
 `make check-local` 加载 `.env` 后执行 `make check`；后者检查格式、静态分析、构建、竞态检测、
 OpenAPI 生成同步、路由契约、sqlc 生成同步及真实 PostgreSQL 集成行为。
 缺少集成测试数据库时检查失败，不会静默跳过。测试在独立临时 schema 内执行并清理。
-`make test` 可单独运行不需要数据库的测试；`make build` 生成 `bin/server` 和 `bin/migrate`。
+`make test` 可单独运行不需要数据库的测试；`make build` 生成 `bin/server`、`bin/migrate` 和 `bin/admin`。
+
+首次部署时先注册管理员账号，再执行 `go run ./cmd/admin --email <邮箱> --actor <操作者>` 提升角色；该命令幂等，并把角色变化写入审计事件。 Compose 部署可运行 `ADMIN_EMAIL=<邮箱> ADMIN_ACTOR=<操作者> docker compose --profile admin run --rm admin`。Compose 部署可运行 `ADMIN_EMAIL=<邮箱> ADMIN_ACTOR=<操作者> docker compose --profile admin run --rm admin`。
 配置 `DEEPSEEK_API_KEY` 后运行 `make test-live`，验证真实模型与联网搜索（会产生供应商费用）。
 此检查与 `make check` 分开；缺少密钥会失败。普通测试通过本地 HTTP 协议场景验证供应商 adapter。
 

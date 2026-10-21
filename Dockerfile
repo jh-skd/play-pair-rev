@@ -10,11 +10,12 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server && \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/migrate ./cmd/migrate && \
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/admin ./cmd/admin
 
 FROM ${RUNTIME_IMAGE}
 RUN addgroup -S -g 10001 playpair && adduser -S -D -H -u 10001 -G playpair playpair
-COPY --from=build /out/server /out/migrate /usr/local/bin/
+COPY --from=build /out/server /out/migrate /out/admin /usr/local/bin/
 USER 10001:10001
 ENV HTTP_ADDR=:8080
 ENV GIN_MODE=release

@@ -120,6 +120,28 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         default:
           $ref: '#/components/responses/Error'
+  /admin/audit:
+    get:
+      operationId: listAdminAudit
+      summary: List administrator audit events
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Administrator audit events
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAuditList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
   /trips:
     post:
       operationId: createTrip
@@ -490,6 +512,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated account lacks administrator permission
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     Unauthenticated:
       description: Missing, invalid, expired, or revoked session
       headers:
@@ -512,6 +540,39 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    AdminAuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, actor_id, action, target, before, after, created_at]
+      properties:
+        id:
+          type: string
+        actor_id:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+        before:
+          type: object
+          additionalProperties:
+            type: string
+        after:
+          type: object
+          additionalProperties:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+    AdminAuditList:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAuditEvent'
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -549,12 +610,15 @@ components:
     User:
       type: object
       additionalProperties: false
-      required: [id, email, created_at]
+      required: [id, email, role, created_at]
       properties:
         id:
           type: string
         email:
           type: string
+        role:
+          type: string
+          enum: [member, admin]
         created_at:
           type: string
           format: date-time
@@ -913,6 +977,7 @@ components:
         - unauthenticated
         - not_found
         - conflict
+        - forbidden
         - dependency_unavailable
         - rate_limited
         - method_not_allowed

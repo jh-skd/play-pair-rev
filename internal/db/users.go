@@ -30,12 +30,12 @@ func databaseError(err error) error {
 
 func (s *Store) CreateUser(ctx context.Context, id, email string, hash []byte) (user.User, error) {
 	r, err := s.queries.CreateUser(ctx, sqlc.CreateUserParams{ID: id, Email: email, PasswordHash: hash})
-	return user.User{ID: r.ID, Email: r.Email, CreatedAt: r.CreatedAt.Time}, databaseError(err)
+	return user.User{ID: r.ID, Email: r.Email, Role: user.RoleMember, CreatedAt: r.CreatedAt.Time}, databaseError(err)
 }
 
 func (s *Store) FindAccount(ctx context.Context, email string) (user.Account, error) {
 	r, err := s.queries.FindAccount(ctx, email)
-	return user.Account{User: user.User{ID: r.ID, Email: r.Email, CreatedAt: r.CreatedAt.Time}, PasswordHash: r.PasswordHash}, databaseError(err)
+	return user.Account{User: user.User{ID: r.ID, Email: r.Email, Role: user.Role(r.Role), CreatedAt: r.CreatedAt.Time}, PasswordHash: r.PasswordHash}, databaseError(err)
 }
 
 func (s *Store) CreateSession(ctx context.Context, hash []byte, id string, expires time.Time) error {
@@ -47,7 +47,7 @@ func (s *Store) SessionUser(ctx context.Context, hash []byte, now time.Time) (us
 	if errors.Is(err, pgx.ErrNoRows) {
 		return user.User{}, fault.Unauthenticated
 	}
-	return user.User{ID: r.ID, Email: r.Email, CreatedAt: r.CreatedAt.Time}, databaseError(err)
+	return user.User{ID: r.ID, Email: r.Email, Role: user.Role(r.Role), CreatedAt: r.CreatedAt.Time}, databaseError(err)
 }
 
 func (s *Store) DeleteSession(ctx context.Context, hash []byte) error {

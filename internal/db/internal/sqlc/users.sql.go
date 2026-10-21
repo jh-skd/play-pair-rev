@@ -60,15 +60,24 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) error {
 }
 
 const findAccount = `-- name: FindAccount :one
-SELECT id, email, password_hash, created_at FROM users WHERE email = $1
+SELECT id, email, role, password_hash, created_at FROM users WHERE email = $1
 `
 
-func (q *Queries) FindAccount(ctx context.Context, email string) (User, error) {
+type FindAccountRow struct {
+	ID           string
+	Email        string
+	Role         string
+	PasswordHash []byte
+	CreatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) FindAccount(ctx context.Context, email string) (FindAccountRow, error) {
 	row := q.db.QueryRow(ctx, findAccount, email)
-	var i User
+	var i FindAccountRow
 	err := row.Scan(
 		&i.ID,
 		&i.Email,
+		&i.Role,
 		&i.PasswordHash,
 		&i.CreatedAt,
 	)
@@ -76,7 +85,7 @@ func (q *Queries) FindAccount(ctx context.Context, email string) (User, error) {
 }
 
 const sessionUser = `-- name: SessionUser :one
-SELECT u.id, u.email, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id
+SELECT u.id, u.email, u.role, u.created_at FROM sessions s JOIN users u ON u.id = s.user_id
 WHERE s.token_hash = $1 AND s.expires_at > $2
 `
 
@@ -88,12 +97,18 @@ type SessionUserParams struct {
 type SessionUserRow struct {
 	ID        string
 	Email     string
+	Role      string
 	CreatedAt pgtype.Timestamptz
 }
 
 func (q *Queries) SessionUser(ctx context.Context, arg SessionUserParams) (SessionUserRow, error) {
 	row := q.db.QueryRow(ctx, sessionUser, arg.TokenHash, arg.ExpiresAt)
 	var i SessionUserRow
-	err := row.Scan(&i.ID, &i.Email, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Role,
+		&i.CreatedAt,
+	)
 	return i, err
 }

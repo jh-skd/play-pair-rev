@@ -16,11 +16,21 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+type Role string
+
+const (
+	RoleMember Role = "member"
+	RoleAdmin  Role = "admin"
+)
+
 type User struct {
 	ID        string    `json:"id"`
 	Email     string    `json:"email"`
+	Role      Role      `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 }
+
+func (u User) IsAdmin() bool { return u.Role == RoleAdmin }
 
 type Account struct {
 	User         User

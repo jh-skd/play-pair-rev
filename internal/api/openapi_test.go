@@ -18,6 +18,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/user"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
@@ -57,6 +58,7 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 		ReadyTimeout: time.Second,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Users:        &testUsers{},
+		Admins:       &testAdmins{},
 		Trips:        testTrips{},
 		Planning:     planningService,
 	})
@@ -180,6 +182,7 @@ func assertSecurityMatches(t *testing.T, document *openapi3.T) {
 		"POST /users":              true,
 		"POST /sessions":           true,
 		"GET /users/me":            false,
+		"GET /admin/audit":         false,
 		"DELETE /sessions/current": false,
 	}
 	for path, item := range document.Paths.Map() {
@@ -298,6 +301,18 @@ func TestOpenAPIResponsesMatchHandlers(t *testing.T) {
 			request: discussionRequest(),
 		},
 		{
+			name:   "admin forbidden",
+			path:   "/admin/audit",
+			status: http.StatusForbidden,
+			body:   `{"error":"forbidden"}`,
+			handler: New(Dependencies{
+				Users:  &roleUsers{role: user.RoleMember},
+				Admins: &testAdmins{},
+				Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			}),
+			request: adminAuditRequest(),
+		},
+		{
 			name:    "discussion panic",
 			path:    "/trips/{id}/messages",
 			status:  http.StatusInternalServerError,
@@ -354,4 +369,10 @@ func validateOpenAPIResponse(t *testing.T, document *openapi3.T, path string, re
 	if err := openapi3filter.ValidateResponse(request.Context(), input); err != nil {
 		t.Fatalf("response does not match OpenAPI: %v\nbody: %s", err, response.Body.String())
 	}
+}
+
+func adminAuditRequest() *http.Request {
+	request := httptest.NewRequest(http.MethodGet, "/admin/audit", nil)
+	request.Header.Set("Authorization", "Bearer valid")
+	return request
 }

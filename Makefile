@@ -12,6 +12,7 @@ run:
 build:
 	go build -o bin/server ./cmd/server
 	go build -o bin/migrate ./cmd/migrate
+	go build -o bin/admin ./cmd/admin
 
 fmt:
 	gofmt -w cmd internal

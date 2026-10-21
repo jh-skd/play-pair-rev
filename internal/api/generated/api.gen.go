@@ -14,6 +14,7 @@ import (
 const (
 	ErrorResponseErrorConflict              ErrorResponseError = "conflict"
 	ErrorResponseErrorDependencyUnavailable ErrorResponseError = "dependency_unavailable"
+	ErrorResponseErrorForbidden             ErrorResponseError = "forbidden"
 	ErrorResponseErrorInternalServerError   ErrorResponseError = "internal_server_error"
 	ErrorResponseErrorInvalidInput          ErrorResponseError = "invalid_input"
 	ErrorResponseErrorInvalidJson           ErrorResponseError = "invalid_json"
@@ -31,6 +32,8 @@ func (e ErrorResponseError) Valid() bool {
 	case ErrorResponseErrorConflict:
 		return true
 	case ErrorResponseErrorDependencyUnavailable:
+		return true
+	case ErrorResponseErrorForbidden:
 		return true
 	case ErrorResponseErrorInternalServerError:
 		return true
@@ -131,6 +134,40 @@ func (e ReadyStatus) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// Defines values for UserRole.
+const (
+	Admin  UserRole = "admin"
+	Member UserRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the UserRole enum.
+func (e UserRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case Member:
+		return true
+	default:
+		return false
+	}
+}
+
+// AdminAuditEvent defines model for AdminAuditEvent.
+type AdminAuditEvent struct {
+	Action    string            `json:"action"`
+	ActorId   string            `json:"actor_id"`
+	After     map[string]string `json:"after"`
+	Before    map[string]string `json:"before"`
+	CreatedAt time.Time         `json:"created_at"`
+	Id        string            `json:"id"`
+	Target    string            `json:"target"`
+}
+
+// AdminAuditList defines model for AdminAuditList.
+type AdminAuditList struct {
+	Events []AdminAuditEvent `json:"events"`
 }
 
 // ConfirmAssumptionsRequest defines model for ConfirmAssumptionsRequest.
@@ -349,7 +386,11 @@ type User struct {
 	CreatedAt time.Time `json:"created_at"`
 	Email     string    `json:"email"`
 	Id        string    `json:"id"`
+	Role      UserRole  `json:"role"`
 }
+
+// UserRole defines model for User.Role.
+type UserRole string
 
 // TripID defines model for TripID.
 type TripID = string
@@ -362,6 +403,9 @@ type TripOffset = int32
 
 // Error defines model for Error.
 type Error = ErrorResponse
+
+// Forbidden defines model for Forbidden.
+type Forbidden = ErrorResponse
 
 // InvalidJSON defines model for InvalidJSON.
 type InvalidJSON = ErrorResponse

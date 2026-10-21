@@ -8,6 +8,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminAuditEvent struct {
+	ID          string
+	ActorID     pgtype.Text
+	ActorLabel  string
+	Action      string
+	Target      string
+	BeforeValue []byte
+	AfterValue  []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
 type PlanVersion struct {
 	TripID      string
 	PublisherID string
@@ -23,11 +34,4 @@ type Trip struct {
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	PlanningState []byte
-}
-
-type User struct {
-	ID           string
-	Email        string
-	PasswordHash []byte
-	CreatedAt    pgtype.Timestamptz
 }

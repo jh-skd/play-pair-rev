@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
@@ -30,6 +31,7 @@ type Dependencies struct {
 	Users          Users
 	Trips          Trips
 	Planning       Planning
+	Admins         Admins
 	RequestTimeout time.Duration
 }
 
@@ -45,6 +47,10 @@ type Users interface {
 	Login(context.Context, string, string) (user.Session, error)
 	Authenticate(context.Context, string) (user.User, error)
 	Logout(context.Context, string) error
+}
+
+type Admins interface {
+	Events(context.Context) ([]admin.Event, error)
 }
 
 type Trips interface {
