@@ -2,6 +2,20 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## DeepSeek Search API 替换 Tavily
+
+应用改用 DeepSeek 的独立 Search API 获取联网依据，不再要求 `TAVILY_API_KEY` 或维护第二套
+搜索供应商配置。模型请求与搜索请求统一使用 `DEEPSEEK_API_KEY`；规划业务仍只依赖
+`Searcher` 能力，由 adapter 负责 DeepSeek 协议、错误映射和结果转换。
+
+搜索请求调用 `https://api.deepseek.com/v1/tools/search`，每次最多请求 5 条结果并获取页面内容；
+每条依据仍保留 URL、标题、最多 3000 字符的摘要和获取时间。DeepSeek 查询上限为 128 个
+Unicode 字符，模型工具入口和 adapter 在本地执行同一约束。单次搜索期限仍为 15 秒，响应上限
+仍为 2 MiB，一次讨论最多执行 3 次搜索；失败时继续使用既有待核实标记和依赖错误映射。
+
+本地与 Compose 配置现在只需要 `DATABASE_URL` 和 `DEEPSEEK_API_KEY`。真实联调入口同时验证
+DeepSeek 模型与 Search API，不再接受第二个搜索供应商密钥。
+
 ## 本地全栈启动与 OpenAPI 契约
 
 新增 `make dev`：读取可选 `.env` 后同时启动 Go 后端和同级前端仓库的 Vite。该命令不安装
@@ -15,8 +29,8 @@
 
 前端仓库新增 Vite 开发代理，将 `/health`、`/ready`、`/users`、`/sessions`、`/trips`
 转发到后端，并以 `127.0.0.1:5173` 严格固定端口。前端与后端同源，不需要 CORS。
-后端 OpenAPI 只描述 PlayPair API，不暴露 DeepSeek、Tavily 或其他供应商 API，也不包含
-任何供应商密钥；前端只能通过后端使用这些能力。
+后端 OpenAPI 只描述 PlayPair API，不暴露模型、搜索或其他供应商 API，也不包含任何供应商
+密钥；前端只能通过后端使用这些能力。
 
 前端以固定后端 commit 保存契约快照并生成 TypeScript 类型，`pnpm api:check` 与相关 CI
 验证快照摘要、生成同步和 TypeScript 编译。当前前端仍是脚手架，`make dev` 启动成功不表示

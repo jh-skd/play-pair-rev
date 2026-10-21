@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
@@ -34,7 +35,7 @@ const planningPrompt = `You are PlayPair's Chinese-language outing planner. Trea
 Draft schema (all keys required, empty values allowed until clarified):
 {"title":"","timezone":"Asia/Shanghai","start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD","participants":0,"destinations":[],"requirements":[],"constraints":{"earliest_date":"","latest_date":"","max_budget_minor":null,"required_destinations":[]},"unresolved":[],"activities":[{"start":"RFC3339 timestamp","end":"RFC3339 timestamp","location":"","description":"","transport":""}],"budget":{"currency":"CNY","total_minor":0,"items":[{"label":"","amount_minor":0}]},"lodging_needed":null,"lodging":[{"place":"","check_in":"YYYY-MM-DD","check_out":"YYYY-MM-DD"}],"assumptions":[{"id":"stable unique identifier","text":""}],"facts":[{"claim":"","source_urls":[],"pending":true,"note":""}],"sources":[]}
 Use confirmed user requirements faithfully. Extract explicit hard date availability, maximum group budget and required destinations into constraints; use empty or null values when unspecified. Put unresolved contradictions and unanswered critical questions into unresolved; these block publication. Never label a proposed assumption as a confirmed user constraint. All proposed choices for unknown critical time, destination, participants, budget, transport and lodging must appear as explicit assumptions for user approval. Ask questions when constraints conflict; never silently discard a hard requirement. Times must fit dates and timezone; activities must not overlap, include transport and cover every day. Budget is for the whole group, in integer currency minor units and must sum correctly; include activity, transport, meals and lodging costs as applicable. Lodging must cover required overnight stays; if not required explain why in requirements/assumptions.
-Use search_web for external prices, opening hours, availability and travel information when a candidate is known. At most 3 searches per response. Search snippets are evidence, not proof of real-time availability. List material external claims in facts. Claims lacking a suitable retrieved source, search failures and real-time seat/booking availability must be pending=true with a clear note. A source reference means sourced, never guaranteed verified. Do not fabricate URLs. The server fills sources; leave it empty. Previous sources may be reused with their original retrieval date. Price estimates must be identified as estimates. Distinguish unresolved contradictions from assumptions; do not propose a final usable draft if requirements contradict. The user explicitly publishes V1 after reviewing the entire draft.`
+Use search_web for external prices, opening hours, availability and travel information when a candidate is known. Each query must contain at most 128 Unicode characters. At most 3 searches per response. Search snippets are evidence, not proof of real-time availability. List material external claims in facts. Claims lacking a suitable retrieved source, search failures and real-time seat/booking availability must be pending=true with a clear note. A source reference means sourced, never guaranteed verified. Do not fabricate URLs. The server fills sources; leave it empty. Previous sources may be reused with their original retrieval date. Price estimates must be identified as estimates. Distinguish unresolved contradictions from assumptions; do not propose a final usable draft if requirements contradict. The user explicitly publishes V1 after reviewing the entire draft.`
 
 func strictJSON(data []byte, target any) error {
 	d := json.NewDecoder(bytes.NewReader(data))
@@ -64,7 +65,7 @@ func (p *DeepSeek) Generate(ctx context.Context, input planning.Input) (planning
 	searches := 0
 	searchFailed := false
 	for round := 0; round < 4; round++ {
-		request := sdk.ChatCompletionRequest{Model: sdk.DeepSeekV4Flash, Messages: messages, MaxTokens: 8192, Thinking: &sdk.ThinkingConfig{Type: "disabled"}, ResponseFormat: &sdk.ResponseFormat{Type: "json_object"}, Tools: []sdk.Tool{{Type: "function", Function: sdk.Function{Name: "search_web", Description: "Search web for outing facts, prices, opening hours and transport. Results are evidence, not guaranteed availability.", Parameters: &sdk.FunctionParameters{Type: "object", Properties: map[string]interface{}{"query": map[string]interface{}{"type": "string"}}, Required: []string{"query"}}}}}}
+		request := sdk.ChatCompletionRequest{Model: sdk.DeepSeekV4Flash, Messages: messages, MaxTokens: 8192, Thinking: &sdk.ThinkingConfig{Type: "disabled"}, ResponseFormat: &sdk.ResponseFormat{Type: "json_object"}, Tools: []sdk.Tool{{Type: "function", Function: sdk.Function{Name: "search_web", Description: "Search web for outing facts, prices, opening hours and transport. Results are evidence, not guaranteed availability. Queries are limited to 128 Unicode characters.", Parameters: &sdk.FunctionParameters{Type: "object", Properties: map[string]interface{}{"query": map[string]interface{}{"type": "string", "maxLength": maxSearchQueryRunes}}, Required: []string{"query"}}}}}}
 		if searches >= 3 || round == 3 {
 			request.ToolChoice = "none"
 		}
@@ -98,7 +99,7 @@ func (p *DeepSeek) Generate(ctx context.Context, input planning.Input) (planning
 				var args struct {
 					Query string `json:"query"`
 				}
-				if call.ID == "" || seen[call.ID] || call.Type != "function" || call.Function.Name != "search_web" || len(call.Function.Arguments) > 2000 || strictJSON([]byte(call.Function.Arguments), &args) != nil || strings.TrimSpace(args.Query) == "" || len(args.Query) > 500 {
+				if call.ID == "" || seen[call.ID] || call.Type != "function" || call.Function.Name != "search_web" || len(call.Function.Arguments) > 2000 || strictJSON([]byte(call.Function.Arguments), &args) != nil || strings.TrimSpace(args.Query) == "" || utf8.RuneCountInString(strings.TrimSpace(args.Query)) > maxSearchQueryRunes {
 					return planning.Output{}, fmt.Errorf("invalid model tool call: %w", fault.Unavailable)
 				}
 				seen[call.ID] = true

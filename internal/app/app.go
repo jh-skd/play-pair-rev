@@ -39,7 +39,7 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	}
 	client := &http.Client{Timeout: cfg.planningTimeout}
 	defer client.CloseIdleConnections()
-	model, err := providers.NewDeepSeek(cfg.deepseekKey, client, providers.NewTavily(cfg.tavilyKey, client), cfg.planningTimeout)
+	model, err := providers.NewDeepSeek(cfg.deepseekKey, client, providers.NewDeepSeekSearch(cfg.deepseekKey, client), cfg.planningTimeout)
 	if err != nil {
 		return err
 	}

@@ -101,6 +101,10 @@ func TestModelFailureBoundaries(t *testing.T) {
 		{"unknown tool", func(w http.ResponseWriter, _ *http.Request) {
 			completion(w, sdk.Message{ToolCalls: []sdk.ToolCall{{ID: "x", Type: "function", Function: sdk.ToolCallFunction{Name: "exec", Arguments: `{}`}}}}, "tool_calls")
 		}, fault.Unavailable},
+		{"oversized query", func(w http.ResponseWriter, _ *http.Request) {
+			query := strings.Repeat("杭", maxSearchQueryRunes+1)
+			completion(w, sdk.Message{ToolCalls: []sdk.ToolCall{{ID: "x", Type: "function", Function: sdk.ToolCallFunction{Name: "search_web", Arguments: `{"query":"` + query + `"}`}}}}, "tool_calls")
+		}, fault.Unavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := modelServer(t, tc.handler, searchFunc(func(context.Context, string) ([]plan.Source, error) { t.Fatal("unexpected search"); return nil, nil }))
@@ -143,32 +147,96 @@ func containsProblem(problems []string, want string) bool {
 	}
 	return false
 }
-func TestTavilyProtocol(t *testing.T) {
+func TestDeepSeekSearchProtocol(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" || r.Header.Get("Authorization") != "Bearer search-key" {
+		if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer search-key" || r.Header.Get("Content-Type") != "application/json" {
 			t.Error("search protocol")
 		}
-		var req map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		if req["search_depth"] != "basic" || req["max_results"] != float64(5) || req["include_answer"] != false {
+		var req struct {
+			Query       string `json:"query"`
+			Count       int    `json:"count"`
+			NeedContent bool   `json:"need_content"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		if req.Query != "query" || req.Count != 5 || !req.NeedContent {
 			t.Error(req)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]string{{"url": "https://official.example/info", "title": "title", "content": strings.Repeat("x", 4000)}, {"url": "file:///secret", "content": "bad"}}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": []map[string]string{
+			{"url": "https://official.example/info", "title": strings.Repeat("t", 600), "summary": "fallback", "content": strings.Repeat("x", 4000)},
+			{"url": "https://official.example/summary", "title": "summary", "summary": strings.Repeat("s", 4000), "content": " "},
+			{"url": "file:///secret", "content": "bad"},
+		}})
 	}))
 	defer server.Close()
-	s := NewTavily("search-key", server.Client())
+	s := NewDeepSeekSearch("search-key", server.Client())
 	s.endpoint = server.URL
 	sources, err := s.Search(t.Context(), "query")
-	if err != nil || len(sources) != 1 || len(sources[0].Excerpt) != 3000 || sources[0].RetrievedAt.IsZero() {
+	if err != nil || len(sources) != 2 || len(sources[0].Title) != 500 || len(sources[0].Excerpt) != 3000 || len(sources[1].Excerpt) != 3000 || sources[0].RetrievedAt.IsZero() || !sources[1].RetrievedAt.Equal(sources[0].RetrievedAt) {
 		t.Fatalf("%v %v", sources, err)
 	}
 }
-func TestTavilyTransportErrorDoesNotExposeEndpoint(t *testing.T) {
-	s := NewTavily("secret-key", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		return nil, errors.New("request to https://api.tavily.com failed with secret-key")
+func TestDeepSeekSearchRejectsInvalidQuery(t *testing.T) {
+	s := NewDeepSeekSearch("key", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		t.Fatal("invalid query reached transport")
+		return nil, nil
+	})})
+	for _, query := range []string{" ", strings.Repeat("杭", maxSearchQueryRunes+1)} {
+		if _, err := s.Search(t.Context(), query); !errors.Is(err, fault.Invalid) {
+			t.Fatalf("Search(%d runes) error = %v", len([]rune(query)), err)
+		}
+	}
+}
+func TestDeepSeekSearchAcceptsMaxQueryLength(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"results":[]}`))
+	}))
+	defer server.Close()
+	s := NewDeepSeekSearch("key", server.Client())
+	s.endpoint = server.URL
+	sources, err := s.Search(t.Context(), strings.Repeat("杭", maxSearchQueryRunes))
+	if err != nil || len(sources) != 0 {
+		t.Fatalf("sources = %v, error = %v", sources, err)
+	}
+}
+func TestDeepSeekSearchFailureBoundaries(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		status int
+		body   string
+		want   error
+	}{
+		{"rate limit", http.StatusTooManyRequests, `{"error":"secret"}`, fault.RateLimited},
+		{"provider error", http.StatusBadGateway, `{"error":"secret"}`, fault.Unavailable},
+		{"invalid JSON", http.StatusOK, `not json`, fault.Unavailable},
+		{"oversized response", http.StatusOK, strings.Repeat("x", (2<<20)+1), fault.Unavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(test.status)
+				_, _ = w.Write([]byte(test.body))
+			}))
+			defer server.Close()
+			s := NewDeepSeekSearch("secret-key", server.Client())
+			s.endpoint = server.URL
+			_, err := s.Search(t.Context(), "query")
+			if !errors.Is(err, test.want) {
+				t.Fatalf("error = %v", err)
+			}
+			if strings.Contains(err.Error(), "secret") {
+				t.Fatal("leaked response")
+			}
+		})
+	}
+}
+func TestDeepSeekSearchTransportErrorDoesNotExposeEndpoint(t *testing.T) {
+	s := NewDeepSeekSearch("secret-key", &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("request to https://api.deepseek.com failed with secret-key")
 	})})
 	_, err := s.Search(t.Context(), "query")
-	if !errors.Is(err, fault.Unavailable) || strings.Contains(err.Error(), "tavily.com") || strings.Contains(err.Error(), "secret-key") {
+	if !errors.Is(err, fault.Unavailable) || strings.Contains(err.Error(), "deepseek.com") || strings.Contains(err.Error(), "secret-key") {
 		t.Fatalf("transport error = %v", err)
 	}
 }
@@ -180,7 +248,7 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 func TestProviderCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	s := NewTavily("key", &http.Client{Timeout: time.Second})
+	s := NewDeepSeekSearch("key", &http.Client{Timeout: time.Second})
 	if _, err := s.Search(ctx, "query"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}

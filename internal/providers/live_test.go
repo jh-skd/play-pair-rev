@@ -14,20 +14,20 @@ import (
 
 // This explicit, billable check never substitutes a stub or skips missing credentials.
 func TestLiveProviders(t *testing.T) {
-	modelKey, searchKey := os.Getenv("DEEPSEEK_API_KEY"), os.Getenv("TAVILY_API_KEY")
-	if modelKey == "" || searchKey == "" {
-		t.Fatal("DEEPSEEK_API_KEY and TAVILY_API_KEY are required for live validation")
+	key := os.Getenv("DEEPSEEK_API_KEY")
+	if key == "" {
+		t.Fatal("DEEPSEEK_API_KEY is required for live validation")
 	}
 	client := &http.Client{Timeout: 2 * time.Minute}
 	defer client.CloseIdleConnections()
-	search := NewTavily(searchKey, client)
+	search := NewDeepSeekSearch(key, client)
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
 	sources, err := search.Search(ctx, "杭州西湖风景区 官方 开放时间")
 	if err != nil || len(sources) == 0 {
 		t.Fatalf("live search failed: %v", err)
 	}
-	model, err := NewDeepSeek(modelKey, client, search, 2*time.Minute)
+	model, err := NewDeepSeek(key, client, search, 2*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
