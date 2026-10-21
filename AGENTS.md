@@ -11,20 +11,6 @@
 
 “通用工程约束”应被视为基线，会被多仓库复制共享。维护时需明确区分是基线治理还是仓库独有治理。
 
-## Agent skills
-
-### Issue tracker
-
-Specifications, tickets and triage state live in GitHub Issues. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Canonical triage roles map directly to repository labels. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-This is a single-context repository with a root glossary and ADRs. See `docs/agents/domain.md`.
-
 ## 通用工程约束
 
 ### 权威与证据
