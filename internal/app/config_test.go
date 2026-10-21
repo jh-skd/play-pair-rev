@@ -57,3 +57,17 @@ func TestDurationEnv(t *testing.T) {
 		t.Fatal("empty duration must be rejected")
 	}
 }
+
+func TestTrustedProxyCIDRsAreValidated(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://localhost/playpair")
+	t.Setenv("DEEPSEEK_API_KEY", "test-key")
+	t.Setenv("TRUSTED_PROXY_CIDRS", "127.0.0.1/32, invalid")
+	if _, err := loadConfig(); err == nil {
+		t.Fatal("invalid trusted proxy accepted")
+	}
+	t.Setenv("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,10.0.0.0/8")
+	cfg, err := loadConfig()
+	if err != nil || len(cfg.trustedProxies) != 2 {
+		t.Fatalf("proxies=%v err=%v", cfg.trustedProxies, err)
+	}
+}

@@ -130,31 +130,40 @@ type authLimiter struct {
 	mu      sync.Mutex
 	windows map[string]authWindow
 	active  chan struct{}
+	store   RateWindows
 }
 
 func (l *authLimiter) middleware(c *gin.Context) {
 	now := time.Now()
-	l.mu.Lock()
-	for key, window := range l.windows {
-		if now.Sub(window.start) >= time.Minute {
-			delete(l.windows, key)
+	key := c.ClientIP()
+	if l.store != nil {
+		if err := l.store.Take(c.Request.Context(), "auth", key, now, 10); err != nil {
+			c.Header("Retry-After", "60")
+			c.AbortWithStatusJSON(429, generated.RateLimited{Error: generated.ErrorResponseErrorRateLimited})
+			return
 		}
-	}
-	key := c.RemoteIP()
-	w := l.windows[key]
-	if w.start.IsZero() {
-		w.start = now
-	}
-	allowed := w.count < 10 && (len(l.windows) < 10000 || w.count != 0)
-	if allowed {
-		w.count++
-		l.windows[key] = w
-	}
-	l.mu.Unlock()
-	if !allowed {
-		c.Header("Retry-After", "60")
-		c.AbortWithStatusJSON(429, generated.RateLimited{Error: generated.ErrorResponseErrorRateLimited})
-		return
+	} else {
+		l.mu.Lock()
+		for key, window := range l.windows {
+			if now.Sub(window.start) >= time.Minute {
+				delete(l.windows, key)
+			}
+		}
+		w := l.windows[key]
+		if w.start.IsZero() {
+			w.start = now
+		}
+		allowed := w.count < 10 && (len(l.windows) < 10000 || w.count != 0)
+		if allowed {
+			w.count++
+			l.windows[key] = w
+		}
+		l.mu.Unlock()
+		if !allowed {
+			c.Header("Retry-After", "60")
+			c.AbortWithStatusJSON(429, generated.RateLimited{Error: generated.ErrorResponseErrorRateLimited})
+			return
+		}
 	}
 	select {
 	case l.active <- struct{}{}:
@@ -170,7 +179,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 	if deps.Users == nil {
 		return
 	}
-	limiter := &authLimiter{windows: make(map[string]authWindow), active: make(chan struct{}, 8)}
+	limiter := &authLimiter{windows: make(map[string]authWindow), active: make(chan struct{}, 8), store: deps.RateWindows}
 	router.POST("/users", limiter.middleware, func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		var input generated.RegisterRequest

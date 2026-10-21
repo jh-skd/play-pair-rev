@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -38,6 +39,8 @@ type Dependencies struct {
 	Registration   Registration
 	Usage          Usage
 	PoW            PoW
+	RateWindows    RateWindows
+	TrustedProxies []string
 	RequestTimeout time.Duration
 }
 
@@ -58,6 +61,10 @@ type Users interface {
 
 type Admins interface {
 	Events(context.Context) ([]admin.Event, error)
+}
+
+type RateWindows interface {
+	Take(context.Context, string, string, time.Time, int) error
 }
 
 type PoW interface {
@@ -91,7 +98,9 @@ func New(deps Dependencies) http.Handler {
 	router.HandleMethodNotAllowed = true
 	router.RedirectTrailingSlash = false
 	router.RedirectFixedPath = false
-	_ = router.SetTrustedProxies(nil) // An empty trusted-proxy list cannot fail parsing.
+	if err := router.SetTrustedProxies(deps.TrustedProxies); err != nil {
+		panic(fmt.Sprintf("configure trusted proxies: %v", err))
+	}
 	router.Use(func(c *gin.Context) {
 		timeout := deps.RequestTimeout
 		if timeout <= 0 {

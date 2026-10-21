@@ -76,3 +76,7 @@ func (s *Store) TakeRateWindow(ctx context.Context, scope, subject string, now t
 var _ = errors.Is
 var _ = fmt.Sprintf
 var _ = pgx.ErrNoRows
+
+func (s *Store) Take(ctx context.Context, scope, subject string, now time.Time, limit int) error {
+	return s.TakeRateWindow(ctx, scope, subject, now, limit)
+}

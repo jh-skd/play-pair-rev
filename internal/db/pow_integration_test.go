@@ -171,3 +171,54 @@ func TestPoWIssuanceLimitPersists(t *testing.T) {
 		t.Fatalf("persisted limit: %v", err)
 	}
 }
+
+func TestAdmissionWindowPersistsAndResets(t *testing.T) {
+	s, url := migratedStore(t)
+	ctx := t.Context()
+	now := time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 10; i++ {
+		if err := s.Take(ctx, "auth", "203.0.113.10", now, 10); err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+	}
+	if err := s.Take(ctx, "auth", "203.0.113.10", now, 10); !errors.Is(err, fault.RateLimited) {
+		t.Fatalf("limit: %v", err)
+	}
+	s.Close()
+	reopened, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reopened.Close)
+	if err := reopened.Take(ctx, "auth", "203.0.113.10", now, 10); !errors.Is(err, fault.RateLimited) {
+		t.Fatalf("persisted window: %v", err)
+	}
+	if err := reopened.Take(ctx, "auth", "203.0.113.10", now.Add(time.Minute), 10); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+}
+
+func TestAdmissionWindowConcurrentLimit(t *testing.T) {
+	s, _ := migratedStore(t)
+	ctx := t.Context()
+	now := time.Now()
+	var wg sync.WaitGroup
+	results := make(chan error, 20)
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); results <- s.Take(ctx, "auth", "203.0.113.20", now, 10) }()
+	}
+	wg.Wait()
+	close(results)
+	successes := 0
+	for err := range results {
+		if err == nil {
+			successes++
+		} else if !errors.Is(err, fault.RateLimited) {
+			t.Fatal(err)
+		}
+	}
+	if successes != 10 {
+		t.Fatalf("successes=%d", successes)
+	}
+}

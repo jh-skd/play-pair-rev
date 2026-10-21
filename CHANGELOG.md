@@ -2,6 +2,10 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## #13 — 持久化准入限流与可信代理
+
+注册和登录的一分钟固定窗口现在写入 PostgreSQL，重启后不会清零；并发请求由单条原子 upsert 保证不超过允许次数。新增 `TRUSTED_PROXY_CIDRS` 配置，默认不信任任何代理；只有显式配置的 CIDR 才能通过 `X-Forwarded-For` 影响客户端 IP，未配置或不可信来源的转发头不能绕过限流。
+
 ## #12 — 持久化 PoW 挑战
 
 新增 `POST /pow/challenges`，支持 `registration` 和 `ai_discussion` 用途；AI 挑战要求登录并绑定当前账号。挑战使用 SHA-256、默认 18 位前导零、五分钟过期，可由管理员配置难度。PoW 策略支持 `off`、`registration_only` 和 `all_ai`，默认仅注册时要求。

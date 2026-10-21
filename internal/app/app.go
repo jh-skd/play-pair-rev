@@ -70,7 +70,7 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	planner := planning.New(store, model, cfg.planningTimeout)
 	planner.SetQuota(quotas)
 	planner.SetPoW(proofs)
-	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs, Trips: trip.New(store), Planning: planner}, logger)
+	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs, RateWindows: store, TrustedProxies: cfg.trustedProxies, Trips: trip.New(store), Planning: planner}, logger)
 }
 
 type readiness struct {
