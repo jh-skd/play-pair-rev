@@ -18,6 +18,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -60,6 +61,7 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 		Users:        &testUsers{},
 		Admins:       &testAdmins{},
 		Registration: &testRegistration{},
+		Usage:        &testUsage{cfg: usage.Config{}},
 		Trips:        testTrips{},
 		Planning:     planningService,
 	})

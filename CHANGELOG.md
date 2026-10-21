@@ -2,6 +2,12 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## #11 — 持久化 AI 配额与全局开关
+
+新增管理员 `GET/PUT /admin/ai-config`，可配置全局 AI 开关、统一账号每日额度、全站每日额度以及单次讨论的模型/搜索上限。默认值为每账号 5 次、全站 50 次、每次最多 4 次模型和 3 次搜索；代码级上限不可被配置突破，`0` 表示禁止使用。
+
+一次 AI 讨论操作在保存用户输入前原子预留账号和全局额度；额度不足返回 `429 quota_exceeded`，全局关闭返回 `503 ai_disabled`，普通读写不受影响。预留在 PostgreSQL 中按 `Asia/Shanghai` 自然日持久化，重启后保留；本地保存失败可释放预留，进入 provider 后失败或进程崩溃则保留消耗。配置变更记录 before/after 审计。
+
 ## #10 — 一次性注册码
 
 管理员可通过 `POST /admin/registration-codes` 创建默认七天有效的一次性注册码，完整明文仅在创建响应中返回一次；数据库只保存 SHA-256 摘要。`GET /admin/registration-codes` 返回状态、创建者、过期时间和消费账号，不返回明文；`DELETE /admin/registration-codes/{id}` 只吊销仍可用的注册码。

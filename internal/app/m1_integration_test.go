@@ -23,6 +23,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 	"github.com/jackc/pgx/v5"
 )
@@ -212,4 +213,88 @@ func TestM1APIIntegration(t *testing.T) {
 	}
 	request("DELETE", "/sessions/current", token, "", 204, nil)
 	request("GET", "/users/me", token, "", 401, nil)
+}
+
+func TestAIQuotaAndSwitchIntegration(t *testing.T) {
+	store := m1Store(t)
+	ctx := t.Context()
+	users, err := user.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admins, err := admin.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registrations, err := registration.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quotas, err := usage.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator, err := users.Register(ctx, "operator2@example.com", "long-test-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admins.Promote(ctx, operator.Email, "integration-test"); err != nil {
+		t.Fatal(err)
+	}
+	code, err := registrations.Create(ctx, operator.ID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := users.RegisterWithCode(ctx, "quota-user@example.com", "long-test-password", code.Plaintext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planner := planning.New(store, &m1Generator{draft: nil}, time.Second)
+	planner.SetQuota(quotas)
+	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: planner, Admins: admins, Registration: registrations, Usage: quotas})
+	request := func(method, path, token, body string, status int, target any) {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+		if target != nil {
+			if err := json.Unmarshal(w.Body.Bytes(), target); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var operatorSession user.Session
+	request("POST", "/sessions", "", `{"email":"operator2@example.com","password":"long-test-password"}`, 201, &operatorSession)
+	cfg := `{"ai_enabled":false,"account_daily":5,"global_daily":50,"model_calls":4,"search_calls":3}`
+	request("PUT", "/admin/ai-config", operatorSession.Token, cfg, 200, nil)
+	var userSession user.Session
+	request("POST", "/sessions", "", `{"email":"quota-user@example.com","password":"long-test-password"}`, 201, &userSession)
+	var p trip.Trip
+	request("POST", "/trips", userSession.Token, `{"idea":"disabled AI"}`, 201, &p)
+	request("POST", "/trips/"+p.ID+"/messages", userSession.Token, `{"revision":1,"message":"hello"}`, 503, nil)
+	var state planning.State
+	request("GET", "/trips/"+p.ID+"/planning", userSession.Token, "", 200, &state)
+	if state.Revision != 1 || len(state.Messages) != 0 {
+		t.Fatalf("disabled AI saved input: %+v", state)
+	}
+	request("PUT", "/trips/"+p.ID+"/idea", userSession.Token, `{"revision":1,"idea":"non-AI edit"}`, 200, nil)
+	cfg = `{"ai_enabled":true,"account_daily":0,"global_daily":50,"model_calls":4,"search_calls":3}`
+	request("PUT", "/admin/ai-config", operatorSession.Token, cfg, 200, nil)
+	request("POST", "/trips/"+p.ID+"/messages", userSession.Token, `{"revision":2,"message":"quota"}`, 429, nil)
+	request("GET", "/trips/"+p.ID+"/planning", userSession.Token, "", 200, &state)
+	if state.Revision != 2 || len(state.Messages) != 0 {
+		t.Fatalf("quota failure saved input: %+v", state)
+	}
+	if u.Role != user.RoleMember {
+		t.Fatal(u)
+	}
 }

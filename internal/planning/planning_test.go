@@ -11,6 +11,7 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 )
 
 type memoryRepo struct {
@@ -52,6 +53,24 @@ func (r *memoryRepo) MutatePlanning(ctx context.Context, owner, id string, rev i
 	r.state = next
 	return clone(next), nil
 }
+
+type quotaStub struct {
+	reserveErr error
+	releaseErr error
+	reserved   int
+	released   int
+	config     usage.Config
+}
+
+func (q *quotaStub) Reserve(context.Context, string, time.Time) (usage.Reservation, error) {
+	q.reserved++
+	if q.reserveErr != nil {
+		return usage.Reservation{}, q.reserveErr
+	}
+	return usage.Reservation{ID: "reservation", Config: q.config}, nil
+}
+func (q *quotaStub) Release(context.Context, string) error        { q.released++; return q.releaseErr }
+func (q *quotaStub) Config(context.Context) (usage.Config, error) { return q.config, nil }
 
 type generatorFunc func(context.Context, Input) (Output, error)
 
@@ -159,5 +178,47 @@ func TestLateGenerationCannotOverwriteNewInput(t *testing.T) {
 	state, _ := s.Get(t.Context(), "owner", "trip")
 	if state.Draft != nil || state.Messages[len(state.Messages)-1].Content != "new" {
 		t.Fatal(state)
+	}
+}
+
+func TestDiscussionReservesQuotaBeforeSavingInput(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	q := &quotaStub{reserveErr: fault.QuotaExceeded}
+	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { t.Fatal("provider called"); return Output{}, nil }), time.Second)
+	s.SetQuota(q)
+	if _, err := s.Discuss(t.Context(), "owner", "trip", 1, "quota"); !errors.Is(err, fault.QuotaExceeded) {
+		t.Fatal(err)
+	}
+	_, state, _ := r.GetPlanning(t.Context(), "owner", "trip")
+	if state.Revision != 1 || len(state.Messages) != 0 {
+		t.Fatalf("quota failure changed input: %+v", state)
+	}
+	q.reserveErr = fault.Disabled
+	if _, err := s.Discuss(t.Context(), "owner", "trip", 1, "disabled"); !errors.Is(err, fault.Disabled) {
+		t.Fatal(err)
+	}
+}
+
+func TestDiscussionRetainsQuotaAfterProviderFailure(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	q := &quotaStub{}
+	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { return Output{}, fault.Unavailable }), time.Second)
+	s.SetQuota(q)
+	state, err := s.Discuss(t.Context(), "owner", "trip", 1, "provider failure")
+	if !errors.Is(err, fault.Unavailable) || state.Revision != 2 || q.reserved != 1 || q.released != 0 {
+		t.Fatalf("state %+v err %v reserved=%d released=%d", state, err, q.reserved, q.released)
+	}
+}
+
+func TestDiscussionReleasesQuotaWhenInputCannotBeSaved(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	q := &quotaStub{}
+	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { t.Fatal("provider called"); return Output{}, nil }), time.Second)
+	s.SetQuota(q)
+	if _, err := s.Discuss(t.Context(), "owner", "trip", 99, "stale"); !errors.Is(err, fault.Conflict) {
+		t.Fatal(err)
+	}
+	if q.reserved != 1 || q.released != 1 {
+		t.Fatalf("reserved=%d released=%d", q.reserved, q.released)
 	}
 }

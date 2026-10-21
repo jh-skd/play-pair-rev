@@ -9,6 +9,8 @@ var (
 	NotFound        = errors.New("not found")
 	Conflict        = errors.New("conflict")
 	Forbidden       = errors.New("forbidden")
+	QuotaExceeded   = errors.New("quota exceeded")
+	Disabled        = errors.New("feature disabled")
 	Unavailable     = errors.New("dependency unavailable")
 	RateLimited     = errors.New("rate limited")
 )

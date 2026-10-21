@@ -11,6 +11,7 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 )
 
 type Message struct {
@@ -56,10 +57,21 @@ type Service struct {
 	generator Generator
 	timeout   time.Duration
 	active    chan struct{}
+	quota     interface {
+		Reserve(context.Context, string, time.Time) (usage.Reservation, error)
+		Release(context.Context, string) error
+	}
 }
 
 func New(repo Repository, generator Generator, timeout time.Duration) *Service {
 	return &Service{repo: repo, generator: generator, timeout: timeout, active: make(chan struct{}, 8)}
+}
+
+func (s *Service) SetQuota(quota interface {
+	Reserve(context.Context, string, time.Time) (usage.Reservation, error)
+	Release(context.Context, string) error
+}) {
+	s.quota = quota
 }
 func (s *Service) Get(ctx context.Context, owner, id string) (State, error) {
 	_, state, err := s.repo.GetPlanning(ctx, owner, id)
@@ -95,6 +107,14 @@ func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64,
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
+	var reservation usage.Reservation
+	if s.quota != nil {
+		var err error
+		reservation, err = s.quota.Reserve(ctx, owner, time.Now())
+		if err != nil {
+			return State{}, err
+		}
+	}
 	state, err := s.repo.MutatePlanning(ctx, owner, id, revision, func(state *State) error {
 		if err := mutable(state); err != nil {
 			return err
@@ -108,11 +128,20 @@ func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64,
 		return nil
 	})
 	if err != nil {
+		if reservation.ID != "" {
+			_ = s.quota.Release(ctx, reservation.ID)
+		}
 		return State{}, err
 	}
 	idea, _, err := s.repo.GetPlanning(ctx, owner, id)
 	if err != nil {
+		if reservation.ID != "" {
+			_ = s.quota.Release(ctx, reservation.ID)
+		}
 		return describe(state), err
+	}
+	if reservation.ID != "" {
+		ctx = usage.WithLimits(ctx, reservation.Config.ModelCalls, reservation.Config.SearchCalls)
 	}
 	output, err := s.generator.Generate(ctx, Input{Idea: idea, Messages: state.Messages, Draft: state.Draft})
 	if err != nil {

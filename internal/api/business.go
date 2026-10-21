@@ -87,6 +87,10 @@ func errorResponse(err error) (int, string) {
 		status, code = 403, "forbidden"
 	case errors.Is(err, fault.Unavailable):
 		status, code = 503, "dependency_unavailable"
+	case errors.Is(err, fault.QuotaExceeded):
+		status, code = 429, "quota_exceeded"
+	case errors.Is(err, fault.Disabled):
+		status, code = 503, "ai_disabled"
 	case errors.Is(err, fault.RateLimited):
 		status, code = 429, "rate_limited"
 	}
@@ -221,6 +225,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 	})
 	registerAdmin(router, private, deps)
 	registerRegistrationCodes(private, deps)
+	registerUsage(private, deps)
 	if deps.Trips == nil {
 		return
 	}

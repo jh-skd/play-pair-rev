@@ -175,6 +175,15 @@ func (e UserRole) Valid() bool {
 	}
 }
 
+// AIConfig defines model for AIConfig.
+type AIConfig struct {
+	AccountDaily int  `json:"account_daily"`
+	AiEnabled    bool `json:"ai_enabled"`
+	GlobalDaily  int  `json:"global_daily"`
+	ModelCalls   int  `json:"model_calls"`
+	SearchCalls  int  `json:"search_calls"`
+}
+
 // AdminAuditEvent defines model for AdminAuditEvent.
 type AdminAuditEvent struct {
 	Action    string            `json:"action"`
@@ -426,6 +435,15 @@ type TripList struct {
 	Trips []Trip `json:"trips"`
 }
 
+// UpdateAIConfigRequest defines model for UpdateAIConfigRequest.
+type UpdateAIConfigRequest struct {
+	AccountDaily int  `json:"account_daily"`
+	AiEnabled    bool `json:"ai_enabled"`
+	GlobalDaily  int  `json:"global_daily"`
+	ModelCalls   int  `json:"model_calls"`
+	SearchCalls  int  `json:"search_calls"`
+}
+
 // UpdateTripIdeaRequest defines model for UpdateTripIdeaRequest.
 type UpdateTripIdeaRequest struct {
 	Idea     string `json:"idea"`
@@ -483,6 +501,9 @@ type ListTripsParams struct {
 	Limit  *TripLimit  `form:"limit,omitempty" json:"limit,omitempty"`
 	Offset *TripOffset `form:"offset,omitempty" json:"offset,omitempty"`
 }
+
+// UpdateAIConfigJSONRequestBody defines body for UpdateAIConfig for application/json ContentType.
+type UpdateAIConfigJSONRequestBody = UpdateAIConfigRequest
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest

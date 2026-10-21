@@ -19,6 +19,19 @@ type AdminAuditEvent struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type AiConfig struct {
+	Singleton         bool
+	AiEnabled         bool
+	AccountDaily      int32
+	GlobalDaily       int32
+	ModelCalls        int32
+	SearchCalls       int32
+	PowMode           string
+	PowDifficultyBits int32
+	UpdatedBy         pgtype.Text
+	UpdatedAt         pgtype.Timestamptz
+}
+
 type PlanVersion struct {
 	TripID      string
 	PublisherID string
