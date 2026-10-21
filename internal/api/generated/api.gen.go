@@ -136,6 +136,27 @@ func (e ReadyStatus) Valid() bool {
 	}
 }
 
+// Defines values for RegistrationCodeState.
+const (
+	Available RegistrationCodeState = "available"
+	Consumed  RegistrationCodeState = "consumed"
+	Revoked   RegistrationCodeState = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the RegistrationCodeState enum.
+func (e RegistrationCodeState) Valid() bool {
+	switch e {
+	case Available:
+		return true
+	case Consumed:
+		return true
+	case Revoked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UserRole.
 const (
 	Admin  UserRole = "admin"
@@ -349,9 +370,39 @@ type ReadyStatus string
 
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email            string `json:"email"`
+	Password         string `json:"password"`
+	RegistrationCode string `json:"registration_code"`
 }
+
+// RegistrationCode defines model for RegistrationCode.
+type RegistrationCode struct {
+	CreatedAt time.Time             `json:"created_at"`
+	CreatedBy string                `json:"created_by"`
+	ExpiresAt time.Time             `json:"expires_at"`
+	Id        string                `json:"id"`
+	State     RegistrationCodeState `json:"state"`
+	UsedBy    *string               `json:"used_by,omitempty"`
+}
+
+// RegistrationCodeCreated defines model for RegistrationCodeCreated.
+type RegistrationCodeCreated struct {
+	CreatedAt time.Time             `json:"created_at"`
+	CreatedBy string                `json:"created_by"`
+	ExpiresAt time.Time             `json:"expires_at"`
+	Id        string                `json:"id"`
+	Plaintext string                `json:"plaintext"`
+	State     RegistrationCodeState `json:"state"`
+	UsedBy    *string               `json:"used_by,omitempty"`
+}
+
+// RegistrationCodeList defines model for RegistrationCodeList.
+type RegistrationCodeList struct {
+	Codes []RegistrationCode `json:"codes"`
+}
+
+// RegistrationCodeState defines model for RegistrationCodeState.
+type RegistrationCodeState string
 
 // Session defines model for Session.
 type Session struct {

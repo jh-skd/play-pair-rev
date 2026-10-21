@@ -142,6 +142,75 @@ paths:
           $ref: '#/components/responses/Forbidden'
         default:
           $ref: '#/components/responses/Error'
+  /admin/registration-codes:
+    post:
+      operationId: createRegistrationCode
+      summary: Create a one-time registration code
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Registration code created; plaintext is returned once
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationCodeCreated'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listRegistrationCodes
+      summary: List registration codes without plaintext
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Registration code states
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationCodeList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/registration-codes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+    delete:
+      operationId: revokeRegistrationCode
+      summary: Revoke an available registration code
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Registration code revoked
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /trips:
     post:
       operationId: createTrip
@@ -540,6 +609,61 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    RegistrationCodeState:
+      type: string
+      enum: [available, consumed, revoked]
+    RegistrationCode:
+      type: object
+      additionalProperties: false
+      required: [id, state, created_by, created_at, expires_at]
+      properties:
+        id:
+          type: string
+        state:
+          $ref: '#/components/schemas/RegistrationCodeState'
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        used_by:
+          type: string
+          nullable: true
+    RegistrationCodeCreated:
+      type: object
+      additionalProperties: false
+      required: [id, state, created_by, created_at, expires_at, plaintext]
+      properties:
+        id:
+          type: string
+        state:
+          $ref: '#/components/schemas/RegistrationCodeState'
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        used_by:
+          type: string
+          nullable: true
+        plaintext:
+          type: string
+          minLength: 1
+    RegistrationCodeList:
+      type: object
+      additionalProperties: false
+      required: [codes]
+      properties:
+        codes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationCode'
     AdminAuditEvent:
       type: object
       additionalProperties: false
@@ -576,7 +700,7 @@ components:
     RegisterRequest:
       type: object
       additionalProperties: false
-      required: [email, password]
+      required: [email, password, registration_code]
       properties:
         email:
           type: string
@@ -586,6 +710,10 @@ components:
           type: string
           minLength: 12
           maxLength: 72
+        registration_code:
+          type: string
+          minLength: 1
+          maxLength: 256
     LoginRequest:
       type: object
       additionalProperties: false

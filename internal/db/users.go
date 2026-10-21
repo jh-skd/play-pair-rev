@@ -53,3 +53,7 @@ func (s *Store) SessionUser(ctx context.Context, hash []byte, now time.Time) (us
 func (s *Store) DeleteSession(ctx context.Context, hash []byte) error {
 	return databaseError(s.queries.DeleteSession(ctx, hash))
 }
+
+func (s *Store) CreateUserWithCode(ctx context.Context, id, email string, hash []byte, code string, now time.Time) (user.User, error) {
+	return s.RegisterWithCode(ctx, id, email, hash, code, now)
+}

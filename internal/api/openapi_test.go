@@ -59,6 +59,7 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Users:        &testUsers{},
 		Admins:       &testAdmins{},
+		Registration: &testRegistration{},
 		Trips:        testTrips{},
 		Planning:     planningService,
 	})
@@ -177,13 +178,16 @@ func openAPIPath(path string) string {
 func assertSecurityMatches(t *testing.T, document *openapi3.T) {
 	t.Helper()
 	public := map[string]bool{
-		"GET /health":              true,
-		"GET /ready":               true,
-		"POST /users":              true,
-		"POST /sessions":           true,
-		"GET /users/me":            false,
-		"GET /admin/audit":         false,
-		"DELETE /sessions/current": false,
+		"GET /health":                           true,
+		"GET /ready":                            true,
+		"POST /users":                           true,
+		"POST /sessions":                        true,
+		"GET /users/me":                         false,
+		"GET /admin/audit":                      false,
+		"POST /admin/registration-codes":        false,
+		"GET /admin/registration-codes":         false,
+		"DELETE /admin/registration-codes/{id}": false,
+		"DELETE /sessions/current":              false,
 	}
 	for path, item := range document.Paths.Map() {
 		for method, operation := range item.Operations() {
@@ -313,6 +317,19 @@ func TestOpenAPIResponsesMatchHandlers(t *testing.T) {
 			request: adminAuditRequest(),
 		},
 		{
+			name:   "registration code created",
+			path:   "/admin/registration-codes",
+			status: http.StatusCreated,
+			body:   `{"created_at":"2026-10-21T00:00:00Z","created_by":"owner","expires_at":"2026-10-21T00:00:00Z","id":"code","plaintext":"once-only","state":"available"}`,
+			handler: New(Dependencies{
+				Users:        &roleUsers{role: user.RoleAdmin},
+				Admins:       &testAdmins{},
+				Registration: &testRegistration{},
+				Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+			}),
+			request: adminCreateCodeRequest(),
+		},
+		{
 			name:    "discussion panic",
 			path:    "/trips/{id}/messages",
 			status:  http.StatusInternalServerError,
@@ -373,6 +390,12 @@ func validateOpenAPIResponse(t *testing.T, document *openapi3.T, path string, re
 
 func adminAuditRequest() *http.Request {
 	request := httptest.NewRequest(http.MethodGet, "/admin/audit", nil)
+	request.Header.Set("Authorization", "Bearer valid")
+	return request
+}
+
+func adminCreateCodeRequest() *http.Request {
+	request := httptest.NewRequest(http.MethodPost, "/admin/registration-codes", nil)
 	request.Header.Set("Authorization", "Bearer valid")
 	return request
 }

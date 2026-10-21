@@ -45,6 +45,7 @@ type Session struct {
 
 type Repository interface {
 	CreateUser(context.Context, string, string, []byte) (User, error)
+	CreateUserWithCode(context.Context, string, string, []byte, string, time.Time) (User, error)
 	FindAccount(context.Context, string) (Account, error)
 	CreateSession(context.Context, []byte, string, time.Time) error
 	SessionUser(context.Context, []byte, time.Time) (User, error)
@@ -83,6 +84,18 @@ func (s *Service) Register(ctx context.Context, email, password string) (User, e
 		return User{}, fmt.Errorf("hash password: %w", err)
 	}
 	return s.repo.CreateUser(ctx, rand.Text(), email, hash)
+}
+
+func (s *Service) RegisterWithCode(ctx context.Context, email, password, code string) (User, error) {
+	email, err := normalizeEmail(email)
+	if err != nil || len(password) < 12 || len(password) > 72 || strings.TrimSpace(code) == "" {
+		return User{}, fault.Invalid
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return User{}, fmt.Errorf("hash password: %w", err)
+	}
+	return s.repo.CreateUserWithCode(ctx, rand.Text(), email, hash, code, time.Now().UTC())
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (Session, error) {

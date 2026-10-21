@@ -169,7 +169,11 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		if !decode(c, &input) {
 			return
 		}
-		u, err := deps.Users.Register(c.Request.Context(), input.Email, input.Password)
+		if strings.TrimSpace(input.RegistrationCode) == "" {
+			respondError(c, deps, fault.Invalid)
+			return
+		}
+		u, err := deps.Users.RegisterWithCode(c.Request.Context(), input.Email, input.Password, input.RegistrationCode)
 		if err != nil {
 			respondError(c, deps, err)
 			return
@@ -216,6 +220,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		c.Status(204)
 	})
 	registerAdmin(router, private, deps)
+	registerRegistrationCodes(private, deps)
 	if deps.Trips == nil {
 		return
 	}

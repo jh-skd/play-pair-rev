@@ -2,6 +2,12 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## #10 — 一次性注册码
+
+管理员可通过 `POST /admin/registration-codes` 创建默认七天有效的一次性注册码，完整明文仅在创建响应中返回一次；数据库只保存 SHA-256 摘要。`GET /admin/registration-codes` 返回状态、创建者、过期时间和消费账号，不返回明文；`DELETE /admin/registration-codes/{id}` 只吊销仍可用的注册码。
+
+公开 `POST /users` 现在必须携带 `registration_code`。账号创建、注册码条件消费、账号绑定和审计事件在同一 PostgreSQL 事务中完成；同一注册码的并发注册最多一个成功。过期、吊销、未知或已消费的注册码均拒绝注册。
+
 ## #9 — 管理员初始化与审计
 
 新增 `admin` 本地命令，通过已有账号邮箱幂等提升管理员角色；公开注册始终创建普通成员。管理员审计事件持久化到 PostgreSQL，记录操作者标签、动作、目标、前后角色和 UTC 时间。`GET /admin/audit` 要求管理员会话，普通用户返回 `403 forbidden`。

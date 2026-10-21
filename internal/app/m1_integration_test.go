@@ -15,11 +15,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api"
 	"github.com/Jason-skd/play-pair-rev/internal/db"
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 	"github.com/jackc/pgx/v5"
@@ -86,6 +88,21 @@ func TestM1APIIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	admins, err := admin.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registrations, err := registration.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator, err := users.Register(t.Context(), "operator@example.com", "long-test-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admins.Promote(t.Context(), operator.Email, "integration-test"); err != nil {
+		t.Fatal(err)
+	}
 	data, err := os.ReadFile("../plan/testdata/daytrip.json")
 	if err != nil {
 		t.Fatal(err)
@@ -96,11 +113,13 @@ func TestM1APIIntegration(t *testing.T) {
 	}
 	generator := &m1Generator{draft: &d}
 	service := planning.New(store, generator, time.Second)
-	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: service})
+	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: service, Admins: admins, Registration: registrations})
 	request := func(method, path, token, body string, status int, target any) {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(t.Context())
-		r.Header.Set("Content-Type", "application/json")
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -115,10 +134,21 @@ func TestM1APIIntegration(t *testing.T) {
 			}
 		}
 	}
-	credentials := `{"email":"owner@example.com","password":"long-test-password"}`
+	var operatorSession user.Session
+	request("POST", "/sessions", "", `{"email":"operator@example.com","password":"long-test-password"}`, 201, &operatorSession)
+	var firstCode struct {
+		Plaintext string `json:"plaintext"`
+	}
+	request("POST", "/admin/registration-codes", operatorSession.Token, "", 201, &firstCode)
+	var secondCode struct {
+		Plaintext string `json:"plaintext"`
+	}
+	request("POST", "/admin/registration-codes", operatorSession.Token, "", 201, &secondCode)
+	credentials := fmt.Sprintf(`{"email":"owner@example.com","password":"long-test-password","registration_code":%q}`, firstCode.Plaintext)
 	request("POST", "/users", "", credentials, 201, nil)
 	var session user.Session
-	request("POST", "/sessions", "", credentials, 201, &session)
+	login := `{"email":"owner@example.com","password":"long-test-password"}`
+	request("POST", "/sessions", "", login, 201, &session)
 	token := session.Token
 	var p trip.Trip
 	request("POST", "/trips", token, `{"idea":"想寒假出去玩"}`, 201, &p)
@@ -153,10 +183,11 @@ func TestM1APIIntegration(t *testing.T) {
 	request("POST", base+"/messages", token, fmt.Sprintf(`{"revision":%d,"message":"change"}`, revision), 409, nil)
 	request("PUT", base+"/assumptions", token, fmt.Sprintf(`{"revision":%d,"assumption_ids":[]}`, revision), 409, nil)
 	// Another authenticated account cannot discover the project or any planning data.
-	other := `{"email":"other@example.com","password":"long-test-password"}`
+	other := fmt.Sprintf(`{"email":"other@example.com","password":"long-test-password","registration_code":%q}`, secondCode.Plaintext)
 	request("POST", "/users", "", other, 201, nil)
 	var otherSession user.Session
-	request("POST", "/sessions", "", other, 201, &otherSession)
+	otherLogin := `{"email":"other@example.com","password":"long-test-password"}`
+	request("POST", "/sessions", "", otherLogin, 201, &otherSession)
 	for _, path := range []string{base, base + "/planning", base + "/plan"} {
 		request("GET", path, otherSession.Token, "", 404, nil)
 	}

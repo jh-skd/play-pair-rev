@@ -46,7 +46,7 @@ make run
 应用本身不会自动读取 `.env`，需要先按上面的命令显式加载。
 
 配置、探针契约、迁移操作与镜像下载来源见 [CHANGELOG.md](CHANGELOG.md)。
-账号注册从 `POST /users` 开始，完整 API 流程见 [M1 使用说明](CHANGELOG.md#ab88dc7--m1-后端-api-与供应商接入)。
+账号注册从 `POST /users` 开始，请求必须携带管理员发放的一次性 `registration_code`；完整 API 流程见 [M1 使用说明](CHANGELOG.md#ab88dc7--m1-后端-api-与供应商接入)。
 
 ### 完整网站本地联调
 

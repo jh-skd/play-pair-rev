@@ -15,6 +15,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
@@ -32,6 +33,7 @@ type Dependencies struct {
 	Trips          Trips
 	Planning       Planning
 	Admins         Admins
+	Registration   Registration
 	RequestTimeout time.Duration
 }
 
@@ -44,6 +46,7 @@ type Planning interface {
 
 type Users interface {
 	Register(context.Context, string, string) (user.User, error)
+	RegisterWithCode(context.Context, string, string, string) (user.User, error)
 	Login(context.Context, string, string) (user.Session, error)
 	Authenticate(context.Context, string) (user.User, error)
 	Logout(context.Context, string) error
@@ -51,6 +54,12 @@ type Users interface {
 
 type Admins interface {
 	Events(context.Context) ([]admin.Event, error)
+}
+
+type Registration interface {
+	Create(context.Context, string, time.Time) (registration.Created, error)
+	List(context.Context) ([]registration.Code, error)
+	Revoke(context.Context, string, time.Time) error
 }
 
 type Trips interface {

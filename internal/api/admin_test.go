@@ -70,6 +70,9 @@ type roleUsers struct{ role user.Role }
 func (*roleUsers) Register(context.Context, string, string) (user.User, error) {
 	return user.User{}, nil
 }
+func (*roleUsers) RegisterWithCode(context.Context, string, string, string) (user.User, error) {
+	return user.User{}, nil
+}
 func (*roleUsers) Login(context.Context, string, string) (user.Session, error) {
 	return user.Session{}, nil
 }

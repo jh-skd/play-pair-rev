@@ -17,6 +17,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/db"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/providers"
+	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
@@ -44,6 +45,10 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	registrations, err := registration.New(store)
+	if err != nil {
+		return err
+	}
 	model, err := providers.NewDeepSeek(cfg.deepseekKey, client, providers.NewDeepSeekSearch(cfg.deepseekKey, client), cfg.planningTimeout)
 	if err != nil {
 		return err
@@ -52,7 +57,7 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen for HTTP: %w", err)
 	}
-	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Trips: trip.New(store), Planning: planning.New(store, model, cfg.planningTimeout)}, logger)
+	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Trips: trip.New(store), Planning: planning.New(store, model, cfg.planningTimeout)}, logger)
 }
 
 type readiness struct {

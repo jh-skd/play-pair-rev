@@ -24,6 +24,12 @@ func (r *memoryUsers) CreateUser(_ context.Context, id, email string, hash []byt
 	r.account = Account{User: u, PasswordHash: hash}
 	return u, nil
 }
+func (r *memoryUsers) CreateUserWithCode(_ context.Context, id, email string, hash []byte, code string, _ time.Time) (User, error) {
+	if code != "valid-code" {
+		return User{}, fault.Invalid
+	}
+	return r.CreateUser(context.Background(), id, email, hash)
+}
 func (r *memoryUsers) FindAccount(_ context.Context, email string) (Account, error) {
 	if email != r.account.User.Email {
 		return Account{}, fault.NotFound
@@ -95,5 +101,18 @@ func TestInvalidRegistration(t *testing.T) {
 		if _, err := s.Register(context.Background(), input.email, input.password); !errors.Is(err, fault.Invalid) {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestRegisterWithCodePassesAdmissionCode(t *testing.T) {
+	s, err := New(&memoryUsers{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RegisterWithCode(context.Background(), "code@example.com", "long-secret-password", "invalid"); !errors.Is(err, fault.Invalid) {
+		t.Fatalf("invalid code: %v", err)
+	}
+	if _, err := s.RegisterWithCode(context.Background(), "code@example.com", "long-secret-password", "valid-code"); err != nil {
+		t.Fatal(err)
 	}
 }
