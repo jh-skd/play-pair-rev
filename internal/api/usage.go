@@ -35,6 +35,7 @@ func registerUsage(private *gin.RouterGroup, deps Dependencies) {
 		cfg := usage.Config{
 			AIEnabled: input.AiEnabled, AccountDaily: int(input.AccountDaily), GlobalDaily: int(input.GlobalDaily),
 			ModelCalls: int(input.ModelCalls), SearchCalls: int(input.SearchCalls),
+			PoWMode: string(input.PowMode), PoWDifficultyBits: int(input.PowDifficultyBits),
 		}
 		updated, err := deps.Usage.UpdateConfig(c.Request.Context(), owner(c), cfg)
 		if err != nil {
@@ -50,5 +51,6 @@ func contractUsageConfig(cfg usage.Config) generated.AIConfig {
 	return generated.AIConfig{
 		AiEnabled: cfg.AIEnabled, AccountDaily: cfg.AccountDaily, GlobalDaily: cfg.GlobalDaily,
 		ModelCalls: cfg.ModelCalls, SearchCalls: cfg.SearchCalls,
+		PowMode: generated.AIConfigPowMode(cfg.PoWMode), PowDifficultyBits: cfg.PoWDifficultyBits,
 	}
 }

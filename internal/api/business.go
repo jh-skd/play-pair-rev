@@ -91,6 +91,10 @@ func errorResponse(err error) (int, string) {
 		status, code = 429, "quota_exceeded"
 	case errors.Is(err, fault.Disabled):
 		status, code = 503, "ai_disabled"
+	case errors.Is(err, fault.PoWRequired):
+		status, code = 403, "pow_required"
+	case errors.Is(err, fault.PoWInvalid):
+		status, code = 400, "pow_invalid"
 	case errors.Is(err, fault.RateLimited):
 		status, code = 429, "rate_limited"
 	}
@@ -177,6 +181,9 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 			respondError(c, deps, fault.Invalid)
 			return
 		}
+		if !verifyRegistrationProof(c, deps, input) {
+			return
+		}
 		u, err := deps.Users.RegisterWithCode(c.Request.Context(), input.Email, input.Password, input.RegistrationCode)
 		if err != nil {
 			respondError(c, deps, err)
@@ -226,6 +233,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 	registerAdmin(router, private, deps)
 	registerRegistrationCodes(private, deps)
 	registerUsage(private, deps)
+	registerPoW(router, private, deps)
 	if deps.Trips == nil {
 		return
 	}

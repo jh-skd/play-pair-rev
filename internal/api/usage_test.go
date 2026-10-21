@@ -12,6 +12,7 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
@@ -66,7 +67,7 @@ func TestAdminAIConfigReadAndUpdate(t *testing.T) {
 	if w := request(http.MethodGet, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"account_daily":5`) {
 		t.Fatalf("get = %d %s", w.Code, w.Body)
 	}
-	body := `{"ai_enabled":false,"account_daily":2,"global_daily":10,"model_calls":2,"search_calls":1}`
+	body := `{"ai_enabled":false,"account_daily":2,"global_daily":10,"model_calls":2,"search_calls":1,"pow_mode":"registration_only","pow_difficulty_bits":18}`
 	if w := request(http.MethodPut, body); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"ai_enabled":false`) {
 		t.Fatalf("put = %d %s", w.Code, w.Body)
 	}
@@ -74,14 +75,14 @@ func TestAdminAIConfigReadAndUpdate(t *testing.T) {
 	if cfg.AccountDaily != 2 || cfg.AIEnabled {
 		t.Fatalf("config = %+v", cfg)
 	}
-	if w := request(http.MethodPut, `{"ai_enabled":true,"account_daily":2,"global_daily":10,"model_calls":5,"search_calls":1}`); w.Code != http.StatusUnprocessableEntity {
+	if w := request(http.MethodPut, `{"ai_enabled":true,"account_daily":2,"global_daily":10,"model_calls":5,"search_calls":1,"pow_mode":"registration_only","pow_difficulty_bits":18}`); w.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("over max = %d %s", w.Code, w.Body)
 	}
 }
 
 type quotaPlanning struct{ testPlanning }
 
-func (quotaPlanning) Discuss(context.Context, string, string, int64, string) (planning.State, error) {
+func (quotaPlanning) Discuss(context.Context, string, string, int64, string, *pow.Proof) (planning.State, error) {
 	return planning.State{}, fault.QuotaExceeded
 }
 

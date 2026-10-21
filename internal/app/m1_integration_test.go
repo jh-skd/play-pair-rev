@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
@@ -114,7 +116,11 @@ func TestM1APIIntegration(t *testing.T) {
 	}
 	generator := &m1Generator{draft: &d}
 	service := planning.New(store, generator, time.Second)
-	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: service, Admins: admins, Registration: registrations})
+	proofs, err := pow.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: service, Admins: admins, Registration: registrations, PoW: proofs})
 	request := func(method, path, token, body string, status int, target any) {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(t.Context())
@@ -145,7 +151,8 @@ func TestM1APIIntegration(t *testing.T) {
 		Plaintext string `json:"plaintext"`
 	}
 	request("POST", "/admin/registration-codes", operatorSession.Token, "", 201, &secondCode)
-	credentials := fmt.Sprintf(`{"email":"owner@example.com","password":"long-test-password","registration_code":%q}`, firstCode.Plaintext)
+	registrationProof := powProof(t, proofs, pow.PurposeRegistration, "", time.Now())
+	credentials := fmt.Sprintf(`{"email":"owner@example.com","password":"long-test-password","registration_code":%q,"pow":{"nonce":%q,"solution":%q}}`, firstCode.Plaintext, registrationProof.Nonce, registrationProof.Solution)
 	request("POST", "/users", "", credentials, 201, nil)
 	var session user.Session
 	login := `{"email":"owner@example.com","password":"long-test-password"}`
@@ -184,7 +191,8 @@ func TestM1APIIntegration(t *testing.T) {
 	request("POST", base+"/messages", token, fmt.Sprintf(`{"revision":%d,"message":"change"}`, revision), 409, nil)
 	request("PUT", base+"/assumptions", token, fmt.Sprintf(`{"revision":%d,"assumption_ids":[]}`, revision), 409, nil)
 	// Another authenticated account cannot discover the project or any planning data.
-	other := fmt.Sprintf(`{"email":"other@example.com","password":"long-test-password","registration_code":%q}`, secondCode.Plaintext)
+	otherProof := powProof(t, proofs, pow.PurposeRegistration, "", time.Now())
+	other := fmt.Sprintf(`{"email":"other@example.com","password":"long-test-password","registration_code":%q,"pow":{"nonce":%q,"solution":%q}}`, secondCode.Plaintext, otherProof.Nonce, otherProof.Solution)
 	request("POST", "/users", "", other, 201, nil)
 	var otherSession user.Session
 	otherLogin := `{"email":"other@example.com","password":"long-test-password"}`
@@ -251,7 +259,11 @@ func TestAIQuotaAndSwitchIntegration(t *testing.T) {
 	}
 	planner := planning.New(store, &m1Generator{draft: nil}, time.Second)
 	planner.SetQuota(quotas)
-	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: planner, Admins: admins, Registration: registrations, Usage: quotas})
+	proofs, err := pow.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: planner, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs})
 	request := func(method, path, token, body string, status int, target any) {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
@@ -274,7 +286,7 @@ func TestAIQuotaAndSwitchIntegration(t *testing.T) {
 	}
 	var operatorSession user.Session
 	request("POST", "/sessions", "", `{"email":"operator2@example.com","password":"long-test-password"}`, 201, &operatorSession)
-	cfg := `{"ai_enabled":false,"account_daily":5,"global_daily":50,"model_calls":4,"search_calls":3}`
+	cfg := `{"ai_enabled":false,"account_daily":5,"global_daily":50,"model_calls":4,"search_calls":3,"pow_mode":"registration_only","pow_difficulty_bits":18}`
 	request("PUT", "/admin/ai-config", operatorSession.Token, cfg, 200, nil)
 	var userSession user.Session
 	request("POST", "/sessions", "", `{"email":"quota-user@example.com","password":"long-test-password"}`, 201, &userSession)
@@ -287,7 +299,7 @@ func TestAIQuotaAndSwitchIntegration(t *testing.T) {
 		t.Fatalf("disabled AI saved input: %+v", state)
 	}
 	request("PUT", "/trips/"+p.ID+"/idea", userSession.Token, `{"revision":1,"idea":"non-AI edit"}`, 200, nil)
-	cfg = `{"ai_enabled":true,"account_daily":0,"global_daily":50,"model_calls":4,"search_calls":3}`
+	cfg = `{"ai_enabled":true,"account_daily":0,"global_daily":50,"model_calls":4,"search_calls":3,"pow_mode":"registration_only","pow_difficulty_bits":18}`
 	request("PUT", "/admin/ai-config", operatorSession.Token, cfg, 200, nil)
 	request("POST", "/trips/"+p.ID+"/messages", userSession.Token, `{"revision":2,"message":"quota"}`, 429, nil)
 	request("GET", "/trips/"+p.ID+"/planning", userSession.Token, "", 200, &state)
@@ -296,5 +308,112 @@ func TestAIQuotaAndSwitchIntegration(t *testing.T) {
 	}
 	if u.Role != user.RoleMember {
 		t.Fatal(u)
+	}
+}
+
+func powProof(t *testing.T, service *pow.Service, purpose pow.Purpose, userID string, now time.Time) pow.Proof {
+	t.Helper()
+	challenge, err := service.Challenge(t.Context(), purpose, userID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		solution := fmt.Sprintf("%08x", i)
+		sum := sha256.Sum256([]byte(challenge.Nonce + solution))
+		zeros := 0
+		done := false
+		for _, b := range sum[:] {
+			for bit := 7; bit >= 0; bit-- {
+				if b&(1<<bit) == 0 {
+					zeros++
+				} else {
+					done = true
+					break
+				}
+			}
+			if done {
+				break
+			}
+		}
+		if zeros >= challenge.Difficulty {
+			return pow.Proof{Nonce: challenge.Nonce, Solution: solution}
+		}
+	}
+}
+
+func TestAIPoWPolicyIntegration(t *testing.T) {
+	store := m1Store(t)
+	ctx := t.Context()
+	users, err := user.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admins, err := admin.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registrations, err := registration.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quotas, err := usage.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proofs, err := pow.New(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator, err := users.Register(ctx, "pow-operator@example.com", "long-test-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admins.Promote(ctx, operator.Email, "integration-test"); err != nil {
+		t.Fatal(err)
+	}
+	code, err := registrations.Create(ctx, operator.ID, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	registrationProof := powProof(t, proofs, pow.PurposeRegistration, "", time.Now())
+	u, err := users.RegisterWithCode(ctx, "pow-user@example.com", "long-test-password", code.Plaintext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = registrationProof
+	planner := planning.New(store, &m1Generator{draft: nil}, time.Second)
+	planner.SetQuota(quotas)
+	planner.SetPoW(proofs)
+	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: planner, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs})
+	request := func(method, path, token, body string, status int, target any) {
+		t.Helper()
+		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
+		if body != "" {
+			r.Header.Set("Content-Type", "application/json")
+		}
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != status {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+		if target != nil {
+			if err := json.Unmarshal(w.Body.Bytes(), target); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	var adminSession, userSession user.Session
+	request("POST", "/sessions", "", `{"email":"pow-operator@example.com","password":"long-test-password"}`, 201, &adminSession)
+	request("POST", "/sessions", "", `{"email":"pow-user@example.com","password":"long-test-password"}`, 201, &userSession)
+	cfg := `{"ai_enabled":true,"account_daily":5,"global_daily":50,"model_calls":4,"search_calls":3,"pow_mode":"all_ai","pow_difficulty_bits":4}`
+	request("PUT", "/admin/ai-config", adminSession.Token, cfg, 200, nil)
+	var tripValue trip.Trip
+	request("POST", "/trips", userSession.Token, `{"idea":"pow"}`, 201, &tripValue)
+	request("POST", "/trips/"+tripValue.ID+"/messages", userSession.Token, `{"revision":1,"message":"missing proof"}`, 403, nil)
+	if u.ID == "" {
+		t.Fatal("missing user")
 	}
 }

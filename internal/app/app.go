@@ -16,6 +16,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/api"
 	"github.com/Jason-skd/play-pair-rev/internal/db"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/providers"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
@@ -54,6 +55,10 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	proofs, err := pow.New(store)
+	if err != nil {
+		return err
+	}
 	model, err := providers.NewDeepSeek(cfg.deepseekKey, client, providers.NewDeepSeekSearch(cfg.deepseekKey, client), cfg.planningTimeout)
 	if err != nil {
 		return err
@@ -64,7 +69,8 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	}
 	planner := planning.New(store, model, cfg.planningTimeout)
 	planner.SetQuota(quotas)
-	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Usage: quotas, Trips: trip.New(store), Planning: planner}, logger)
+	planner.SetPoW(proofs)
+	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs, Trips: trip.New(store), Planning: planner}, logger)
 }
 
 type readiness struct {

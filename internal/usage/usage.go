@@ -68,7 +68,7 @@ func (s *Service) Config(ctx context.Context) (Config, error) {
 }
 
 func (s *Service) UpdateConfig(ctx context.Context, actor string, cfg Config) (Config, error) {
-	if actor == "" || cfg.AccountDaily < 0 || cfg.GlobalDaily < 0 || cfg.ModelCalls < 0 || cfg.ModelCalls > MaxModelCalls || cfg.SearchCalls < 0 || cfg.SearchCalls > MaxSearchCalls {
+	if actor == "" || cfg.AccountDaily < 0 || cfg.GlobalDaily < 0 || cfg.ModelCalls < 0 || cfg.ModelCalls > MaxModelCalls || cfg.SearchCalls < 0 || cfg.SearchCalls > MaxSearchCalls || cfg.PoWDifficultyBits < 0 || cfg.PoWDifficultyBits > 64 || (cfg.PoWMode != "off" && cfg.PoWMode != "registration_only" && cfg.PoWMode != "all_ai") {
 		return Config{}, fault.Invalid
 	}
 	return s.repo.UpdateConfig(ctx, actor, cfg)

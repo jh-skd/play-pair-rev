@@ -15,6 +15,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
@@ -36,12 +37,13 @@ type Dependencies struct {
 	Admins         Admins
 	Registration   Registration
 	Usage          Usage
+	PoW            PoW
 	RequestTimeout time.Duration
 }
 
 type Planning interface {
 	Get(context.Context, string, string) (planning.State, error)
-	Discuss(context.Context, string, string, int64, string) (planning.State, error)
+	Discuss(context.Context, string, string, int64, string, *pow.Proof) (planning.State, error)
 	Confirm(context.Context, string, string, int64, []string) (planning.State, error)
 	Publish(context.Context, string, string, int64) (planning.State, error)
 }
@@ -56,6 +58,12 @@ type Users interface {
 
 type Admins interface {
 	Events(context.Context) ([]admin.Event, error)
+}
+
+type PoW interface {
+	Challenge(context.Context, pow.Purpose, string, time.Time) (pow.Challenge, error)
+	Verify(context.Context, pow.Proof, pow.Purpose, string, time.Time) error
+	Required(context.Context, pow.Purpose, string) (bool, error)
 }
 
 type Usage interface {

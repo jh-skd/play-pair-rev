@@ -39,6 +39,16 @@ type PlanVersion struct {
 	PublishedAt pgtype.Timestamptz
 }
 
+type PowChallenge struct {
+	Nonce      string
+	Purpose    string
+	UserID     pgtype.Text
+	Difficulty int32
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	ConsumedAt pgtype.Timestamptz
+}
+
 type Trip struct {
 	ID            string
 	OwnerID       string

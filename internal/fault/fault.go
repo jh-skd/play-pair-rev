@@ -11,6 +11,8 @@ var (
 	Forbidden       = errors.New("forbidden")
 	QuotaExceeded   = errors.New("quota exceeded")
 	Disabled        = errors.New("feature disabled")
+	PoWRequired     = errors.New("proof of work required")
+	PoWInvalid      = errors.New("invalid proof of work")
 	Unavailable     = errors.New("dependency unavailable")
 	RateLimited     = errors.New("rate limited")
 )

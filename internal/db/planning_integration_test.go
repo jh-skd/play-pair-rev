@@ -50,7 +50,7 @@ func TestPlanningTransactionsIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := planning.New(store, testGenerator{&d}, time.Second)
-	state, err := service.Discuss(ctx, owner.ID, project.ID, 1, "两人预算400元")
+	state, err := service.Discuss(ctx, owner.ID, project.ID, 1, "两人预算400元", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestPlanningTransactionsIntegration(t *testing.T) {
 	if _, err := trips.UpdateIdea(ctx, owner.ID, project.ID, published.Revision, "change"); !errors.Is(err, fault.Conflict) {
 		t.Fatal(err)
 	}
-	if _, err := service.Discuss(ctx, owner.ID, project.ID, published.Revision, "change"); !errors.Is(err, fault.Conflict) {
+	if _, err := service.Discuss(ctx, owner.ID, project.ID, published.Revision, "change", nil); !errors.Is(err, fault.Conflict) {
 		t.Fatal(err)
 	}
 	if _, err := service.Confirm(ctx, owner.ID, project.ID, published.Revision, []string{}); !errors.Is(err, fault.Conflict) {
@@ -112,7 +112,7 @@ func TestPlanningTransactionsIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	state, err = service.Discuss(ctx, owner.ID, second.ID, 1, "draft")
+	state, err = service.Discuss(ctx, owner.ID, second.ID, 1, "draft", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
