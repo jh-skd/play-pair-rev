@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,7 @@ type config struct {
 	shutdownTimeout time.Duration
 	planningTimeout time.Duration
 	deepseekKey     string
+	trustedProxies  []string
 }
 
 func loadConfig() (config, error) {
@@ -27,6 +29,18 @@ func loadConfig() (config, error) {
 	cfg.deepseekKey = os.Getenv("DEEPSEEK_API_KEY")
 	if cfg.deepseekKey == "" {
 		return config{}, errors.New("DEEPSEEK_API_KEY is required")
+	}
+	if value := os.Getenv("TRUSTED_PROXY_CIDRS"); value != "" {
+		for _, item := range strings.Split(value, ",") {
+			item = strings.TrimSpace(item)
+			if item == "" {
+				continue
+			}
+			if _, _, err := net.ParseCIDR(item); err != nil {
+				return config{}, errors.New("TRUSTED_PROXY_CIDRS must contain valid CIDRs")
+			}
+			cfg.trustedProxies = append(cfg.trustedProxies, item)
+		}
 	}
 	if value, set := os.LookupEnv("HTTP_ADDR"); set {
 		cfg.httpAddr = value

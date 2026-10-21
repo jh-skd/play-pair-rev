@@ -22,6 +22,12 @@ func (u *testUsers) Register(_ context.Context, email, password string) (user.Us
 	}
 	return user.User{ID: "owner", Email: email}, nil
 }
+func (*testUsers) RegisterWithCode(_ context.Context, email, password, code string) (user.User, error) {
+	if code != "valid-code" {
+		return user.User{}, fault.Invalid
+	}
+	return user.User{ID: "owner", Email: email}, nil
+}
 func (*testUsers) Login(context.Context, string, string) (user.Session, error) {
 	return user.Session{}, fault.Unauthenticated
 }
@@ -38,8 +44,8 @@ func TestAccountProtocol(t *testing.T) {
 		method, path, body, content, auth string
 		status                            int
 	}{
-		{"POST", "/users", `{"email":"a@example.com","password":"secret"}`, "application/json", "", 201},
-		{"POST", "/users", `{"email":"a@example.com","password":"secret","admin":true}`, "application/json", "", 400},
+		{"POST", "/users", `{"email":"a@example.com","password":"secret","registration_code":"valid-code"}`, "application/json", "", 201},
+		{"POST", "/users", `{"email":"a@example.com","password":"secret","registration_code":"valid-code","admin":true}`, "application/json", "", 400},
 		{"POST", "/users", `{} {}`, "application/json", "", 400},
 		{"POST", "/users", `{}`, "application/json-invalid", "", 415},
 		{"POST", "/users", strings.Repeat(" ", 1<<20) + `{}`, "application/json", "", 413},

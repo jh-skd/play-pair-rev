@@ -11,6 +11,8 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 )
 
 type memoryRepo struct {
@@ -53,6 +55,24 @@ func (r *memoryRepo) MutatePlanning(ctx context.Context, owner, id string, rev i
 	return clone(next), nil
 }
 
+type quotaStub struct {
+	reserveErr error
+	releaseErr error
+	reserved   int
+	released   int
+	config     usage.Config
+}
+
+func (q *quotaStub) Reserve(context.Context, string, time.Time) (usage.Reservation, error) {
+	q.reserved++
+	if q.reserveErr != nil {
+		return usage.Reservation{}, q.reserveErr
+	}
+	return usage.Reservation{ID: "reservation", Config: q.config}, nil
+}
+func (q *quotaStub) Release(context.Context, string) error        { q.released++; return q.releaseErr }
+func (q *quotaStub) Config(context.Context) (usage.Config, error) { return q.config, nil }
+
 type generatorFunc func(context.Context, Input) (Output, error)
 
 func (f generatorFunc) Generate(ctx context.Context, in Input) (Output, error) { return f(ctx, in) }
@@ -76,7 +96,7 @@ func TestDiscussionConfirmationPublication(t *testing.T) {
 		}
 		return Output{Reply: "请确认预算", Draft: draft(t)}, nil
 	}), time.Second)
-	state, err := s.Discuss(t.Context(), "owner", "trip", 1, "去杭州")
+	state, err := s.Discuss(t.Context(), "owner", "trip", 1, "去杭州", nil)
 	if err != nil || state.Revision != 3 || len(state.Problems) != 0 {
 		t.Fatalf("%+v %v", state, err)
 	}
@@ -98,7 +118,7 @@ func TestDiscussionConfirmationPublication(t *testing.T) {
 	if err != nil || !again.Published.PublishedAt.Equal(state.Published.PublishedAt) {
 		t.Fatal(err)
 	}
-	if _, err := s.Discuss(t.Context(), "owner", "trip", state.Revision, "改一下"); !errors.Is(err, fault.Conflict) {
+	if _, err := s.Discuss(t.Context(), "owner", "trip", state.Revision, "改一下", nil); !errors.Is(err, fault.Conflict) {
 		t.Fatal(err)
 	}
 	if _, err := s.Get(t.Context(), "other", "trip"); !errors.Is(err, fault.NotFound) {
@@ -108,7 +128,7 @@ func TestDiscussionConfirmationPublication(t *testing.T) {
 func TestFailedGenerationKeepsInputAndBlocksPublication(t *testing.T) {
 	r := &memoryRepo{state: State{Revision: 1, Draft: draft(t), Confirmed: []string{"budget"}}}
 	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { return Output{}, fault.Unavailable }), time.Second)
-	failed, err := s.Discuss(t.Context(), "owner", "trip", 1, "换日期")
+	failed, err := s.Discuss(t.Context(), "owner", "trip", 1, "换日期", nil)
 	if !errors.Is(err, fault.Unavailable) || failed.Revision != 2 {
 		t.Fatal(err)
 	}
@@ -134,7 +154,7 @@ func TestLateGenerationCannotOverwriteNewInput(t *testing.T) {
 		}
 	}), time.Second)
 	done := make(chan error, 1)
-	go func() { _, err := s.Discuss(t.Context(), "owner", "trip", 1, "old"); done <- err }()
+	go func() { _, err := s.Discuss(t.Context(), "owner", "trip", 1, "old", nil); done <- err }()
 	select {
 	case <-entered:
 	case <-time.After(time.Second):
@@ -159,5 +179,75 @@ func TestLateGenerationCannotOverwriteNewInput(t *testing.T) {
 	state, _ := s.Get(t.Context(), "owner", "trip")
 	if state.Draft != nil || state.Messages[len(state.Messages)-1].Content != "new" {
 		t.Fatal(state)
+	}
+}
+
+func TestDiscussionReservesQuotaBeforeSavingInput(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	q := &quotaStub{reserveErr: fault.QuotaExceeded}
+	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { t.Fatal("provider called"); return Output{}, nil }), time.Second)
+	s.SetQuota(q)
+	if _, err := s.Discuss(t.Context(), "owner", "trip", 1, "quota", nil); !errors.Is(err, fault.QuotaExceeded) {
+		t.Fatal(err)
+	}
+	_, state, _ := r.GetPlanning(t.Context(), "owner", "trip")
+	if state.Revision != 1 || len(state.Messages) != 0 {
+		t.Fatalf("quota failure changed input: %+v", state)
+	}
+	q.reserveErr = fault.Disabled
+	if _, err := s.Discuss(t.Context(), "owner", "trip", 1, "disabled", nil); !errors.Is(err, fault.Disabled) {
+		t.Fatal(err)
+	}
+}
+
+func TestDiscussionRetainsQuotaAfterProviderFailure(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	q := &quotaStub{}
+	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { return Output{}, fault.Unavailable }), time.Second)
+	s.SetQuota(q)
+	state, err := s.Discuss(t.Context(), "owner", "trip", 1, "provider failure", nil)
+	if !errors.Is(err, fault.Unavailable) || state.Revision != 2 || q.reserved != 1 || q.released != 0 {
+		t.Fatalf("state %+v err %v reserved=%d released=%d", state, err, q.reserved, q.released)
+	}
+}
+
+func TestDiscussionReleasesQuotaWhenInputCannotBeSaved(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	q := &quotaStub{}
+	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { t.Fatal("provider called"); return Output{}, nil }), time.Second)
+	s.SetQuota(q)
+	if _, err := s.Discuss(t.Context(), "owner", "trip", 99, "stale", nil); !errors.Is(err, fault.Conflict) {
+		t.Fatal(err)
+	}
+	if q.reserved != 1 || q.released != 1 {
+		t.Fatalf("reserved=%d released=%d", q.reserved, q.released)
+	}
+}
+
+type powStub struct{ verifyErr, requiredErr error }
+
+func (p *powStub) Verify(context.Context, pow.Proof, pow.Purpose, string, time.Time) error {
+	return p.verifyErr
+}
+func (p *powStub) Required(context.Context, pow.Purpose, string) (bool, error) {
+	return p.requiredErr == nil, p.requiredErr
+}
+
+func TestInvalidProofRejectedBeforeQuotaAndInput(t *testing.T) {
+	r := &memoryRepo{state: State{Revision: 1}}
+	q := &quotaStub{}
+	p := &powStub{verifyErr: fault.PoWInvalid}
+	s := New(r, generatorFunc(func(context.Context, Input) (Output, error) { t.Fatal("provider called"); return Output{}, nil }), time.Second)
+	s.SetQuota(q)
+	s.SetPoW(p)
+	if _, err := s.Discuss(t.Context(), "owner", "trip", 1, "x", &pow.Proof{Nonce: "n", Solution: "s"}); !errors.Is(err, fault.PoWInvalid) {
+		t.Fatal(err)
+	}
+	if q.reserved != 0 {
+		t.Fatalf("quota reserved=%d", q.reserved)
+	}
+	_, state, _ := r.GetPlanning(t.Context(), "owner", "trip")
+	if state.Revision != 1 || len(state.Messages) != 0 {
+		t.Fatalf("input changed: %+v", state)
 	}
 }

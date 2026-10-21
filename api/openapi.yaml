@@ -34,6 +34,38 @@ paths:
           $ref: '#/components/responses/NotReady'
         default:
           $ref: '#/components/responses/Error'
+  /pow/challenges:
+    post:
+      operationId: createPoWChallenge
+      summary: Create a proof-of-work challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PoWChallengeRequest'
+      responses:
+        '201':
+          description: Challenge created
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PoWChallenge'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /users:
     post:
       operationId: registerUser
@@ -118,6 +150,154 @@ paths:
               $ref: '#/components/headers/NoStore'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/audit:
+    get:
+      operationId: listAdminAudit
+      summary: List administrator audit events
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Administrator audit events
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminAuditList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/registration-codes:
+    post:
+      operationId: createRegistrationCode
+      summary: Create a one-time registration code
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Registration code created; plaintext is returned once
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationCodeCreated'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+    get:
+      operationId: listRegistrationCodes
+      summary: List registration codes without plaintext
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Registration code states
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationCodeList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/registration-codes/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+    delete:
+      operationId: revokeRegistrationCode
+      summary: Revoke an available registration code
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Registration code revoked
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /admin/ai-config:
+    get:
+      operationId: getAIConfig
+      summary: Read global AI configuration
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: AI configuration
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIConfig'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: updateAIConfig
+      summary: Update global AI configuration
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAIConfigRequest'
+      responses:
+        '200':
+          description: Updated AI configuration
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AIConfig'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
   /trips:
@@ -490,6 +670,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Authenticated account lacks administrator permission
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     Unauthenticated:
       description: Missing, invalid, expired, or revoked session
       headers:
@@ -512,10 +698,190 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    PoWChallengeRequest:
+      type: object
+      additionalProperties: false
+      required: [purpose]
+      properties:
+        purpose:
+          type: string
+          enum: [registration, ai_discussion]
+    PoWChallenge:
+      type: object
+      additionalProperties: false
+      required: [nonce, purpose, difficulty, expires_at]
+      properties:
+        nonce:
+          type: string
+        purpose:
+          type: string
+          enum: [registration, ai_discussion]
+        difficulty:
+          type: integer
+          minimum: 0
+          maximum: 64
+        expires_at:
+          type: string
+          format: date-time
+    PoWProof:
+      type: object
+      additionalProperties: false
+      required: [nonce, solution]
+      properties:
+        nonce:
+          type: string
+          minLength: 1
+        solution:
+          type: string
+          minLength: 1
+    AIConfig:
+      type: object
+      additionalProperties: false
+      required: [ai_enabled, account_daily, global_daily, model_calls, search_calls, pow_mode, pow_difficulty_bits]
+      properties:
+        ai_enabled:
+          type: boolean
+        account_daily:
+          type: integer
+          minimum: 0
+        global_daily:
+          type: integer
+          minimum: 0
+        model_calls:
+          type: integer
+          minimum: 0
+          maximum: 4
+        search_calls:
+          type: integer
+          minimum: 0
+          maximum: 3
+        pow_mode:
+          type: string
+          enum: [off, registration_only, all_ai]
+        pow_difficulty_bits:
+          type: integer
+          minimum: 0
+          maximum: 64
+    UpdateAIConfigRequest:
+      type: object
+      additionalProperties: false
+      required: [ai_enabled, account_daily, global_daily, model_calls, search_calls, pow_mode, pow_difficulty_bits]
+      properties:
+        ai_enabled:
+          type: boolean
+        account_daily:
+          type: integer
+          minimum: 0
+        global_daily:
+          type: integer
+          minimum: 0
+        model_calls:
+          type: integer
+          minimum: 0
+          maximum: 4
+        search_calls:
+          type: integer
+          minimum: 0
+          maximum: 3
+        pow_mode:
+          type: string
+          enum: [off, registration_only, all_ai]
+        pow_difficulty_bits:
+          type: integer
+          minimum: 0
+          maximum: 64
+    RegistrationCodeState:
+      type: string
+      enum: [available, consumed, revoked]
+    RegistrationCode:
+      type: object
+      additionalProperties: false
+      required: [id, state, created_by, created_at, expires_at]
+      properties:
+        id:
+          type: string
+        state:
+          $ref: '#/components/schemas/RegistrationCodeState'
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        used_by:
+          type: string
+          nullable: true
+    RegistrationCodeCreated:
+      type: object
+      additionalProperties: false
+      required: [id, state, created_by, created_at, expires_at, plaintext]
+      properties:
+        id:
+          type: string
+        state:
+          $ref: '#/components/schemas/RegistrationCodeState'
+        created_by:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        used_by:
+          type: string
+          nullable: true
+        plaintext:
+          type: string
+          minLength: 1
+    RegistrationCodeList:
+      type: object
+      additionalProperties: false
+      required: [codes]
+      properties:
+        codes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationCode'
+    AdminAuditEvent:
+      type: object
+      additionalProperties: false
+      required: [id, actor_id, action, target, before, after, created_at]
+      properties:
+        id:
+          type: string
+        actor_id:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+        before:
+          type: object
+          additionalProperties:
+            type: string
+        after:
+          type: object
+          additionalProperties:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+    AdminAuditList:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminAuditEvent'
     RegisterRequest:
       type: object
       additionalProperties: false
-      required: [email, password]
+      required: [email, password, registration_code]
       properties:
         email:
           type: string
@@ -525,6 +891,12 @@ components:
           type: string
           minLength: 12
           maxLength: 72
+        registration_code:
+          type: string
+          minLength: 1
+          maxLength: 256
+        pow:
+          $ref: '#/components/schemas/PoWProof'
     LoginRequest:
       type: object
       additionalProperties: false
@@ -549,12 +921,15 @@ components:
     User:
       type: object
       additionalProperties: false
-      required: [id, email, created_at]
+      required: [id, email, role, created_at]
       properties:
         id:
           type: string
         email:
           type: string
+        role:
+          type: string
+          enum: [member, admin]
         created_at:
           type: string
           format: date-time
@@ -651,6 +1026,8 @@ components:
           type: string
           minLength: 1
           maxLength: 4000
+        pow:
+          $ref: '#/components/schemas/PoWProof'
     ConfirmAssumptionsRequest:
       type: object
       additionalProperties: false
@@ -913,6 +1290,9 @@ components:
         - unauthenticated
         - not_found
         - conflict
+        - forbidden
+        - pow_required
+        - pow_invalid
         - dependency_unavailable
         - rate_limited
         - method_not_allowed

@@ -17,7 +17,10 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
+	"github.com/Jason-skd/play-pair-rev/internal/user"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
@@ -57,6 +60,10 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 		ReadyTimeout: time.Second,
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Users:        &testUsers{},
+		Admins:       &testAdmins{},
+		Registration: &testRegistration{},
+		Usage:        &testUsage{cfg: usage.Config{}},
+		PoW:          &testPoW{},
 		Trips:        testTrips{},
 		Planning:     planningService,
 	})
@@ -76,7 +83,7 @@ type testPlanning struct{ result planning.State }
 func (p testPlanning) Get(context.Context, string, string) (planning.State, error) {
 	return p.result, nil
 }
-func (testPlanning) Discuss(context.Context, string, string, int64, string) (planning.State, error) {
+func (testPlanning) Discuss(context.Context, string, string, int64, string, *pow.Proof) (planning.State, error) {
 	return planning.State{}, fault.RateLimited
 }
 func (testPlanning) Confirm(context.Context, string, string, int64, []string) (planning.State, error) {
@@ -94,7 +101,7 @@ type failedPlanning struct {
 func (failedPlanning) Get(context.Context, string, string) (planning.State, error) {
 	return planning.State{}, nil
 }
-func (p failedPlanning) Discuss(context.Context, string, string, int64, string) (planning.State, error) {
+func (p failedPlanning) Discuss(context.Context, string, string, int64, string, *pow.Proof) (planning.State, error) {
 	return p.state, p.err
 }
 func (failedPlanning) Confirm(context.Context, string, string, int64, []string) (planning.State, error) {
@@ -109,7 +116,7 @@ type panicPlanning struct{}
 func (panicPlanning) Get(context.Context, string, string) (planning.State, error) {
 	return planning.State{}, nil
 }
-func (panicPlanning) Discuss(context.Context, string, string, int64, string) (planning.State, error) {
+func (panicPlanning) Discuss(context.Context, string, string, int64, string, *pow.Proof) (planning.State, error) {
 	panic("planning failed")
 }
 func (panicPlanning) Confirm(context.Context, string, string, int64, []string) (planning.State, error) {
@@ -175,12 +182,17 @@ func openAPIPath(path string) string {
 func assertSecurityMatches(t *testing.T, document *openapi3.T) {
 	t.Helper()
 	public := map[string]bool{
-		"GET /health":              true,
-		"GET /ready":               true,
-		"POST /users":              true,
-		"POST /sessions":           true,
-		"GET /users/me":            false,
-		"DELETE /sessions/current": false,
+		"GET /health":                           true,
+		"GET /ready":                            true,
+		"POST /users":                           true,
+		"POST /sessions":                        true,
+		"POST /pow/challenges":                  true,
+		"GET /users/me":                         false,
+		"GET /admin/audit":                      false,
+		"POST /admin/registration-codes":        false,
+		"GET /admin/registration-codes":         false,
+		"DELETE /admin/registration-codes/{id}": false,
+		"DELETE /sessions/current":              false,
 	}
 	for path, item := range document.Paths.Map() {
 		for method, operation := range item.Operations() {
@@ -298,6 +310,31 @@ func TestOpenAPIResponsesMatchHandlers(t *testing.T) {
 			request: discussionRequest(),
 		},
 		{
+			name:   "admin forbidden",
+			path:   "/admin/audit",
+			status: http.StatusForbidden,
+			body:   `{"error":"forbidden"}`,
+			handler: New(Dependencies{
+				Users:  &roleUsers{role: user.RoleMember},
+				Admins: &testAdmins{},
+				Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			}),
+			request: adminAuditRequest(),
+		},
+		{
+			name:   "registration code created",
+			path:   "/admin/registration-codes",
+			status: http.StatusCreated,
+			body:   `{"created_at":"2026-10-21T00:00:00Z","created_by":"owner","expires_at":"2026-10-21T00:00:00Z","id":"code","plaintext":"once-only","state":"available"}`,
+			handler: New(Dependencies{
+				Users:        &roleUsers{role: user.RoleAdmin},
+				Admins:       &testAdmins{},
+				Registration: &testRegistration{},
+				Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+			}),
+			request: adminCreateCodeRequest(),
+		},
+		{
 			name:    "discussion panic",
 			path:    "/trips/{id}/messages",
 			status:  http.StatusInternalServerError,
@@ -354,4 +391,16 @@ func validateOpenAPIResponse(t *testing.T, document *openapi3.T, path string, re
 	if err := openapi3filter.ValidateResponse(request.Context(), input); err != nil {
 		t.Fatalf("response does not match OpenAPI: %v\nbody: %s", err, response.Body.String())
 	}
+}
+
+func adminAuditRequest() *http.Request {
+	request := httptest.NewRequest(http.MethodGet, "/admin/audit", nil)
+	request.Header.Set("Authorization", "Bearer valid")
+	return request
+}
+
+func adminCreateCodeRequest() *http.Request {
+	request := httptest.NewRequest(http.MethodPost, "/admin/registration-codes", nil)
+	request.Header.Set("Authorization", "Bearer valid")
+	return request
 }

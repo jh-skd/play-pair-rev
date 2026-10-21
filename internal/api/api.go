@@ -3,6 +3,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,9 +13,13 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
+	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
 
@@ -30,21 +35,53 @@ type Dependencies struct {
 	Users          Users
 	Trips          Trips
 	Planning       Planning
+	Admins         Admins
+	Registration   Registration
+	Usage          Usage
+	PoW            PoW
+	RateWindows    RateWindows
+	TrustedProxies []string
 	RequestTimeout time.Duration
 }
 
 type Planning interface {
 	Get(context.Context, string, string) (planning.State, error)
-	Discuss(context.Context, string, string, int64, string) (planning.State, error)
+	Discuss(context.Context, string, string, int64, string, *pow.Proof) (planning.State, error)
 	Confirm(context.Context, string, string, int64, []string) (planning.State, error)
 	Publish(context.Context, string, string, int64) (planning.State, error)
 }
 
 type Users interface {
 	Register(context.Context, string, string) (user.User, error)
+	RegisterWithCode(context.Context, string, string, string) (user.User, error)
 	Login(context.Context, string, string) (user.Session, error)
 	Authenticate(context.Context, string) (user.User, error)
 	Logout(context.Context, string) error
+}
+
+type Admins interface {
+	Events(context.Context) ([]admin.Event, error)
+}
+
+type RateWindows interface {
+	Take(context.Context, string, string, time.Time, int) error
+}
+
+type PoW interface {
+	Challenge(context.Context, pow.Purpose, string, time.Time) (pow.Challenge, error)
+	Verify(context.Context, pow.Proof, pow.Purpose, string, time.Time) error
+	Required(context.Context, pow.Purpose, string) (bool, error)
+}
+
+type Usage interface {
+	Config(context.Context) (usage.Config, error)
+	UpdateConfig(context.Context, string, usage.Config) (usage.Config, error)
+}
+
+type Registration interface {
+	Create(context.Context, string, time.Time) (registration.Created, error)
+	List(context.Context) ([]registration.Code, error)
+	Revoke(context.Context, string, time.Time) error
 }
 
 type Trips interface {
@@ -61,7 +98,9 @@ func New(deps Dependencies) http.Handler {
 	router.HandleMethodNotAllowed = true
 	router.RedirectTrailingSlash = false
 	router.RedirectFixedPath = false
-	_ = router.SetTrustedProxies(nil) // An empty trusted-proxy list cannot fail parsing.
+	if err := router.SetTrustedProxies(deps.TrustedProxies); err != nil {
+		panic(fmt.Sprintf("configure trusted proxies: %v", err))
+	}
 	router.Use(func(c *gin.Context) {
 		timeout := deps.RequestTimeout
 		if timeout <= 0 {

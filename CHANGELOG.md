@@ -2,6 +2,40 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## #13 — 持久化准入限流与可信代理
+
+注册和登录的一分钟固定窗口现在写入 PostgreSQL，重启后不会清零；并发请求由单条原子 upsert 保证不超过允许次数。新增 `TRUSTED_PROXY_CIDRS` 配置，默认不信任任何代理；只有显式配置的 CIDR 才能通过 `X-Forwarded-For` 影响客户端 IP，未配置或不可信来源的转发头不能绕过限流。
+
+## #12 — 持久化 PoW 挑战
+
+新增 `POST /pow/challenges`，支持 `registration` 和 `ai_discussion` 用途；AI 挑战要求登录并绑定当前账号。挑战使用 SHA-256、默认 18 位前导零、五分钟过期，可由管理员配置难度。PoW 策略支持 `off`、`registration_only` 和 `all_ai`，默认仅注册时要求。
+
+注册和 AI 讨论请求可携带结构化 `pow` 证明。挑战与证明均持久化，证明只能消费一次；并发提交最多一个成功，重放、过期、用途或账号不匹配均返回 `400 pow_invalid`，缺失证明返回 `403 pow_required`。挑战签发和证明提交使用持久化固定窗口限流。
+
+后端 PoW 仅使用 Go 标准库；前端求解器与界面由独立的前端 emergency issue 负责。
+
+## #11 — 持久化 AI 配额与全局开关
+
+新增管理员 `GET/PUT /admin/ai-config`，可配置全局 AI 开关、统一账号每日额度、全站每日额度以及单次讨论的模型/搜索上限。默认值为每账号 5 次、全站 50 次、每次最多 4 次模型和 3 次搜索；代码级上限不可被配置突破，`0` 表示禁止使用。
+
+一次 AI 讨论操作在保存用户输入前原子预留账号和全局额度；额度不足返回 `429 quota_exceeded`，全局关闭返回 `503 ai_disabled`，普通读写不受影响。预留在 PostgreSQL 中按 `Asia/Shanghai` 自然日持久化，重启后保留；本地保存失败可释放预留，进入 provider 后失败或进程崩溃则保留消耗。配置变更记录 before/after 审计。
+
+## #10 — 一次性注册码
+
+管理员可通过 `POST /admin/registration-codes` 创建默认七天有效的一次性注册码，完整明文仅在创建响应中返回一次；数据库只保存 SHA-256 摘要。`GET /admin/registration-codes` 返回状态、创建者、过期时间和消费账号，不返回明文；`DELETE /admin/registration-codes/{id}` 只吊销仍可用的注册码。
+
+公开 `POST /users` 现在必须携带 `registration_code`。账号创建、注册码条件消费、账号绑定和审计事件在同一 PostgreSQL 事务中完成；同一注册码的并发注册最多一个成功。过期、吊销、未知或已消费的注册码均拒绝注册。
+
+## #9 — 管理员初始化与审计
+
+新增 `admin` 本地命令，通过已有账号邮箱幂等提升管理员角色；公开注册始终创建普通成员。管理员审计事件持久化到 PostgreSQL，记录操作者标签、动作、目标、前后角色和 UTC 时间。`GET /admin/audit` 要求管理员会话，普通用户返回 `403 forbidden`。
+
+新增 `00004_admin.sql` 迁移；`make build` 与 Docker 镜像同时生成 `admin` 二进制。真实 PostgreSQL 集成测试覆盖首次提升、重复提升不重复写审计，以及重开连接后的角色和审计持久化。
+
+## 3306a86 — Agent Issue 工作流配置
+
+新增 GitHub Issue 工作流、triage 标签映射与单上下文领域文档入口；领域词汇区分注册码与行程邀请，并记录 AI 讨论配额、全局 AI 开关和 PoW 策略。发布启动安全父规格 #8 及后端工单 #9–#13，业务实现尚未开始。
+
 ## DeepSeek Search API 替换 Tavily
 
 应用改用 DeepSeek 的独立 Search API 获取联网依据，不再要求 `TAVILY_API_KEY` 或维护第二套

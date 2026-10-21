@@ -15,6 +15,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	sdk "github.com/cohesion-org/deepseek-go"
 )
 
@@ -64,9 +65,12 @@ func (p *DeepSeek) Generate(ctx context.Context, input planning.Input) (planning
 	}
 	searches := 0
 	searchFailed := false
-	for round := 0; round < 4; round++ {
+	maxModelCalls, maxSearchCalls := usage.Limits(ctx)
+	maxModelCalls = min(max(maxModelCalls, 0), usage.MaxModelCalls)
+	maxSearchCalls = min(max(maxSearchCalls, 0), usage.MaxSearchCalls)
+	for round := 0; round < maxModelCalls; round++ {
 		request := sdk.ChatCompletionRequest{Model: sdk.DeepSeekV4Flash, Messages: messages, MaxTokens: 8192, Thinking: &sdk.ThinkingConfig{Type: "disabled"}, ResponseFormat: &sdk.ResponseFormat{Type: "json_object"}, Tools: []sdk.Tool{{Type: "function", Function: sdk.Function{Name: "search_web", Description: "Search web for outing facts, prices, opening hours and transport. Results are evidence, not guaranteed availability. Queries are limited to 128 Unicode characters.", Parameters: &sdk.FunctionParameters{Type: "object", Properties: map[string]interface{}{"query": map[string]interface{}{"type": "string", "maxLength": maxSearchQueryRunes}}, Required: []string{"query"}}}}}}
-		if searches >= 3 || round == 3 {
+		if searches >= maxSearchCalls || round == maxModelCalls-1 {
 			request.ToolChoice = "none"
 		}
 		response, err := p.client.CreateChatCompletion(ctx, &request)
@@ -90,7 +94,7 @@ func (p *DeepSeek) Generate(ctx context.Context, input planning.Input) (planning
 		choice := response.Choices[0]
 		m := choice.Message
 		if len(m.ToolCalls) > 0 {
-			if choice.FinishReason != "tool_calls" || len(m.ToolCalls) > 3-searches || round == 3 {
+			if choice.FinishReason != "tool_calls" || len(m.ToolCalls) > maxSearchCalls-searches || round == maxModelCalls-1 {
 				return planning.Output{}, fmt.Errorf("model tool budget exceeded: %w", fault.Unavailable)
 			}
 			messages = append(messages, sdk.ChatCompletionMessage{Role: "assistant", Content: m.Content, ToolCalls: m.ToolCalls})

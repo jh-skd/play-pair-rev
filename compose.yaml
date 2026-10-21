@@ -37,6 +37,19 @@ services:
       db:
         condition: service_healthy
 
+  admin:
+    <<: *application
+    profiles: ["admin"]
+    entrypoint: ["/usr/local/bin/admin"]
+    command: ["--email", "${ADMIN_EMAIL:-}", "--actor", "${ADMIN_ACTOR:-}"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
   app:
     <<: *application
     environment:

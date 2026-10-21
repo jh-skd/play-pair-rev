@@ -11,6 +11,8 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 )
 
 type Message struct {
@@ -56,10 +58,32 @@ type Service struct {
 	generator Generator
 	timeout   time.Duration
 	active    chan struct{}
+	pow       interface {
+		Verify(context.Context, pow.Proof, pow.Purpose, string, time.Time) error
+		Required(context.Context, pow.Purpose, string) (bool, error)
+	}
+	quota interface {
+		Reserve(context.Context, string, time.Time) (usage.Reservation, error)
+		Release(context.Context, string) error
+	}
 }
 
 func New(repo Repository, generator Generator, timeout time.Duration) *Service {
 	return &Service{repo: repo, generator: generator, timeout: timeout, active: make(chan struct{}, 8)}
+}
+
+func (s *Service) SetPoW(verifier interface {
+	Verify(context.Context, pow.Proof, pow.Purpose, string, time.Time) error
+	Required(context.Context, pow.Purpose, string) (bool, error)
+}) {
+	s.pow = verifier
+}
+
+func (s *Service) SetQuota(quota interface {
+	Reserve(context.Context, string, time.Time) (usage.Reservation, error)
+	Release(context.Context, string) error
+}) {
+	s.quota = quota
 }
 func (s *Service) Get(ctx context.Context, owner, id string) (State, error) {
 	_, state, err := s.repo.GetPlanning(ctx, owner, id)
@@ -82,7 +106,7 @@ func mutable(state *State) error {
 	}
 	return nil
 }
-func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64, message string) (State, error) {
+func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64, message string, proof *pow.Proof) (State, error) {
 	message = strings.TrimSpace(message)
 	if revision < 1 || message == "" || len(message) > 4000 {
 		return State{}, fault.Invalid
@@ -95,6 +119,28 @@ func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64,
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
+	if s.pow != nil {
+		required, err := s.pow.Required(ctx, pow.PurposeAIDiscussion, owner)
+		if err != nil {
+			return State{}, err
+		}
+		if required && proof == nil {
+			return State{}, fault.PoWRequired
+		}
+		if proof != nil {
+			if err := s.pow.Verify(ctx, *proof, pow.PurposeAIDiscussion, owner, time.Now()); err != nil {
+				return State{}, err
+			}
+		}
+	}
+	var reservation usage.Reservation
+	if s.quota != nil {
+		var err error
+		reservation, err = s.quota.Reserve(ctx, owner, time.Now())
+		if err != nil {
+			return State{}, err
+		}
+	}
 	state, err := s.repo.MutatePlanning(ctx, owner, id, revision, func(state *State) error {
 		if err := mutable(state); err != nil {
 			return err
@@ -108,11 +154,20 @@ func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64,
 		return nil
 	})
 	if err != nil {
+		if reservation.ID != "" {
+			_ = s.quota.Release(ctx, reservation.ID)
+		}
 		return State{}, err
 	}
 	idea, _, err := s.repo.GetPlanning(ctx, owner, id)
 	if err != nil {
+		if reservation.ID != "" {
+			_ = s.quota.Release(ctx, reservation.ID)
+		}
 		return describe(state), err
+	}
+	if reservation.ID != "" {
+		ctx = usage.WithLimits(ctx, reservation.Config.ModelCalls, reservation.Config.SearchCalls)
 	}
 	output, err := s.generator.Generate(ctx, Input{Idea: idea, Messages: state.Messages, Draft: state.Draft})
 	if err != nil {

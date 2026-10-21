@@ -13,6 +13,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	sdk "github.com/cohesion-org/deepseek-go"
 )
 
@@ -258,5 +259,28 @@ func TestProviderCancellation(t *testing.T) {
 	}
 	if _, err := p.Generate(ctx, planning.Input{Idea: "x"}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestConfiguredModelAndSearchLimits(t *testing.T) {
+	calls := 0
+	p := modelServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls > 1 {
+			t.Errorf("model call %d exceeded configured limit", calls)
+		}
+		var req sdk.ChatCompletionRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.ToolChoice != "none" {
+			t.Errorf("tool choice = %v; want none", req.ToolChoice)
+		}
+		completion(w, sdk.Message{Content: `{"reply":"ok","draft":null}`}, "stop")
+	}, searchFunc(func(context.Context, string) ([]plan.Source, error) {
+		t.Fatal("search called despite zero configured searches")
+		return nil, nil
+	}))
+	ctx := usage.WithLimits(t.Context(), 1, 0)
+	if _, err := p.Generate(ctx, planning.Input{Idea: "x"}); err != nil || calls != 1 {
+		t.Fatalf("calls=%d err=%v", calls, err)
 	}
 }

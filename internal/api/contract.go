@@ -9,7 +9,7 @@ import (
 )
 
 func contractUser(value user.User) generated.User {
-	return generated.User{Id: value.ID, Email: value.Email, CreatedAt: value.CreatedAt}
+	return generated.User{Id: value.ID, Email: value.Email, Role: generated.UserRole(value.Role), CreatedAt: value.CreatedAt}
 }
 
 func contractSession(value user.Session) generated.Session {

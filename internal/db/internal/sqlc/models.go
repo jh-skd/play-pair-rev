@@ -8,11 +8,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AdminAuditEvent struct {
+	ID          string
+	ActorID     pgtype.Text
+	ActorLabel  string
+	Action      string
+	Target      string
+	BeforeValue []byte
+	AfterValue  []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
+type AiConfig struct {
+	Singleton         bool
+	AiEnabled         bool
+	AccountDaily      int32
+	GlobalDaily       int32
+	ModelCalls        int32
+	SearchCalls       int32
+	PowMode           string
+	PowDifficultyBits int32
+	UpdatedBy         pgtype.Text
+	UpdatedAt         pgtype.Timestamptz
+}
+
 type PlanVersion struct {
 	TripID      string
 	PublisherID string
 	Payload     []byte
 	PublishedAt pgtype.Timestamptz
+}
+
+type PowChallenge struct {
+	Nonce      string
+	Purpose    string
+	UserID     pgtype.Text
+	Difficulty int32
+	CreatedAt  pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	ConsumedAt pgtype.Timestamptz
 }
 
 type Trip struct {
@@ -23,11 +57,4 @@ type Trip struct {
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	PlanningState []byte
-}
-
-type User struct {
-	ID           string
-	Email        string
-	PasswordHash []byte
-	CreatedAt    pgtype.Timestamptz
 }

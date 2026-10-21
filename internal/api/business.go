@@ -83,8 +83,18 @@ func errorResponse(err error) (int, string) {
 		status, code = 404, "not_found"
 	case errors.Is(err, fault.Conflict):
 		status, code = 409, "conflict"
+	case errors.Is(err, fault.Forbidden):
+		status, code = 403, "forbidden"
 	case errors.Is(err, fault.Unavailable):
 		status, code = 503, "dependency_unavailable"
+	case errors.Is(err, fault.QuotaExceeded):
+		status, code = 429, "quota_exceeded"
+	case errors.Is(err, fault.Disabled):
+		status, code = 503, "ai_disabled"
+	case errors.Is(err, fault.PoWRequired):
+		status, code = 403, "pow_required"
+	case errors.Is(err, fault.PoWInvalid):
+		status, code = 400, "pow_invalid"
 	case errors.Is(err, fault.RateLimited):
 		status, code = 429, "rate_limited"
 	}
@@ -120,31 +130,40 @@ type authLimiter struct {
 	mu      sync.Mutex
 	windows map[string]authWindow
 	active  chan struct{}
+	store   RateWindows
 }
 
 func (l *authLimiter) middleware(c *gin.Context) {
 	now := time.Now()
-	l.mu.Lock()
-	for key, window := range l.windows {
-		if now.Sub(window.start) >= time.Minute {
-			delete(l.windows, key)
+	key := c.ClientIP()
+	if l.store != nil {
+		if err := l.store.Take(c.Request.Context(), "auth", key, now, 10); err != nil {
+			c.Header("Retry-After", "60")
+			c.AbortWithStatusJSON(429, generated.RateLimited{Error: generated.ErrorResponseErrorRateLimited})
+			return
 		}
-	}
-	key := c.RemoteIP()
-	w := l.windows[key]
-	if w.start.IsZero() {
-		w.start = now
-	}
-	allowed := w.count < 10 && (len(l.windows) < 10000 || w.count != 0)
-	if allowed {
-		w.count++
-		l.windows[key] = w
-	}
-	l.mu.Unlock()
-	if !allowed {
-		c.Header("Retry-After", "60")
-		c.AbortWithStatusJSON(429, generated.RateLimited{Error: generated.ErrorResponseErrorRateLimited})
-		return
+	} else {
+		l.mu.Lock()
+		for key, window := range l.windows {
+			if now.Sub(window.start) >= time.Minute {
+				delete(l.windows, key)
+			}
+		}
+		w := l.windows[key]
+		if w.start.IsZero() {
+			w.start = now
+		}
+		allowed := w.count < 10 && (len(l.windows) < 10000 || w.count != 0)
+		if allowed {
+			w.count++
+			l.windows[key] = w
+		}
+		l.mu.Unlock()
+		if !allowed {
+			c.Header("Retry-After", "60")
+			c.AbortWithStatusJSON(429, generated.RateLimited{Error: generated.ErrorResponseErrorRateLimited})
+			return
+		}
 	}
 	select {
 	case l.active <- struct{}{}:
@@ -160,14 +179,21 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 	if deps.Users == nil {
 		return
 	}
-	limiter := &authLimiter{windows: make(map[string]authWindow), active: make(chan struct{}, 8)}
+	limiter := &authLimiter{windows: make(map[string]authWindow), active: make(chan struct{}, 8), store: deps.RateWindows}
 	router.POST("/users", limiter.middleware, func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		var input generated.RegisterRequest
 		if !decode(c, &input) {
 			return
 		}
-		u, err := deps.Users.Register(c.Request.Context(), input.Email, input.Password)
+		if strings.TrimSpace(input.RegistrationCode) == "" {
+			respondError(c, deps, fault.Invalid)
+			return
+		}
+		if !verifyRegistrationProof(c, deps, input) {
+			return
+		}
+		u, err := deps.Users.RegisterWithCode(c.Request.Context(), input.Email, input.Password, input.RegistrationCode)
 		if err != nil {
 			respondError(c, deps, err)
 			return
@@ -213,6 +239,10 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		}
 		c.Status(204)
 	})
+	registerAdmin(router, private, deps)
+	registerRegistrationCodes(private, deps)
+	registerUsage(private, deps)
+	registerPoW(router, private, deps)
 	if deps.Trips == nil {
 		return
 	}

@@ -3,6 +3,7 @@ package api
 import (
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/gin-gonic/gin"
 )
 
@@ -23,7 +24,11 @@ func registerPlanning(private *gin.RouterGroup, deps Dependencies) {
 		if !decode(c, &input) {
 			return
 		}
-		state, err := deps.Planning.Discuss(c.Request.Context(), owner(c), c.Param("id"), input.Revision, input.Message)
+		var proof *pow.Proof
+		if input.Pow != nil {
+			proof = &pow.Proof{Nonce: input.Pow.Nonce, Solution: input.Pow.Solution}
+		}
+		state, err := deps.Planning.Discuss(c.Request.Context(), owner(c), c.Param("id"), input.Revision, input.Message, proof)
 		if err != nil {
 			respondDiscussionError(c, deps, state, err)
 			return

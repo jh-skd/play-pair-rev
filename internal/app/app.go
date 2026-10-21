@@ -12,11 +12,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api"
 	"github.com/Jason-skd/play-pair-rev/internal/db"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/providers"
+	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
 
@@ -39,6 +43,22 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	}
 	client := &http.Client{Timeout: cfg.planningTimeout}
 	defer client.CloseIdleConnections()
+	admins, err := admin.New(store)
+	if err != nil {
+		return err
+	}
+	registrations, err := registration.New(store)
+	if err != nil {
+		return err
+	}
+	quotas, err := usage.New(store)
+	if err != nil {
+		return err
+	}
+	proofs, err := pow.New(store)
+	if err != nil {
+		return err
+	}
 	model, err := providers.NewDeepSeek(cfg.deepseekKey, client, providers.NewDeepSeekSearch(cfg.deepseekKey, client), cfg.planningTimeout)
 	if err != nil {
 		return err
@@ -47,7 +67,10 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("listen for HTTP: %w", err)
 	}
-	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Trips: trip.New(store), Planning: planning.New(store, model, cfg.planningTimeout)}, logger)
+	planner := planning.New(store, model, cfg.planningTimeout)
+	planner.SetQuota(quotas)
+	planner.SetPoW(proofs)
+	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs, RateWindows: store, TrustedProxies: cfg.trustedProxies, Trips: trip.New(store), Planning: planner}, logger)
 }
 
 type readiness struct {
@@ -114,4 +137,33 @@ func Migrate(ctx context.Context, command string, logger *slog.Logger) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	return db.Migrate(ctx, databaseURL, command, logger)
+}
+
+// PromoteAdmin is the explicit local bootstrap and role-management command.
+func PromoteAdmin(ctx context.Context, email, actor string, logger *slog.Logger) error {
+	databaseURL := os.Getenv("DATABASE_URL")
+	if databaseURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	timeout, err := durationEnv("ADMIN_TIMEOUT", 15*time.Second)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	store, err := db.Open(ctx, databaseURL)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	service, err := admin.New(store)
+	if err != nil {
+		return err
+	}
+	u, err := service.Promote(ctx, email, actor)
+	if err != nil {
+		return err
+	}
+	logger.Info("administrator role ensured", "email", u.Email, "actor", actor)
+	return nil
 }

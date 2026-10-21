@@ -10,15 +10,39 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AIConfigPowMode.
+const (
+	AIConfigPowModeAllAi            AIConfigPowMode = "all_ai"
+	AIConfigPowModeOff              AIConfigPowMode = "off"
+	AIConfigPowModeRegistrationOnly AIConfigPowMode = "registration_only"
+)
+
+// Valid indicates whether the value is a known member of the AIConfigPowMode enum.
+func (e AIConfigPowMode) Valid() bool {
+	switch e {
+	case AIConfigPowModeAllAi:
+		return true
+	case AIConfigPowModeOff:
+		return true
+	case AIConfigPowModeRegistrationOnly:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrorResponseError.
 const (
 	ErrorResponseErrorConflict              ErrorResponseError = "conflict"
 	ErrorResponseErrorDependencyUnavailable ErrorResponseError = "dependency_unavailable"
+	ErrorResponseErrorForbidden             ErrorResponseError = "forbidden"
 	ErrorResponseErrorInternalServerError   ErrorResponseError = "internal_server_error"
 	ErrorResponseErrorInvalidInput          ErrorResponseError = "invalid_input"
 	ErrorResponseErrorInvalidJson           ErrorResponseError = "invalid_json"
 	ErrorResponseErrorMethodNotAllowed      ErrorResponseError = "method_not_allowed"
 	ErrorResponseErrorNotFound              ErrorResponseError = "not_found"
+	ErrorResponseErrorPowInvalid            ErrorResponseError = "pow_invalid"
+	ErrorResponseErrorPowRequired           ErrorResponseError = "pow_required"
 	ErrorResponseErrorRateLimited           ErrorResponseError = "rate_limited"
 	ErrorResponseErrorRequestTooLarge       ErrorResponseError = "request_too_large"
 	ErrorResponseErrorUnauthenticated       ErrorResponseError = "unauthenticated"
@@ -32,6 +56,8 @@ func (e ErrorResponseError) Valid() bool {
 		return true
 	case ErrorResponseErrorDependencyUnavailable:
 		return true
+	case ErrorResponseErrorForbidden:
+		return true
 	case ErrorResponseErrorInternalServerError:
 		return true
 	case ErrorResponseErrorInvalidInput:
@@ -41,6 +67,10 @@ func (e ErrorResponseError) Valid() bool {
 	case ErrorResponseErrorMethodNotAllowed:
 		return true
 	case ErrorResponseErrorNotFound:
+		return true
+	case ErrorResponseErrorPowInvalid:
+		return true
+	case ErrorResponseErrorPowRequired:
 		return true
 	case ErrorResponseErrorRateLimited:
 		return true
@@ -103,6 +133,42 @@ func (e PlanningMessageRole) Valid() bool {
 	}
 }
 
+// Defines values for PoWChallengePurpose.
+const (
+	PoWChallengePurposeAiDiscussion PoWChallengePurpose = "ai_discussion"
+	PoWChallengePurposeRegistration PoWChallengePurpose = "registration"
+)
+
+// Valid indicates whether the value is a known member of the PoWChallengePurpose enum.
+func (e PoWChallengePurpose) Valid() bool {
+	switch e {
+	case PoWChallengePurposeAiDiscussion:
+		return true
+	case PoWChallengePurposeRegistration:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PoWChallengeRequestPurpose.
+const (
+	PoWChallengeRequestPurposeAiDiscussion PoWChallengeRequestPurpose = "ai_discussion"
+	PoWChallengeRequestPurposeRegistration PoWChallengeRequestPurpose = "registration"
+)
+
+// Valid indicates whether the value is a known member of the PoWChallengeRequestPurpose enum.
+func (e PoWChallengeRequestPurpose) Valid() bool {
+	switch e {
+	case PoWChallengeRequestPurposeAiDiscussion:
+		return true
+	case PoWChallengeRequestPurposeRegistration:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublishedPlanNumber.
 const (
 	N1 PublishedPlanNumber = 1
@@ -133,6 +199,96 @@ func (e ReadyStatus) Valid() bool {
 	}
 }
 
+// Defines values for RegistrationCodeState.
+const (
+	Available RegistrationCodeState = "available"
+	Consumed  RegistrationCodeState = "consumed"
+	Revoked   RegistrationCodeState = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the RegistrationCodeState enum.
+func (e RegistrationCodeState) Valid() bool {
+	switch e {
+	case Available:
+		return true
+	case Consumed:
+		return true
+	case Revoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UpdateAIConfigRequestPowMode.
+const (
+	UpdateAIConfigRequestPowModeAllAi            UpdateAIConfigRequestPowMode = "all_ai"
+	UpdateAIConfigRequestPowModeOff              UpdateAIConfigRequestPowMode = "off"
+	UpdateAIConfigRequestPowModeRegistrationOnly UpdateAIConfigRequestPowMode = "registration_only"
+)
+
+// Valid indicates whether the value is a known member of the UpdateAIConfigRequestPowMode enum.
+func (e UpdateAIConfigRequestPowMode) Valid() bool {
+	switch e {
+	case UpdateAIConfigRequestPowModeAllAi:
+		return true
+	case UpdateAIConfigRequestPowModeOff:
+		return true
+	case UpdateAIConfigRequestPowModeRegistrationOnly:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserRole.
+const (
+	Admin  UserRole = "admin"
+	Member UserRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the UserRole enum.
+func (e UserRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case Member:
+		return true
+	default:
+		return false
+	}
+}
+
+// AIConfig defines model for AIConfig.
+type AIConfig struct {
+	AccountDaily      int             `json:"account_daily"`
+	AiEnabled         bool            `json:"ai_enabled"`
+	GlobalDaily       int             `json:"global_daily"`
+	ModelCalls        int             `json:"model_calls"`
+	PowDifficultyBits int             `json:"pow_difficulty_bits"`
+	PowMode           AIConfigPowMode `json:"pow_mode"`
+	SearchCalls       int             `json:"search_calls"`
+}
+
+// AIConfigPowMode defines model for AIConfig.PowMode.
+type AIConfigPowMode string
+
+// AdminAuditEvent defines model for AdminAuditEvent.
+type AdminAuditEvent struct {
+	Action    string            `json:"action"`
+	ActorId   string            `json:"actor_id"`
+	After     map[string]string `json:"after"`
+	Before    map[string]string `json:"before"`
+	CreatedAt time.Time         `json:"created_at"`
+	Id        string            `json:"id"`
+	Target    string            `json:"target"`
+}
+
+// AdminAuditList defines model for AdminAuditList.
+type AdminAuditList struct {
+	Events []AdminAuditEvent `json:"events"`
+}
+
 // ConfirmAssumptionsRequest defines model for ConfirmAssumptionsRequest.
 type ConfirmAssumptionsRequest struct {
 	AssumptionIds []string `json:"assumption_ids"`
@@ -146,8 +302,9 @@ type CreateTripRequest struct {
 
 // DiscussRequest defines model for DiscussRequest.
 type DiscussRequest struct {
-	Message  string `json:"message"`
-	Revision int64  `json:"revision"`
+	Message  string    `json:"message"`
+	Pow      *PoWProof `json:"pow,omitempty"`
+	Revision int64     `json:"revision"`
 }
 
 // ErrorResponse defines model for ErrorResponse.
@@ -285,6 +442,31 @@ type PlanningState struct {
 	Revision             int64             `json:"revision"`
 }
 
+// PoWChallenge defines model for PoWChallenge.
+type PoWChallenge struct {
+	Difficulty int                 `json:"difficulty"`
+	ExpiresAt  time.Time           `json:"expires_at"`
+	Nonce      string              `json:"nonce"`
+	Purpose    PoWChallengePurpose `json:"purpose"`
+}
+
+// PoWChallengePurpose defines model for PoWChallenge.Purpose.
+type PoWChallengePurpose string
+
+// PoWChallengeRequest defines model for PoWChallengeRequest.
+type PoWChallengeRequest struct {
+	Purpose PoWChallengeRequestPurpose `json:"purpose"`
+}
+
+// PoWChallengeRequestPurpose defines model for PoWChallengeRequest.Purpose.
+type PoWChallengeRequestPurpose string
+
+// PoWProof defines model for PoWProof.
+type PoWProof struct {
+	Nonce    string `json:"nonce"`
+	Solution string `json:"solution"`
+}
+
 // PublishPlanRequest defines model for PublishPlanRequest.
 type PublishPlanRequest struct {
 	Revision int64 `json:"revision"`
@@ -312,9 +494,40 @@ type ReadyStatus string
 
 // RegisterRequest defines model for RegisterRequest.
 type RegisterRequest struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
+	Email            string    `json:"email"`
+	Password         string    `json:"password"`
+	Pow              *PoWProof `json:"pow,omitempty"`
+	RegistrationCode string    `json:"registration_code"`
 }
+
+// RegistrationCode defines model for RegistrationCode.
+type RegistrationCode struct {
+	CreatedAt time.Time             `json:"created_at"`
+	CreatedBy string                `json:"created_by"`
+	ExpiresAt time.Time             `json:"expires_at"`
+	Id        string                `json:"id"`
+	State     RegistrationCodeState `json:"state"`
+	UsedBy    *string               `json:"used_by,omitempty"`
+}
+
+// RegistrationCodeCreated defines model for RegistrationCodeCreated.
+type RegistrationCodeCreated struct {
+	CreatedAt time.Time             `json:"created_at"`
+	CreatedBy string                `json:"created_by"`
+	ExpiresAt time.Time             `json:"expires_at"`
+	Id        string                `json:"id"`
+	Plaintext string                `json:"plaintext"`
+	State     RegistrationCodeState `json:"state"`
+	UsedBy    *string               `json:"used_by,omitempty"`
+}
+
+// RegistrationCodeList defines model for RegistrationCodeList.
+type RegistrationCodeList struct {
+	Codes []RegistrationCode `json:"codes"`
+}
+
+// RegistrationCodeState defines model for RegistrationCodeState.
+type RegistrationCodeState string
 
 // Session defines model for Session.
 type Session struct {
@@ -338,6 +551,20 @@ type TripList struct {
 	Trips []Trip `json:"trips"`
 }
 
+// UpdateAIConfigRequest defines model for UpdateAIConfigRequest.
+type UpdateAIConfigRequest struct {
+	AccountDaily      int                          `json:"account_daily"`
+	AiEnabled         bool                         `json:"ai_enabled"`
+	GlobalDaily       int                          `json:"global_daily"`
+	ModelCalls        int                          `json:"model_calls"`
+	PowDifficultyBits int                          `json:"pow_difficulty_bits"`
+	PowMode           UpdateAIConfigRequestPowMode `json:"pow_mode"`
+	SearchCalls       int                          `json:"search_calls"`
+}
+
+// UpdateAIConfigRequestPowMode defines model for UpdateAIConfigRequest.PowMode.
+type UpdateAIConfigRequestPowMode string
+
 // UpdateTripIdeaRequest defines model for UpdateTripIdeaRequest.
 type UpdateTripIdeaRequest struct {
 	Idea     string `json:"idea"`
@@ -349,7 +576,11 @@ type User struct {
 	CreatedAt time.Time `json:"created_at"`
 	Email     string    `json:"email"`
 	Id        string    `json:"id"`
+	Role      UserRole  `json:"role"`
 }
+
+// UserRole defines model for User.Role.
+type UserRole string
 
 // TripID defines model for TripID.
 type TripID = string
@@ -362,6 +593,9 @@ type TripOffset = int32
 
 // Error defines model for Error.
 type Error = ErrorResponse
+
+// Forbidden defines model for Forbidden.
+type Forbidden = ErrorResponse
 
 // InvalidJSON defines model for InvalidJSON.
 type InvalidJSON = ErrorResponse
@@ -388,6 +622,12 @@ type ListTripsParams struct {
 	Limit  *TripLimit  `form:"limit,omitempty" json:"limit,omitempty"`
 	Offset *TripOffset `form:"offset,omitempty" json:"offset,omitempty"`
 }
+
+// UpdateAIConfigJSONRequestBody defines body for UpdateAIConfig for application/json ContentType.
+type UpdateAIConfigJSONRequestBody = UpdateAIConfigRequest
+
+// CreatePoWChallengeJSONRequestBody defines body for CreatePoWChallenge for application/json ContentType.
+type CreatePoWChallengeJSONRequestBody = PoWChallengeRequest
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
