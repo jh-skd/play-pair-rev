@@ -2,6 +2,10 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## 3306a86 — Agent Issue 工作流配置
+
+新增 GitHub Issue 工作流、triage 标签映射与单上下文领域文档入口；领域词汇区分注册码与行程邀请，并记录 AI 讨论配额、全局 AI 开关和 PoW 策略。发布启动安全父规格 #8 及后端工单 #9–#13，业务实现尚未开始。
+
 ## DeepSeek Search API 替换 Tavily
 
 应用改用 DeepSeek 的独立 Search API 获取联网依据，不再要求 `TAVILY_API_KEY` 或维护第二套
