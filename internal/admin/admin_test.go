@@ -25,8 +25,37 @@ func (r *memoryRepository) Promote(_ context.Context, email, actorID string) (us
 	r.events = append(r.events, Event{ActorID: actorID, Action: "promote_admin", Target: email})
 	return r.account.User, true, nil
 }
+func (r *memoryRepository) Seed(_ context.Context, id, email string, hash []byte, actorID string) (user.User, error) {
+	if r.account.User.ID != "" {
+		return user.User{}, fault.Conflict
+	}
+	r.account = user.Account{
+		User:         user.User{ID: id, Email: email, Role: user.RoleAdmin},
+		PasswordHash: hash,
+	}
+	r.events = append(r.events, Event{ActorID: actorID, Action: "seed_admin", Target: id})
+	return r.account.User, nil
+}
 func (r *memoryRepository) AuditEvents(context.Context) ([]Event, error) {
 	return r.events, nil
+}
+
+func TestSeedCreatesFirstAdministrator(t *testing.T) {
+	r := &memoryRepository{}
+	s, err := New(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.Seed(context.Background(), " Admin@Example.com ", "long-secret-password", "cli")
+	if err != nil || !u.IsAdmin() || u.Email != "admin@example.com" {
+		t.Fatalf("seed: %#v %v", u, err)
+	}
+	if string(r.account.PasswordHash) == "long-secret-password" || len(r.events) != 1 || r.events[0].Action != "seed_admin" {
+		t.Fatalf("seeded account or audit = %#v %#v", r.account, r.events)
+	}
+	if _, err := s.Seed(context.Background(), "second@example.com", "long-secret-password", "cli"); !errors.Is(err, fault.Conflict) {
+		t.Fatalf("second seed: %v", err)
+	}
 }
 
 func TestPromoteIsIdempotentAndAudited(t *testing.T) {

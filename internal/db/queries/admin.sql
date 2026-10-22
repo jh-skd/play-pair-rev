@@ -1,6 +1,9 @@
 -- name: FindUserByEmailForUpdate :one
 SELECT id, email, role, created_at FROM users WHERE email = $1 FOR UPDATE;
 
+-- name: HasAdministrator :one
+SELECT EXISTS (SELECT 1 FROM users WHERE role = 'admin');
+
 -- name: UpdateUserRole :exec
 UPDATE users SET role = $2 WHERE id = $1;
 

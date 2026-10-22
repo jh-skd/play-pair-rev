@@ -139,8 +139,21 @@ func Migrate(ctx context.Context, command string, logger *slog.Logger) error {
 	return db.Migrate(ctx, databaseURL, command, logger)
 }
 
-// PromoteAdmin is the explicit local bootstrap and role-management command.
+// PromoteAdmin is the explicit role-management command for an existing account.
 func PromoteAdmin(ctx context.Context, email, actor string, logger *slog.Logger) error {
+	return manageAdmin(ctx, email, actor, logger, "administrator role ensured", func(ctx context.Context, service *admin.Service) (user.User, error) {
+		return service.Promote(ctx, email, actor)
+	})
+}
+
+// SeedAdmin creates the first administrator only when the database has no administrator yet.
+func SeedAdmin(ctx context.Context, email, password, actor string, logger *slog.Logger) error {
+	return manageAdmin(ctx, email, actor, logger, "initial administrator seeded", func(ctx context.Context, service *admin.Service) (user.User, error) {
+		return service.Seed(ctx, email, password, actor)
+	})
+}
+
+func manageAdmin(ctx context.Context, email, actor string, logger *slog.Logger, message string, operation func(context.Context, *admin.Service) (user.User, error)) error {
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
 		return errors.New("DATABASE_URL is required")
@@ -160,10 +173,10 @@ func PromoteAdmin(ctx context.Context, email, actor string, logger *slog.Logger)
 	if err != nil {
 		return err
 	}
-	u, err := service.Promote(ctx, email, actor)
+	u, err := operation(ctx, service)
 	if err != nil {
 		return err
 	}
-	logger.Info("administrator role ensured", "email", u.Email, "actor", actor)
+	logger.Info(message, "email", u.Email, "actor", actor)
 	return nil
 }

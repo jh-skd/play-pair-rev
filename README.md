@@ -46,7 +46,35 @@ make run
 应用本身不会自动读取 `.env`，需要先按上面的命令显式加载。
 
 配置、探针契约、迁移操作与镜像下载来源见 [CHANGELOG.md](CHANGELOG.md)。
-账号注册从 `POST /users` 开始，请求必须携带管理员发放的一次性 `registration_code`；完整 API 流程见 [M1 使用说明](CHANGELOG.md#ab88dc7--m1-后端-api-与供应商接入)。
+
+### 管理员初始化
+
+空库完成迁移后，用 `seed-admin` 创建首个管理员。密码从标准输入读取一行，不会进入命令参数：
+
+```sh
+read -rs ADMIN_PASSWORD
+printf '%s\n' "$ADMIN_PASSWORD" | go run ./cmd/seed-admin --email admin@example.com --actor bootstrap
+unset ADMIN_PASSWORD
+```
+
+`seed-admin` 只在数据库中尚无管理员时成功，并在同一事务中创建账号、写入 `admin` 角色和 `seed_admin` 审计。Compose 部署可执行：
+
+```sh
+read -rs ADMIN_PASSWORD
+printf '%s\n' "$ADMIN_PASSWORD" | ADMIN_EMAIL=admin@example.com ADMIN_ACTOR=bootstrap \
+  docker compose --profile admin run --rm -T seed-admin
+unset ADMIN_PASSWORD
+```
+
+已有普通账号需要提升时，使用 `admin`；该命令只处理已存在账号，且可重复执行：
+
+```sh
+go run ./cmd/admin --email member@example.com --actor bootstrap
+ADMIN_EMAIL=member@example.com ADMIN_ACTOR=bootstrap \
+  docker compose --profile admin run --rm admin
+```
+
+完成首个管理员初始化后，用户注册从 `POST /users` 开始，请求必须携带管理员发放的一次性 `registration_code`；完整 API 流程见 [M1 使用说明](CHANGELOG.md#ab88dc7--m1-后端-api-与供应商接入)。
 
 ### 完整网站本地联调
 
@@ -90,9 +118,7 @@ make check-local
 `make check-local` 加载 `.env` 后执行 `make check`；后者检查格式、静态分析、构建、竞态检测、
 OpenAPI 生成同步、路由契约、sqlc 生成同步及真实 PostgreSQL 集成行为。
 缺少集成测试数据库时检查失败，不会静默跳过。测试在独立临时 schema 内执行并清理。
-`make test` 可单独运行不需要数据库的测试；`make build` 生成 `bin/server`、`bin/migrate` 和 `bin/admin`。
-
-首次部署时先注册管理员账号，再执行 `go run ./cmd/admin --email <邮箱> --actor <操作者>` 提升角色；该命令幂等，并把角色变化写入审计事件。 Compose 部署可运行 `ADMIN_EMAIL=<邮箱> ADMIN_ACTOR=<操作者> docker compose --profile admin run --rm admin`。Compose 部署可运行 `ADMIN_EMAIL=<邮箱> ADMIN_ACTOR=<操作者> docker compose --profile admin run --rm admin`。
+`make test` 可单独运行不需要数据库的测试；`make build` 生成 `bin/server`、`bin/migrate`、`bin/admin` 和 `bin/seed-admin`。
 配置 `DEEPSEEK_API_KEY` 后运行 `make test-live`，验证真实模型与联网搜索（会产生供应商费用）。
 此检查与 `make check` 分开；缺少密钥会失败。普通测试通过本地 HTTP 协议场景验证供应商 adapter。
 

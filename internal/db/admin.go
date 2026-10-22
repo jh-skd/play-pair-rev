@@ -8,6 +8,7 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/db/internal/sqlc"
+	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
 
@@ -46,6 +47,50 @@ func (s *Store) Promote(ctx context.Context, email, actorID string) (user.User, 
 	}
 	u.Role = user.RoleAdmin
 	return u, true, nil
+}
+
+func (s *Store) Seed(ctx context.Context, id, email string, hash []byte, actorID string) (user.User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return user.User{}, fmt.Errorf("begin administrator seed: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		return user.User{}, fmt.Errorf("lock users for administrator seed: %w", err)
+	}
+	q := s.queries.WithTx(tx)
+	exists, err := q.HasAdministrator(ctx)
+	if err != nil {
+		return user.User{}, databaseError(err)
+	}
+	if exists {
+		return user.User{}, fault.Conflict
+	}
+	row, err := q.CreateUser(ctx, sqlc.CreateUserParams{ID: id, Email: email, PasswordHash: hash})
+	if err != nil {
+		return user.User{}, databaseError(err)
+	}
+	u := user.User{ID: row.ID, Email: row.Email, Role: user.RoleMember, CreatedAt: row.CreatedAt.Time}
+	if err := q.UpdateUserRole(ctx, sqlc.UpdateUserRoleParams{ID: u.ID, Role: string(user.RoleAdmin)}); err != nil {
+		return user.User{}, databaseError(err)
+	}
+	auditID, err := auditID()
+	if err != nil {
+		return user.User{}, err
+	}
+	before, _ := json.Marshal(map[string]string{"role": string(user.RoleMember)})
+	after, _ := json.Marshal(map[string]string{"role": string(user.RoleAdmin)})
+	if err := q.CreateAuditEvent(ctx, sqlc.CreateAuditEventParams{
+		ID: auditID, ActorLabel: actorID, Action: "seed_admin", Target: u.ID,
+		BeforeValue: before, AfterValue: after,
+	}); err != nil {
+		return user.User{}, databaseError(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return user.User{}, fmt.Errorf("commit administrator seed: %w", err)
+	}
+	u.Role = user.RoleAdmin
+	return u, nil
 }
 
 func (s *Store) AuditEvents(ctx context.Context) ([]admin.Event, error) {

@@ -74,26 +74,34 @@ func normalizeEmail(value string) (string, error) {
 	return value, nil
 }
 
-func (s *Service) Register(ctx context.Context, email, password string) (User, error) {
+// PrepareCredentials applies the account email and password policy and returns a bcrypt hash.
+func PrepareCredentials(email, password string) (string, []byte, error) {
 	email, err := normalizeEmail(email)
 	if err != nil || len(password) < 12 || len(password) > 72 {
-		return User{}, fault.Invalid
+		return "", nil, fault.Invalid
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		return User{}, fmt.Errorf("hash password: %w", err)
+		return "", nil, fmt.Errorf("hash password: %w", err)
+	}
+	return email, hash, nil
+}
+
+func (s *Service) Register(ctx context.Context, email, password string) (User, error) {
+	email, hash, err := PrepareCredentials(email, password)
+	if err != nil {
+		return User{}, err
 	}
 	return s.repo.CreateUser(ctx, rand.Text(), email, hash)
 }
 
 func (s *Service) RegisterWithCode(ctx context.Context, email, password, code string) (User, error) {
-	email, err := normalizeEmail(email)
-	if err != nil || len(password) < 12 || len(password) > 72 || strings.TrimSpace(code) == "" {
+	if strings.TrimSpace(code) == "" {
 		return User{}, fault.Invalid
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	email, hash, err := PrepareCredentials(email, password)
 	if err != nil {
-		return User{}, fmt.Errorf("hash password: %w", err)
+		return User{}, err
 	}
 	return s.repo.CreateUserWithCode(ctx, rand.Text(), email, hash, code, time.Now().UTC())
 }

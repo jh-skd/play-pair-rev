@@ -62,6 +62,17 @@ func (q *Queries) FindUserByEmailForUpdate(ctx context.Context, email string) (F
 	return i, err
 }
 
+const hasAdministrator = `-- name: HasAdministrator :one
+SELECT EXISTS (SELECT 1 FROM users WHERE role = 'admin')
+`
+
+func (q *Queries) HasAdministrator(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, hasAdministrator)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listAuditEvents = `-- name: ListAuditEvents :many
 SELECT id, actor_id, actor_label, action, target, before_value, after_value, created_at
 FROM admin_audit_events ORDER BY created_at DESC, id DESC

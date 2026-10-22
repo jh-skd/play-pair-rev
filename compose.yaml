@@ -50,6 +50,20 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  seed-admin:
+    <<: *application
+    profiles: ["admin"]
+    entrypoint: ["/usr/local/bin/seed-admin"]
+    command: ["--email", "${ADMIN_EMAIL:-}", "--actor", "${ADMIN_ACTOR:-}"]
+    stdin_open: true
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
   app:
     <<: *application
     environment:

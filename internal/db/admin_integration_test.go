@@ -3,11 +3,53 @@
 package db
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/Jason-skd/play-pair-rev/internal/admin"
+	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
+
+func TestFirstAdministratorCanBeSeededOnEmptyDatabase(t *testing.T) {
+	s, _ := migratedStore(t)
+	ctx := t.Context()
+	admins, err := admin.New(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seeded, err := admins.Seed(ctx, " Admin@Example.com ", "long-secret-password", "bootstrap-operator")
+	if err != nil || !seeded.IsAdmin() || seeded.Email != "admin@example.com" {
+		t.Fatalf("seed administrator = %#v, %v", seeded, err)
+	}
+	users, err := user.New(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := users.Login(ctx, seeded.Email, "long-secret-password")
+	if err != nil || !session.User.IsAdmin() {
+		t.Fatalf("login seeded administrator = %#v, %v", session, err)
+	}
+	events, err := admins.Events(ctx)
+	if err != nil || len(events) != 1 {
+		t.Fatalf("seed audit events = %#v, %v", events, err)
+	}
+	event := events[0]
+	if event.ActorLabel != "bootstrap-operator" || event.Action != "seed_admin" || event.Target != seeded.ID ||
+		event.BeforeValue["role"] != "member" || event.AfterValue["role"] != "admin" {
+		t.Fatalf("seed audit event = %#v", event)
+	}
+	var count int
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("seeded user count = %d, %v", count, err)
+	}
+	if _, err := admins.Seed(ctx, "second@example.com", "long-secret-password", "bootstrap-operator"); !errors.Is(err, fault.Conflict) {
+		t.Fatalf("second seed error = %v", err)
+	}
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&count); err != nil || count != 1 {
+		t.Fatalf("user count after rejected second seed = %d, %v", count, err)
+	}
+}
 
 func TestAdministratorPromotionPersistsAndAuditsOnce(t *testing.T) {
 	s, url := migratedStore(t)
