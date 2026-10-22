@@ -2,6 +2,12 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## 2204332 — 首个管理员引导修复
+
+空库不再因“注册需要注册码、注册码又需要管理员”而无法初始化。新增 `seed-admin` 命令，通过标准输入读取密码；数据库中尚无管理员时，在同一事务中创建账号、写入 `admin` 角色和 `seed_admin` 审计。重复执行或在已有管理员时执行会返回冲突，不会创建第二个账号。
+
+`admin` 继续只提升已有账号，仍可重复执行。`make build` 和 Docker 镜像新增 `bin/seed-admin`、`seed-admin`；Compose 的 `admin` profile 同时提供两个命令。README 记录本地与 Compose 的首个管理员初始化方式。
+
 ## #13 — 持久化准入限流与可信代理
 
 注册和登录的一分钟固定窗口现在写入 PostgreSQL，重启后不会清零；并发请求由单条原子 upsert 保证不超过允许次数。新增 `TRUSTED_PROXY_CIDRS` 配置，默认不信任任何代理；只有显式配置的 CIDR 才能通过 `X-Forwarded-For` 影响客户端 IP，未配置或不可信来源的转发头不能绕过限流。
