@@ -1,5 +1,9 @@
 # 变更记录
 
+## Unreleased — basic location endpoints
+
+Authenticated `GET /places?query=&city=` and `POST /routes/walking` return Amap candidate places and walking estimates in GCJ-02. They do not modify trips or plans. The same JSON can be consumed by the frontend and AI orchestration. Set `AMAP_API_KEY` on the server; unsupported areas and provider failures do not produce fabricated locations or routes.
+
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
 ## #13 — 持久化准入限流与可信代理

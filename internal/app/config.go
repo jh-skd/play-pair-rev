@@ -18,6 +18,7 @@ type config struct {
 	shutdownTimeout time.Duration
 	planningTimeout time.Duration
 	deepseekKey     string
+	amapKey         string
 	trustedProxies  []string
 }
 
@@ -27,6 +28,7 @@ func loadConfig() (config, error) {
 		return config{}, errors.New("DATABASE_URL is required")
 	}
 	cfg.deepseekKey = os.Getenv("DEEPSEEK_API_KEY")
+	cfg.amapKey = os.Getenv("AMAP_API_KEY")
 	if cfg.deepseekKey == "" {
 		return config{}, errors.New("DEEPSEEK_API_KEY is required")
 	}

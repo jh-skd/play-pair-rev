@@ -15,6 +15,7 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
+	"github.com/Jason-skd/play-pair-rev/internal/geo"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
@@ -35,6 +36,7 @@ type Dependencies struct {
 	Users          Users
 	Trips          Trips
 	Planning       Planning
+	Geo            Geo
 	Admins         Admins
 	Registration   Registration
 	Usage          Usage
@@ -49,6 +51,11 @@ type Planning interface {
 	Discuss(context.Context, string, string, int64, string, *pow.Proof) (planning.State, error)
 	Confirm(context.Context, string, string, int64, []string) (planning.State, error)
 	Publish(context.Context, string, string, int64) (planning.State, error)
+}
+
+type Geo interface {
+	Search(context.Context, string, string) ([]geo.Place, error)
+	Walk(context.Context, geo.Coordinate, geo.Coordinate) (geo.Route, error)
 }
 
 type Users interface {
