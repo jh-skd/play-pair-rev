@@ -2,6 +2,107 @@
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+## 未发布 — 生产单机部署
+
+新增 `deploy/production/` 单机生产编排。nginx 非特权镜像托管 Vite 生产产物，并把
+`/api/*` 去除前缀后转发给 Go API；同一镜像使用 SPA 回退和安全响应头。Go API 与 nginx
+均以非 root、只读根文件系统、无 Linux capabilities 的方式运行。API 和 PostgreSQL 不发布
+宿主端口，只有 nginx 默认绑定 `127.0.0.1:8081`。
+
+前后端镜像基础层固定 digest，应用镜像使用 `.env.production` 中的 `RELEASE` 标签。数据库使用
+Compose 项目作用域卷，迁移由一次性 `migrate` 服务在所有应用启动前完成。nginx 将
+Cloudflare 的 `CF-Connecting-IP` 作为可信客户端地址传给 Go API；后端信任的内部子网与
+Compose 网络使用同一 `DOCKER_SUBNET` 配置。API、nginx 和数据库均配置健康检查、日志轮转和
+优雅停止时间。
+
+项目技术标识统一为 `play-pair`，界面名称统一为 `Play Pair`。已有本地开发数据库卷不会自动
+转换初始化账号和数据库名；需要在 `.env` 显式覆盖 `POSTGRES_DB`、`POSTGRES_USER`、
+`POSTGRES_PASSWORD` 以继续使用旧卷，或备份后重建本地开发卷。
+
+### 部署
+
+部署主机默认目录为 `/home/skd/Documents/play-pair-rev` 与
+`/home/skd/Documents/play-pair-rev-frontend`。在仓库根目录创建私有环境文件：
+
+```sh
+cp deploy/production/.env.production.example .env.production
+chmod 600 .env.production
+```
+
+至少填写以下内容：
+
+- `RELEASE`：本次固定后端和前端 commit 的可读发布标识，不使用 `latest`；
+- `POSTGRES_PASSWORD`：只包含 URL 安全字符的随机值，例如 `openssl rand -hex 32` 的输出；
+- `DEEPSEEK_API_KEY`：生产供应商密钥；
+- `FRONTEND_DIR`：前端仓库绝对路径；
+- `ADMIN_EMAIL`、`ADMIN_ACTOR`：首次管理员初始化参数。
+
+`ADMIN_EMAIL` 不会被普通 `docker compose up` 自动使用。首次部署仍需显式运行下面的
+`seed-admin` 服务；它会直接创建管理员账号，不经过公开注册流程，因此不消耗注册码。
+普通用户注册继续要求管理员随后创建的一次性注册码。
+
+已有生产环境文件需要修改非敏感配置时，使用原子更新脚本，不需要显示或人工查看密钥：
+
+```sh
+./deploy/production/update-env.sh POSTGRES_DB=play-pair POSTGRES_USER=play-pair \
+  FRONTEND_DIR=/home/skd/Documents/play-pair-rev-frontend
+```
+
+该命令只接受发布标识、数据库名/用户、路径和运行参数等白名单字段，拒绝修改
+`POSTGRES_PASSWORD` 与 `DEEPSEEK_API_KEY`；写入前会验证这两个敏感值在更新前后完全一致，
+且不会输出 env 文件内容。
+
+构建、启动和探针检查：
+
+```sh
+cd /home/skd/Documents/play-pair-rev
+docker compose --env-file .env.production -f deploy/production/compose.yaml build
+docker compose --env-file .env.production -f deploy/production/compose.yaml up -d --wait --wait-timeout 180
+curl http://127.0.0.1:8081/healthz
+curl http://127.0.0.1:8081/api/health
+curl http://127.0.0.1:8081/api/ready
+```
+
+首次空库初始化管理员，密码只从标准输入读取：
+
+```sh
+read -rs ADMIN_PASSWORD
+printf '%s\n' "$ADMIN_PASSWORD" |
+  docker compose --env-file .env.production -f deploy/production/compose.yaml \
+    --profile admin run --rm -T seed-admin
+unset ADMIN_PASSWORD
+```
+
+Cloudflare Tunnel 使用系统级 `cloudflared`，不进入本 Compose。将
+`play-pair.iridoporth.top` 的 ingress service 配置为 `http://127.0.0.1:8081`，不要在路由器
+开放 8081 或数据库端口。公网 HTTPS 由 Cloudflare 终止；宿主探针仍使用 HTTP loopback。
+
+### 备份与恢复
+
+备份默认为 PostgreSQL custom-format 文件，目录必须由操作者指定：
+
+```sh
+BACKUP_DIR=/home/skd/Documents/play-pair-backups ./deploy/production/backup.sh
+```
+
+恢复会停止 API 和 nginx、校验归档、在单事务中清理并恢复数据库、执行迁移、再等待服务健康。
+恢复必须显式确认，失败时不会自动把部分恢复的数据重新上线：
+
+```sh
+RESTORE_CONFIRM=play-pair ./deploy/production/restore.sh /home/skd/Documents/play-pair-backups/play-pair-TIMESTAMP.dump
+```
+
+### 回滚
+
+保留上一版 `RELEASE` 对应的本地镜像，将 `.env.production` 的 `RELEASE` 改回旧值后执行：
+
+```sh
+docker compose --env-file .env.production -f deploy/production/compose.yaml up -d --wait --wait-timeout 180
+```
+
+goose 迁移为前向迁移；若回滚跨越不可逆数据库变更，使用恢复流程而不是反向修改生产库。
+`docker compose down` 保留数据卷；不要对生产项目使用 `down -v`。
+
 ## 2204332 — 首个管理员引导修复
 
 空库不再因“注册需要注册码、注册码又需要管理员”而无法初始化。新增 `seed-admin` 命令，通过标准输入读取密码；数据库中尚无管理员时，在同一事务中创建账号、写入 `admin` 角色和 `seed_admin` 审计。重复执行或在已有管理员时执行会返回冲突，不会创建第二个账号。
@@ -69,7 +170,7 @@ DeepSeek 模型与 Search API，不再接受第二个搜索供应商密钥。
 
 前端仓库新增 Vite 开发代理，将 `/health`、`/ready`、`/users`、`/sessions`、`/trips`
 转发到后端，并以 `127.0.0.1:5173` 严格固定端口。前端与后端同源，不需要 CORS。
-后端 OpenAPI 只描述 PlayPair API，不暴露模型、搜索或其他供应商 API，也不包含任何供应商
+后端 OpenAPI 只描述 Play Pair API，不暴露模型、搜索或其他供应商 API，也不包含任何供应商
 密钥；前端只能通过后端使用这些能力。
 
 前端以固定后端 commit 保存契约快照并生成 TypeScript 类型，`pnpm api:check` 与相关 CI
@@ -280,7 +381,7 @@ make migrate ACTION=down
 
 `make up` 构建并启动 PostgreSQL、迁移服务和应用，等待应用就绪。
 容器以 UID/GID 10001 运行；应用镜像通过 `/ready` 检查健康状态。
-Compose 默认仅发布到本机回环地址，使用固定开发账号 `playpair` 和同名密码、数据库。
+Compose 默认仅发布到本机回环地址，使用固定开发账号 `play-pair` 和同名密码、数据库。
 生产部署需要另行提供凭据和连接配置。
 
 端口冲突时可覆盖宿主端口：

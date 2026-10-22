@@ -1,8 +1,8 @@
-# PlayPair
+# Play Pair
 
 ## 项目概览
 
-PlayPair 是面向多人休闲出行的 AI 规划助手。后端 API 提供账号、点子项目、AI 讨论、
+Play Pair 是面向多人休闲出行的 AI 规划助手。后端 API 提供账号、点子项目、AI 讨论、
 草稿与假设确认、V1 发布及只读查看；M1 真实供应商联调待收尾。Web 前端位于同级的
 `play-pair-rev-frontend` 仓库，通过 `make dev` 与后端同时运行。
 
@@ -107,6 +107,27 @@ make openapi-generate
 前端保存固定后端 commit 的契约快照，并通过 `pnpm api:generate` 生成 TypeScript 类型；
 `pnpm api:check` 校验快照摘要、生成同步和 TypeScript 编译。后端不保存 TypeScript 产物。
 
+### 单机生产部署
+
+生产编排位于 `deploy/production/`，由 nginx 托管前端并把 `/api/` 分流到 Go API，
+PostgreSQL 和 API 不发布宿主端口。先复制并填写生产环境文件：
+
+```sh
+cp deploy/production/.env.production.example .env.production
+chmod 600 .env.production
+```
+
+从 `.env.production` 固定前后端发布标识、数据库密码、DeepSeek 密钥、同级前端目录和
+本机监听端口，然后构建并启动：
+
+```sh
+docker compose --env-file .env.production -f deploy/production/compose.yaml build
+docker compose --env-file .env.production -f deploy/production/compose.yaml up -d --wait --wait-timeout 180
+```
+
+默认只监听 `127.0.0.1:8081`，供 Cloudflare Tunnel 回源。管理员初始化、Cloudflare 路由、
+备份恢复和回滚步骤见 [生产部署说明](CHANGELOG.md#未发布--生产单机部署)。
+
 ## 开发验证
 
 ```sh
@@ -127,5 +148,5 @@ OpenAPI 生成同步、路由契约、sqlc 生成同步及真实 PostgreSQL 集�
 - [CHANGELOG.md](CHANGELOG.md)：版本变化、配置与运行细节。
 - [ROADMAP.md](ROADMAP.md)：产品目标、里程碑与验收要求。
 - [迁移源说明](internal/db/migrations/README.md)：数据库结构与迁移源的维护方式。
-- [项目框架说明](docs/PlayPair_1.0_模块化框架说明.docx)：产品框架原始资料。
+- [项目框架说明](<docs/Play Pair_1.0_模块化框架说明.docx>)：产品框架原始资料。
 - [AGENTS.md](AGENTS.md)：仓库工程治理。

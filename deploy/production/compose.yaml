@@ -1,0 +1,144 @@
+name: ${COMPOSE_PROJECT_NAME:-play-pair}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-backend: &backend
+  image: play-pair-api:${RELEASE:?RELEASE is required}
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+  environment: &backend-environment
+    DATABASE_URL: "postgres://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}?sslmode=disable"
+    DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY is required}
+    HTTP_ADDR: ":8080"
+    GIN_MODE: release
+    PLANNING_TIMEOUT: ${PLANNING_TIMEOUT:-2m}
+    TRUSTED_PROXY_CIDRS: ${DOCKER_SUBNET:-172.30.0.0/24}
+  init: true
+  read_only: true
+  tmpfs:
+    - /tmp:uid=10001,gid=10001,mode=1777
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging: *logging
+
+services:
+  db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    shm_size: 128mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *logging
+    networks:
+      - db-internal
+
+  migrate:
+    <<: *backend
+    entrypoint: ["/usr/local/bin/migrate"]
+    command: ["up"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - db-internal
+
+  api:
+    <<: *backend
+    read_only: true
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    stop_grace_period: 20s
+    networks:
+      - default
+      - db-internal
+
+  web:
+    image: play-pair-web:${RELEASE:?RELEASE is required}
+    build:
+      context: ../..
+      dockerfile: deploy/production/frontend.Dockerfile
+      additional_contexts:
+        frontend: ${FRONTEND_DIR:?FRONTEND_DIR is required}
+    ports:
+      - "${PUBLIC_BIND:-127.0.0.1}:${PUBLIC_PORT:-8081}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:uid=101,gid=101,mode=0755
+      - /var/cache/nginx:uid=101,gid=101,mode=0755
+      - /var/run:uid=101,gid=101,mode=0755
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 10s
+    logging: *logging
+
+  admin:
+    <<: *backend
+    profiles: ["admin"]
+    entrypoint: ["/usr/local/bin/admin"]
+    command: ["--email", "${ADMIN_EMAIL:-}", "--actor", "${ADMIN_ACTOR:-bootstrap}"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - db-internal
+
+  seed-admin:
+    <<: *backend
+    profiles: ["admin"]
+    entrypoint: ["/usr/local/bin/seed-admin"]
+    command: ["--email", "${ADMIN_EMAIL:-}", "--actor", "${ADMIN_ACTOR:-bootstrap}"]
+    stdin_open: true
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - db-internal
+
+volumes:
+  db-data:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.30.0.0/24}
+  db-internal:
+    internal: true

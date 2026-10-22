@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: PlayPair API
+  title: Play Pair API
   version: 0.1.0
   description: M1 account, trip, planning, and published-plan API.
 servers:

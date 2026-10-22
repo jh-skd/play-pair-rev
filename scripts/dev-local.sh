@@ -22,7 +22,7 @@ export DATABASE_URL
 test -d "$frontend" || fail "frontend repository not found at $frontend; set FRONTEND_DIR"
 test -x "$frontend/node_modules/.bin/vite" || fail 'frontend dependencies are missing; run pnpm install'
 
-server_bin=$(mktemp "${TMPDIR:-/tmp}/playpair-server.XXXXXX")
+server_bin=$(mktemp "${TMPDIR:-/tmp}/play-pair-server.XXXXXX")
 backend_pid=
 frontend_pid=
 

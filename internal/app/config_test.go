@@ -9,7 +9,7 @@ import (
 func configEnv(t *testing.T) {
 	t.Helper()
 	for name, value := range map[string]string{
-		"DATABASE_URL":     "postgres://localhost/playpair",
+		"DATABASE_URL":     "postgres://localhost/play-pair",
 		"DEEPSEEK_API_KEY": "test-key", "PLANNING_TIMEOUT": "2m",
 		"HTTP_ADDR": ":8080", "STARTUP_TIMEOUT": "5s", "READY_TIMEOUT": "1s", "SHUTDOWN_TIMEOUT": "10s",
 	} {
@@ -49,7 +49,7 @@ func TestLoadConfigRejectsInvalidSettings(t *testing.T) {
 }
 
 func TestDurationEnv(t *testing.T) {
-	if got, err := durationEnv("PLAYPAIR_TEST_UNSET_DURATION", 3*time.Second); err != nil || got != 3*time.Second {
+	if got, err := durationEnv("PLAY_PAIR_TEST_UNSET_DURATION", 3*time.Second); err != nil || got != 3*time.Second {
 		t.Fatalf("default duration = %v, %v", got, err)
 	}
 	t.Setenv("MIGRATION_TIMEOUT", "")
@@ -59,7 +59,7 @@ func TestDurationEnv(t *testing.T) {
 }
 
 func TestTrustedProxyCIDRsAreValidated(t *testing.T) {
-	t.Setenv("DATABASE_URL", "postgres://localhost/playpair")
+	t.Setenv("DATABASE_URL", "postgres://localhost/play-pair")
 	t.Setenv("DEEPSEEK_API_KEY", "test-key")
 	t.Setenv("TRUSTED_PROXY_CIDRS", "127.0.0.1/32, invalid")
 	if _, err := loadConfig(); err == nil {

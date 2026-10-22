@@ -1,5 +1,7 @@
 .DS_Store
 .env
+.env.production
 /bin/
 /coverage.out
 /.tools/
+/deploy/production/backups/

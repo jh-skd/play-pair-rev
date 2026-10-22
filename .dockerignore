@@ -5,3 +5,8 @@
 !cmd/**
 !internal/
 !internal/**
+!deploy/
+!deploy/production/
+!deploy/production/frontend.Dockerfile
+!deploy/production/nginx.conf
+!deploy/production/security-headers.conf
