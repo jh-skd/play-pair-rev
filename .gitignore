@@ -1,6 +1,8 @@
 .DS_Store
 .env
 .env.production
+.env.release
+.env.release.*
 /bin/
 /coverage.out
 /.tools/

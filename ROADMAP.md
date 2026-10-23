@@ -11,7 +11,9 @@
 Go 服务骨架、基础探针与 Docker 开发环境已实施（`b1bb84d`、`bc7542b`）。
 双服务启动、固定版本前端契约与两端生成检查已实施。待收尾：补记提交 hash。
 空库首个管理员引导已实施（`2204332`）：`seed-admin` 原子创建首个管理员并写审计，`admin` 继续负责提升已有账号。
-生产单机 Compose、nginx 同源分流、Cloudflare Tunnel 入口与手动备份恢复已实施。待收尾：补记提交 hash。
+生产单机 Compose、nginx 同源分流、Cloudflare Tunnel 入口与手动备份恢复已实施。生产镜像
+改为 GHCR digest 发布，稳定 tag 通过 GitHub self-hosted runner 自动部署并支持失败回滚。
+待收尾：补记提交 hash。
 
 ## 成品目标
 

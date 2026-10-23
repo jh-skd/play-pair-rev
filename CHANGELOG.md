@@ -13,11 +13,15 @@ Authenticated `GET /places?query=&city=` and `POST /routes/walking` return Amap 
 均以非 root、只读根文件系统、无 Linux capabilities 的方式运行。API 和 PostgreSQL 不发布
 宿主端口，只有 nginx 默认绑定 `127.0.0.1:8081`。
 
-前后端镜像基础层固定 digest，应用镜像使用 `.env.production` 中的 `RELEASE` 标签。数据库使用
-Compose 项目作用域卷，迁移由一次性 `migrate` 服务在所有应用启动前完成。nginx 将
-Cloudflare 的 `CF-Connecting-IP` 作为可信客户端地址传给 Go API；后端信任的内部子网与
-Compose 网络使用同一 `DOCKER_SUBNET` 配置。API、nginx 和数据库均配置健康检查、日志轮转和
-优雅停止时间。
+生产发布改为 GHCR 镜像交付。后端稳定 tag 构建多架构 API 镜像；前端稳定 tag 构建 Web 镜像
+并通知后端部署工作流。`.env.production` 只保存数据库密码、DeepSeek 密钥和运行参数，
+`.env.release` 保存两个完整镜像 digest。部署脚本拒绝 `latest` 等可变引用，切换成功后原子
+替换发布文件；启动或就绪探针失败时自动恢复上一组镜像。
+
+数据库使用 Compose 项目作用域卷，迁移由一次性 `migrate` 服务在所有应用启动前完成。
+nginx 将 Cloudflare 的 `CF-Connecting-IP` 作为可信客户端地址传给 Go API；后端信任的内部
+子网与 Compose 网络使用同一 `DOCKER_SUBNET` 配置。API、nginx 和数据库均配置健康检查、
+日志轮转和优雅停止时间。
 
 项目技术标识统一为 `play-pair`，界面名称统一为 `Play Pair`。已有本地开发数据库卷不会自动
 转换初始化账号和数据库名；需要在 `.env` 显式覆盖 `POSTGRES_DB`、`POSTGRES_USER`、
@@ -25,8 +29,7 @@ Compose 网络使用同一 `DOCKER_SUBNET` 配置。API、nginx 和数据库均�
 
 ### 部署
 
-部署主机默认目录为 `/home/skd/Documents/play-pair-rev` 与
-`/home/skd/Documents/play-pair-rev-frontend`。在仓库根目录创建私有环境文件：
+部署主机默认目录为 `/home/skd/Documents/play-pair-rev`。在仓库根目录创建私有环境文件：
 
 ```sh
 cp deploy/production/.env.production.example .env.production
@@ -35,10 +38,8 @@ chmod 600 .env.production
 
 至少填写以下内容：
 
-- `RELEASE`：本次固定后端和前端 commit 的可读发布标识，不使用 `latest`；
 - `POSTGRES_PASSWORD`：只包含 URL 安全字符的随机值，例如 `openssl rand -hex 32` 的输出；
 - `DEEPSEEK_API_KEY`：生产供应商密钥；
-- `FRONTEND_DIR`：前端仓库绝对路径；
 - `ADMIN_EMAIL`、`ADMIN_ACTOR`：首次管理员初始化参数。
 
 `ADMIN_EMAIL` 不会被普通 `docker compose up` 自动使用。首次部署仍需显式运行下面的
@@ -48,20 +49,64 @@ chmod 600 .env.production
 已有生产环境文件需要修改非敏感配置时，使用原子更新脚本，不需要显示或人工查看密钥：
 
 ```sh
-./deploy/production/update-env.sh POSTGRES_DB=play-pair POSTGRES_USER=play-pair \
-  FRONTEND_DIR=/home/skd/Documents/play-pair-rev-frontend
+./deploy/production/update-env.sh POSTGRES_DB=play-pair POSTGRES_USER=play-pair
 ```
 
-该命令只接受发布标识、数据库名/用户、路径和运行参数等白名单字段，拒绝修改
+该命令只接受数据库名/用户和运行参数等白名单字段，拒绝修改
 `POSTGRES_PASSWORD` 与 `DEEPSEEK_API_KEY`；写入前会验证这两个敏感值在更新前后完全一致，
 且不会输出 env 文件内容。
 
-构建、启动和探针检查：
+#### CI/CD
+
+`.github/workflows/release.yml` 使用以下稳定 tag 触发发布：
+
+- 后端 `vX.Y.Z`：验证、构建并推送 `ghcr.io/OWNER/play-pair-api`，随后发布 API digest；
+- 前端 `vX.Y.Z`：构建并推送 `ghcr.io/OWNER/play-pair-web`，再通过
+  `frontend-image-released` repository dispatch 发布 Web digest。
+
+两个仓库的 tag 各自保持不可移动。生产发布不是一个可变 tag，而是
+`API_IMAGE@sha256:... + WEB_IMAGE@sha256:...` 的固定组合。单端发布会保留另一端的当前
+digest；协调性契约变更应等待后端 tag 工作流成功后再给前端打 tag，避免两个构建同时进行时
+前端先于后端上线。
+
+在部署主机注册带 `play-pair-production` 标签的 GitHub self-hosted runner。runner 用户必须
+能访问 Docker、私有 `.env.production` 和 `.env.release`，且不能运行不可信 PR。GitHub
+`production` environment 推荐设置分支/tag 限制。工作流默认从以下路径读取持久文件，可通过
+仓库变量覆盖：
+
+```text
+PRODUCTION_ENV_FILE=/home/skd/Documents/play-pair-rev/.env.production
+PRODUCTION_RELEASE_FILE=/home/skd/Documents/play-pair-rev/.env.release
+```
+
+还可通过 `PRODUCTION_RUNNER_LABELS` 覆盖 runner 标签，通过 `IMAGE_PLATFORMS` 覆盖构建平台，
+默认标签为 `["self-hosted","linux","play-pair-production"]`，构建平台为
+`linux/amd64,linux/arm64`。部署脚本依赖 `curl` 和 util-linux `flock`。私有 GHCR 中由前端
+仓库发布的 Web package 必须授予后端仓库读取权限。前端仓库需配置
+`PLAY_PAIR_BACKEND_DEPLOY_TOKEN`，该 token 只允许触发后端 repository dispatch；生产 secrets
+和镜像拉取凭据不进入前端仓库。旧 `.env.production` 中的 `RELEASE`、`FRONTEND_DIR` 已不再
+读取，可在备份后删除。
+
+首次上线或灾后重建时，在工作流页面手动运行 `Production release`，同时填写两个镜像 digest：
+
+```text
+ghcr.io/OWNER/play-pair-api@sha256:...
+ghcr.io/OWNER/play-pair-web@sha256:...
+```
+
+日常运行由 tag 自动触发。手动部署也可直接执行：
 
 ```sh
-cd /home/skd/Documents/play-pair-rev
-docker compose --env-file .env.production -f deploy/production/compose.yaml build
-docker compose --env-file .env.production -f deploy/production/compose.yaml up -d --wait --wait-timeout 180
+./deploy/production/deploy.sh \
+  --api-image 'ghcr.io/OWNER/play-pair-api@sha256:...' \
+  --web-image 'ghcr.io/OWNER/play-pair-web@sha256:...'
+```
+
+脚本会串行获取部署锁、校验完整 digest、生成候选发布文件、备份现有数据库、拉取镜像、
+执行迁移并等待全部服务健康。成功后原子写入 `.env.release`；失败时恢复旧镜像组合并返回
+非零状态。后端探针也可手动复核：
+
+```sh
 curl http://127.0.0.1:8081/healthz
 curl http://127.0.0.1:8081/api/health
 curl http://127.0.0.1:8081/api/ready
@@ -72,7 +117,8 @@ curl http://127.0.0.1:8081/api/ready
 ```sh
 read -rs ADMIN_PASSWORD
 printf '%s\n' "$ADMIN_PASSWORD" |
-  docker compose --env-file .env.production -f deploy/production/compose.yaml \
+  docker compose --env-file .env.production --env-file .env.release \
+    -f deploy/production/compose.yaml \
     --profile admin run --rm -T seed-admin
 unset ADMIN_PASSWORD
 ```
@@ -98,10 +144,13 @@ RESTORE_CONFIRM=play-pair ./deploy/production/restore.sh /home/skd/Documents/pla
 
 ### 回滚
 
-保留上一版 `RELEASE` 对应的本地镜像，将 `.env.production` 的 `RELEASE` 改回旧值后执行：
+失败部署会自动尝试恢复 `.env.release` 中仍有效的旧镜像组合。手动回滚时，从之前的工作流
+日志或 `.env.release` 历史中取上一组完整 digest，重新执行：
 
 ```sh
-docker compose --env-file .env.production -f deploy/production/compose.yaml up -d --wait --wait-timeout 180
+./deploy/production/deploy.sh \
+  --api-image 'ghcr.io/OWNER/play-pair-api@sha256:OLD' \
+  --web-image 'ghcr.io/OWNER/play-pair-web@sha256:OLD'
 ```
 
 goose 迁移为前向迁移；若回滚跨越不可逆数据库变更，使用恢复流程而不是反向修改生产库。

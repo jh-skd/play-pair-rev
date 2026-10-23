@@ -1,7 +1,7 @@
 OAPI_CODEGEN := $(CURDIR)/.tools/bin/oapi-codegen
 OAPI_VERSION := v2.8.0
 
-.PHONY: run dev build fmt fmt-check vet test test-integration test-live tools openapi-generate openapi-verify generate generate-check check check-local up db-up down migrate
+.PHONY: run dev build fmt fmt-check vet test test-integration test-live test-scripts tools openapi-generate openapi-verify generate generate-check check check-local up db-up down migrate
 
 dev:
 	./scripts/dev-local.sh
@@ -34,6 +34,9 @@ test-integration:
 test-live:
 	go test -timeout 180s -tags=live -run '^TestLiveProviders$$' ./internal/providers
 
+test-scripts:
+	./scripts/test-production-deploy.sh
+
 generate:
 	$(MAKE) openapi-generate
 	go tool sqlc generate
@@ -53,7 +56,7 @@ generate-check:
 openapi-verify: $(OAPI_CODEGEN)
 	./scripts/check-openapi.sh
 
-check: fmt-check vet build test generate-check test-integration
+check: fmt-check vet build test test-scripts generate-check test-integration
 
 check-local:
 	@test -f .env || { echo '.env is required; copy .env.example to .env'; exit 1; }

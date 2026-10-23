@@ -110,23 +110,27 @@ make openapi-generate
 ### 单机生产部署
 
 生产编排位于 `deploy/production/`，由 nginx 托管前端并把 `/api/` 分流到 Go API，
-PostgreSQL 和 API 不发布宿主端口。先复制并填写生产环境文件：
+PostgreSQL 和 API 不发布宿主端口。前后端使用 GHCR 中固定的镜像 digest，不再从
+部署机上的源码构建。先复制并填写生产环境文件：
 
 ```sh
 cp deploy/production/.env.production.example .env.production
 chmod 600 .env.production
 ```
 
-从 `.env.production` 固定前后端发布标识、数据库密码、DeepSeek 密钥、同级前端目录和
-本机监听端口，然后构建并启动：
+`.env.production` 只保存数据库密码、DeepSeek 密钥和运行参数。镜像发布状态由部署脚本
+写入 `.env.release`。稳定 tag 构建、self-hosted runner 初始化、首次部署和回滚步骤见
+[生产部署说明](CHANGELOG.md#未发布--生产单机部署)。
 
 ```sh
-docker compose --env-file .env.production -f deploy/production/compose.yaml build
-docker compose --env-file .env.production -f deploy/production/compose.yaml up -d --wait --wait-timeout 180
+./deploy/production/deploy.sh \
+  --api-image 'ghcr.io/owner/play-pair-api@sha256:...' \
+  --web-image 'ghcr.io/owner/play-pair-web@sha256:...'
 ```
 
 默认只监听 `127.0.0.1:8081`，供 Cloudflare Tunnel 回源。管理员初始化、Cloudflare 路由、
-备份恢复和回滚步骤见 [生产部署说明](CHANGELOG.md#未发布--生产单机部署)。
+备份恢复以及自动和手动回滚的边界见
+[生产部署说明](CHANGELOG.md#未发布--生产单机部署)。
 
 ## 开发验证
 
