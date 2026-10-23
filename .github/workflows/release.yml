@@ -90,7 +90,15 @@ jobs:
         env:
           IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          echo "reference=${API_IMAGE_REPOSITORY}@${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+          image_reference="${API_IMAGE_REPOSITORY}@${IMAGE_DIGEST}"
+          echo "reference=${image_reference}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Published API image"
+            echo
+            echo '```text'
+            echo "$image_reference"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     needs: build-api
