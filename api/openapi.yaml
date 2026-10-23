@@ -300,6 +300,83 @@ paths:
           $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
+  /places:
+    get:
+      operationId: searchPlaces
+      summary: Search candidate places in a mainland Chinese city (GCJ-02)
+      description: Returns alternatives, not confirmed destinations. Stateless; does not modify a trip. Requires server-side AMAP_API_KEY. Other regions may be unsupported.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: city
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 40
+      responses:
+        '200':
+          description: Up to ten candidate places, or an empty list if none match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /routes/walking:
+    post:
+      operationId: getWalkingRoute
+      summary: Estimate a walking route between two GCJ-02 coordinates
+      description: Advice only, never modifies a trip or a plan. No route returns 404; unsupported area or provider failure returns 503.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalkingRouteRequest'
+      responses:
+        '200':
+          description: Provider-estimated walking route
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalkingRoute'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /trips:
     post:
       operationId: createTrip
@@ -698,6 +775,75 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    GeoCoordinate:
+      type: object
+      additionalProperties: false
+      description: GCJ-02 longitude and latitude returned by Amap; not WGS84 or screen coordinates.
+      required: [longitude, latitude]
+      properties:
+        longitude:
+          type: number
+          minimum: 73
+          maximum: 135
+        latitude:
+          type: number
+          minimum: 18
+          maximum: 54
+    Place:
+      type: object
+      additionalProperties: false
+      required: [id, name, address, coordinate, source]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        address:
+          type: string
+        coordinate:
+          $ref: '#/components/schemas/GeoCoordinate'
+        source:
+          type: string
+          enum: [amap]
+    PlaceList:
+      type: object
+      additionalProperties: false
+      required: [places]
+      properties:
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/Place'
+    WalkingRouteRequest:
+      type: object
+      additionalProperties: false
+      required: [origin, destination]
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoCoordinate'
+        destination:
+          $ref: '#/components/schemas/GeoCoordinate'
+    WalkingRoute:
+      type: object
+      additionalProperties: false
+      required: [origin, destination, mode, distance_meters, duration_seconds, source]
+      properties:
+        origin:
+          $ref: '#/components/schemas/GeoCoordinate'
+        destination:
+          $ref: '#/components/schemas/GeoCoordinate'
+        mode:
+          type: string
+          enum: [walking]
+        distance_meters:
+          type: integer
+          minimum: 1
+        duration_seconds:
+          type: integer
+          minimum: 1
+        source:
+          type: string
+          enum: [amap]
     PoWChallengeRequest:
       type: object
       additionalProperties: false

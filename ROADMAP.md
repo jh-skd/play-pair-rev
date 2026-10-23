@@ -44,6 +44,8 @@ V1 由发起人确认假设后显式发布，发布后 M1 仅提供查看；继�
 
 ### M3 协商与共同完善
 
+Basic place lookup and walking route endpoints are implemented independently of group chat and shared plans. Confirmation, route adoption, and plan updates remain future collaboration work.
+
 M3 是好友加入后开展共同协商的整体空间。决策区与交流区是 M3 内部并列的两个区域；AI 的状态展示、修改辅助和出行意见贯穿这两个区域。
 
 决策区、交流区和 AI 支持可并行开发，作为同一个里程碑验收；三部分全部满足验收要求后，M3 才算完成。

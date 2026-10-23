@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
+	"github.com/Jason-skd/play-pair-rev/internal/geo"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
@@ -65,6 +66,7 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 		Usage:        &testUsage{cfg: usage.Config{}},
 		PoW:          &testPoW{},
 		Trips:        testTrips{},
+		Geo:          geo.New(nil),
 		Planning:     planningService,
 	})
 }

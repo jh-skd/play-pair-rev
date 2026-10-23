@@ -115,6 +115,21 @@ func (e NotReadyStatus) Valid() bool {
 	}
 }
 
+// Defines values for PlaceSource.
+const (
+	PlaceSourceAmap PlaceSource = "amap"
+)
+
+// Valid indicates whether the value is a known member of the PlaceSource enum.
+func (e PlaceSource) Valid() bool {
+	switch e {
+	case PlaceSourceAmap:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PlanningMessageRole.
 const (
 	PlanningMessageRoleAssistant PlanningMessageRole = "assistant"
@@ -259,6 +274,36 @@ func (e UserRole) Valid() bool {
 	}
 }
 
+// Defines values for WalkingRouteMode.
+const (
+	Walking WalkingRouteMode = "walking"
+)
+
+// Valid indicates whether the value is a known member of the WalkingRouteMode enum.
+func (e WalkingRouteMode) Valid() bool {
+	switch e {
+	case Walking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WalkingRouteSource.
+const (
+	WalkingRouteSourceAmap WalkingRouteSource = "amap"
+)
+
+// Valid indicates whether the value is a known member of the WalkingRouteSource enum.
+func (e WalkingRouteSource) Valid() bool {
+	switch e {
+	case WalkingRouteSourceAmap:
+		return true
+	default:
+		return false
+	}
+}
+
 // AIConfig defines model for AIConfig.
 type AIConfig struct {
 	AccountDaily      int             `json:"account_daily"`
@@ -315,6 +360,12 @@ type ErrorResponse struct {
 // ErrorResponseError defines model for ErrorResponseError.
 type ErrorResponseError string
 
+// GeoCoordinate GCJ-02 longitude and latitude returned by Amap; not WGS84 or screen coordinates.
+type GeoCoordinate struct {
+	Latitude  float32 `json:"latitude"`
+	Longitude float32 `json:"longitude"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -336,6 +387,25 @@ type NotReady struct {
 
 // NotReadyStatus defines model for NotReady.Status.
 type NotReadyStatus string
+
+// Place defines model for Place.
+type Place struct {
+	Address string `json:"address"`
+
+	// Coordinate GCJ-02 longitude and latitude returned by Amap; not WGS84 or screen coordinates.
+	Coordinate GeoCoordinate `json:"coordinate"`
+	Id         string        `json:"id"`
+	Name       string        `json:"name"`
+	Source     PlaceSource   `json:"source"`
+}
+
+// PlaceSource defines model for Place.Source.
+type PlaceSource string
+
+// PlaceList defines model for PlaceList.
+type PlaceList struct {
+	Places []Place `json:"places"`
+}
 
 // PlanActivity defines model for PlanActivity.
 type PlanActivity struct {
@@ -582,6 +652,34 @@ type User struct {
 // UserRole defines model for User.Role.
 type UserRole string
 
+// WalkingRoute defines model for WalkingRoute.
+type WalkingRoute struct {
+	// Destination GCJ-02 longitude and latitude returned by Amap; not WGS84 or screen coordinates.
+	Destination     GeoCoordinate    `json:"destination"`
+	DistanceMeters  int              `json:"distance_meters"`
+	DurationSeconds int              `json:"duration_seconds"`
+	Mode            WalkingRouteMode `json:"mode"`
+
+	// Origin GCJ-02 longitude and latitude returned by Amap; not WGS84 or screen coordinates.
+	Origin GeoCoordinate      `json:"origin"`
+	Source WalkingRouteSource `json:"source"`
+}
+
+// WalkingRouteMode defines model for WalkingRoute.Mode.
+type WalkingRouteMode string
+
+// WalkingRouteSource defines model for WalkingRoute.Source.
+type WalkingRouteSource string
+
+// WalkingRouteRequest defines model for WalkingRouteRequest.
+type WalkingRouteRequest struct {
+	// Destination GCJ-02 longitude and latitude returned by Amap; not WGS84 or screen coordinates.
+	Destination GeoCoordinate `json:"destination"`
+
+	// Origin GCJ-02 longitude and latitude returned by Amap; not WGS84 or screen coordinates.
+	Origin GeoCoordinate `json:"origin"`
+}
+
 // TripID defines model for TripID.
 type TripID = string
 
@@ -617,6 +715,12 @@ type Unauthenticated = ErrorResponse
 // UnsupportedMediaType defines model for UnsupportedMediaType.
 type UnsupportedMediaType = ErrorResponse
 
+// SearchPlacesParams defines parameters for SearchPlaces.
+type SearchPlacesParams struct {
+	Query string `form:"query" json:"query"`
+	City  string `form:"city" json:"city"`
+}
+
 // ListTripsParams defines parameters for ListTrips.
 type ListTripsParams struct {
 	Limit  *TripLimit  `form:"limit,omitempty" json:"limit,omitempty"`
@@ -628,6 +732,9 @@ type UpdateAIConfigJSONRequestBody = UpdateAIConfigRequest
 
 // CreatePoWChallengeJSONRequestBody defines body for CreatePoWChallenge for application/json ContentType.
 type CreatePoWChallengeJSONRequestBody = PoWChallengeRequest
+
+// GetWalkingRouteJSONRequestBody defines body for GetWalkingRoute for application/json ContentType.
+type GetWalkingRouteJSONRequestBody = WalkingRouteRequest
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest

@@ -15,6 +15,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api"
 	"github.com/Jason-skd/play-pair-rev/internal/db"
+	"github.com/Jason-skd/play-pair-rev/internal/geo"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/providers"
@@ -63,6 +64,7 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	placeService := geo.New(providers.NewAmap(cfg.amapKey, client))
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.httpAddr)
 	if err != nil {
 		return fmt.Errorf("listen for HTTP: %w", err)
@@ -70,7 +72,7 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	planner := planning.New(store, model, cfg.planningTimeout)
 	planner.SetQuota(quotas)
 	planner.SetPoW(proofs)
-	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs, RateWindows: store, TrustedProxies: cfg.trustedProxies, Trips: trip.New(store), Planning: planner}, logger)
+	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs, RateWindows: store, TrustedProxies: cfg.trustedProxies, Trips: trip.New(store), Planning: planner, Geo: placeService}, logger)
 }
 
 type readiness struct {

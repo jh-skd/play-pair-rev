@@ -293,6 +293,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		c.JSON(200, contractTrip(result))
 	})
 	registerPlanning(private, deps)
+	registerGeo(private, deps)
 }
 
 func owner(c *gin.Context) string { return c.MustGet("user").(user.User).ID }
