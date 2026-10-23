@@ -34,7 +34,7 @@ for assignment in "$@"; do
   key=${assignment%%=*}
   value=${assignment#*=}
   case "$key" in
-    RELEASE|POSTGRES_DB|POSTGRES_USER|FRONTEND_DIR|PUBLIC_BIND|PUBLIC_PORT|DOCKER_SUBNET|PLANNING_TIMEOUT|ADMIN_EMAIL|ADMIN_ACTOR) ;;
+    POSTGRES_DB|POSTGRES_USER|PUBLIC_BIND|PUBLIC_PORT|DOCKER_SUBNET|PLANNING_TIMEOUT|ADMIN_EMAIL|ADMIN_ACTOR) ;;
     POSTGRES_PASSWORD|DEEPSEEK_API_KEY) fail "$key is secret and cannot be changed by this command" ;;
     *) fail "unsupported key: $key" ;;
   esac

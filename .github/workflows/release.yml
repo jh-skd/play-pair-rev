@@ -1,0 +1,140 @@
+name: Production release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  repository_dispatch:
+    types: [frontend-image-released]
+  workflow_dispatch:
+    inputs:
+      api_image:
+        description: Immutable GHCR digest for the API image
+        required: false
+        type: string
+      web_image:
+        description: Immutable GHCR digest for the web image
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-api:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.image.outputs.reference }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify backend
+        run: |
+          make fmt-check vet build test test-scripts openapi-verify
+          go test ./...
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image repository
+        run: |
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          echo "API_IMAGE_REPOSITORY=ghcr.io/${owner}/play-pair-api" >> "$GITHUB_ENV"
+
+      - name: Reject a changed stable tag
+        run: |
+          if docker buildx imagetools inspect \
+            "${API_IMAGE_REPOSITORY}:${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            echo "Image tag ${GITHUB_REF_NAME} already exists; stable tags are immutable." >&2
+            exit 1
+          fi
+
+      - name: Build and publish API image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          platforms: ${{ vars.IMAGE_PLATFORMS || 'linux/amd64,linux/arm64' }}
+          tags: |
+            ${{ env.API_IMAGE_REPOSITORY }}:${{ github.ref_name }}
+            ${{ env.API_IMAGE_REPOSITORY }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+
+      - name: Record immutable image reference
+        id: image
+        env:
+          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          echo "reference=${API_IMAGE_REPOSITORY}@${IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: build-api
+    if: >-
+      always() &&
+      ((github.event_name == 'push' && needs.build-api.result == 'success') ||
+      github.event_name == 'repository_dispatch' ||
+      github.event_name == 'workflow_dispatch')
+    runs-on: ${{ fromJSON(vars.PRODUCTION_RUNNER_LABELS || '["self-hosted","linux","play-pair-production"]') }}
+    environment: production
+    concurrency:
+      group: play-pair-production-deploy
+      cancel-in-progress: false
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    env:
+      PRODUCTION_ENV_FILE: ${{ vars.PRODUCTION_ENV_FILE || '/home/skd/Documents/play-pair-rev/.env.production' }}
+      PRODUCTION_RELEASE_FILE: ${{ vars.PRODUCTION_RELEASE_FILE || '/home/skd/Documents/play-pair-rev/.env.release' }}
+      API_IMAGE: ${{ needs.build-api.outputs.image || inputs.api_image || github.event.client_payload.api_image || '' }}
+      WEB_IMAGE: ${{ inputs.web_image || github.event.client_payload.web_image || '' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy images
+        shell: bash
+        run: |
+          set --
+          if [ -n "$API_IMAGE" ]; then
+            set -- "$@" --api-image "$API_IMAGE"
+          fi
+          if [ -n "$WEB_IMAGE" ]; then
+            set -- "$@" --web-image "$WEB_IMAGE"
+          fi
+          ./deploy/production/deploy.sh "$@"
+
+      - name: Remove registry credentials
+        if: always()
+        run: docker logout ghcr.io

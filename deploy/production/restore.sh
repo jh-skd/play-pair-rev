@@ -3,6 +3,7 @@ set -eu
 
 deploy_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 env_file=${PRODUCTION_ENV_FILE:-"$deploy_dir/../../.env.production"}
+release_file=${PRODUCTION_RELEASE_FILE:-"$deploy_dir/../../.env.release"}
 compose_file="$deploy_dir/compose.yaml"
 
 fail() {
@@ -17,10 +18,11 @@ test "${RESTORE_CONFIRM:-}" = "play-pair" ||
   fail "set RESTORE_CONFIRM=play-pair to confirm the destructive restore"
 
 compose() {
-  docker compose --env-file "$env_file" -f "$compose_file" "$@"
+  docker compose --env-file "$env_file" --env-file "$release_file" -f "$compose_file" "$@"
 }
 
 test -r "$env_file" || fail "production env file is not readable: $env_file"
+test -r "$release_file" || fail "production release file is not readable: $release_file"
 compose exec -T db pg_restore --list < "$archive" > /dev/null
 
 compose stop api web
