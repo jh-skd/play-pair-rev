@@ -6,6 +6,7 @@ Authenticated `GET /places?query=&city=` and `POST /routes/walking` return Amap 
 
 无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
 
+
 ## 未发布 — 生产单机部署
 
 新增 `deploy/production/` 单机生产编排。nginx 非特权镜像托管 Vite 生产产物，并把
@@ -196,6 +197,8 @@ goose 迁移为前向迁移；若回滚跨越不可逆数据库变更，使用�
 
 新增 GitHub Issue 工作流、triage 标签映射与单上下文领域文档入口；领域词汇区分注册码与行程邀请，并记录 AI 讨论配额、全局 AI 开关和 PoW 策略。发布启动安全父规格 #8 及后端工单 #9–#13，业务实现尚未开始。
 ## M2 邀请与共同编辑
+
+## 0917cd9 — M2 邀请与共同编辑
 
 新增多人可用的出行邀请，以及发起人与成员共同读取、保存当前计划的后端 API。
 V1 快照保持不可变，M1 讨论与草稿仍仅向发起人开放。
