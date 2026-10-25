@@ -42,8 +42,9 @@ V1 由发起人确认假设后显式发布，发布后 M1 仅提供查看；继�
 
 ### M2 邀请与共同编辑
 
-- [ ] V1 生成后，发起人可以通过链接或其他方式邀请好友。好友预览并同意加入后，进入同一个出行项目，所有成员共同查看和编辑同一份当前计划。
+后端 API 已实施，完整本地检查与 HTTP—业务—PostgreSQL 流程测试通过。
 
+- [ ] V1 生成后，发起人可以通过链接或其他方式邀请好友。好友预览并同意加入后，进入同一个出行项目，所有成员共同查看和编辑同一份当前计划。
 ### M3 协商与共同完善
 
 Basic place lookup and walking route endpoints are implemented independently of group chat and shared plans. Confirmation, route adoption, and plan updates remain future collaboration work.

@@ -3,13 +3,14 @@
 ## 项目概览
 
 Play Pair 是面向多人休闲出行的 AI 规划助手。后端 API 提供账号、点子项目、AI 讨论、
-草稿与假设确认、V1 发布及只读查看；M1 真实供应商联调待收尾。Web 前端位于同级的
+草稿与假设确认、不可变 V1 发布，以及邀请加入、成员访问和当前共享计划共同编辑。
+M1 真实供应商联调与 M2 前端联调、产品验收仍待收尾。Web 前端位于同级的
 `play-pair-rev-frontend` 仓库，通过 `make dev` 与后端同时运行。
 
 项目使用单一 Go module：`cmd` 提供进程入口，`internal/app` 负责能力装配与资源生命周期，
 `internal/api` 隔离 Gin，`internal/db` 隔离 PostgreSQL 驱动、sqlc 和 goose。
-`user`、`trip`、`plan`、`planning` 承担业务，`providers` 接入 DeepSeek 模型与搜索 API。
-模块通过消费者声明的最小接口连接；业务不依赖 api、db，
+`user`、`trip`、`plan`、`planning`、`collaboration`、`sharedplan` 承担业务，
+`providers` 接入 DeepSeek 模型与搜索 API,模块通过消费者声明的最小接口连接；业务不依赖 api、db,
 api 与 db 不互相依赖。goose SQL 迁移是数据库结构的权威来源，sqlc 生成代码仅供 db 使用。
 `api/openapi.yaml` 是 HTTP 契约的唯一权威来源；后端只生成实际使用的 Go DTO，前端从固定
 commit 的契约快照生成 TypeScript 类型。

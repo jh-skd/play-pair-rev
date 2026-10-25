@@ -57,17 +57,19 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 		ready = readinessFunc(func(context.Context) error { return nil })
 	}
 	return New(Dependencies{
-		Ready:        ready,
-		ReadyTimeout: time.Second,
-		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Users:        &testUsers{},
-		Admins:       &testAdmins{},
-		Registration: &testRegistration{},
-		Usage:        &testUsage{cfg: usage.Config{}},
-		PoW:          &testPoW{},
-		Trips:        testTrips{},
-		Geo:          geo.New(nil),
-		Planning:     planningService,
+		Ready:         ready,
+		ReadyTimeout:  time.Second,
+		Logger:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Users:         &testUsers{},
+		Admins:        &testAdmins{},
+		Registration:  &testRegistration{},
+		Usage:         &testUsage{cfg: usage.Config{}},
+		PoW:           &testPoW{},
+		Trips:         testTrips{},
+		Geo:           geo.New(nil),
+		Planning:      planningService,
+		Collaboration: &testCollaboration{},
+		SharedPlans:   &testSharedPlans{},
 	})
 }
 
@@ -189,6 +191,7 @@ func assertSecurityMatches(t *testing.T, document *openapi3.T) {
 		"POST /users":                           true,
 		"POST /sessions":                        true,
 		"POST /pow/challenges":                  true,
+		"GET /invitations/{token}":              true,
 		"GET /users/me":                         false,
 		"GET /admin/audit":                      false,
 		"POST /admin/registration-codes":        false,

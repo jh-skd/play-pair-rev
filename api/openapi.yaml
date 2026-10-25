@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Play Pair API
   version: 0.1.0
-  description: M1 account, trip, planning, and published-plan API.
+  description: Account, trip, M1 planning, and M2 collaboration API.
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -410,7 +410,7 @@ paths:
           $ref: '#/components/responses/Error'
     get:
       operationId: listTrips
-      summary: List owned trips
+      summary: List trips owned by or shared with the current user
       security:
         - BearerAuth: []
       parameters:
@@ -418,7 +418,7 @@ paths:
         - $ref: '#/components/parameters/TripOffset'
       responses:
         '200':
-          description: Owned trips
+          description: Trips owned by or shared with the current user
           content:
             application/json:
               schema:
@@ -434,7 +434,7 @@ paths:
       - $ref: '#/components/parameters/TripID'
     get:
       operationId: getTrip
-      summary: Read an owned trip
+      summary: Read trip metadata as the owner or a member
       security:
         - BearerAuth: []
       responses:
@@ -641,6 +641,232 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/invitations:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: createInvitation
+      summary: Create a reusable trip invitation
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '201':
+          description: Created invitation; token is returned only at creation
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreatedInvitation'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /invitations/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: previewInvitation
+      summary: Preview immutable V1 through a valid invitation
+      security: []
+      responses:
+        '200':
+          description: Trip idea and published V1
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationPreview'
+        '404':
+          description: Invitation is invalid, missing, expired, or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        default:
+          $ref: '#/components/responses/Error'
+  /invitations/{token}/accept:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: acceptInvitation
+      summary: Accept an invitation and join the trip
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '200':
+          description: Joined trip, including repeated acceptance of a valid invitation
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptInvitationResponse'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Invitation is invalid, missing, expired, or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/invitations/{invitation_id}:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+      - name: invitation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke a trip invitation without removing existing members
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Invitation revoked, including repeated revocation
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/shared-plan:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: getSharedPlan
+      summary: Read the current shared plan as the owner or a member
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Latest shared snapshot, or V1 before the first edit
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedPlan'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Trip is inaccessible, missing, or has no published V1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: saveSharedPlan
+      summary: Save a complete shared plan using the current revision
+      description: >
+        Preserves existing constraints and requirements.
+        A stale revision returns 409; reread the current plan before retrying.
+        Each successful save appends a snapshot and advances the trip revision.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveSharedPlanRequest'
+      responses:
+        '200':
+          description: Saved shared plan with its new revision and edit metadata
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedPlan'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          description: Trip is inaccessible, missing, or has no published V1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Stale revision or an unconfirmed plan assumption
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: Invalid input, incomplete plan, or weakened existing constraints
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         default:
           $ref: '#/components/responses/Error'
 components:
@@ -1024,6 +1250,89 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminAuditEvent'
+    SharedPlan:
+      type: object
+      additionalProperties: false
+      required: [trip_id, revision, plan, confirmed_assumptions, editor_id, updated_at]
+      properties:
+        trip_id:
+          type: string
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        plan:
+          $ref: '#/components/schemas/PlanDraft'
+        confirmed_assumptions:
+          type: array
+          items:
+            type: string
+        editor_id:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+
+    SaveSharedPlanRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, plan, confirmed_assumptions]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        plan:
+          $ref: '#/components/schemas/PlanDraft'
+        confirmed_assumptions:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+    EmptyRequest:
+      type: object
+      additionalProperties: false
+      properties: {}
+
+    CreatedInvitation:
+      type: object
+      additionalProperties: false
+      required: [id, trip_id, token, created_at, expires_at]
+      properties:
+        id:
+          type: string
+        trip_id:
+          type: string
+        token:
+          type: string
+          description: Invitation credential returned only when created.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+
+    InvitationPreview:
+      type: object
+      additionalProperties: false
+      required: [trip_id, idea, version]
+      properties:
+        trip_id:
+          type: string
+        idea:
+          type: string
+        version:
+          $ref: '#/components/schemas/PublishedPlan'
+
+    AcceptInvitationResponse:
+      type: object
+      additionalProperties: false
+      required: [trip_id]
+      properties:
+        trip_id:
+          type: string
+
     RegisterRequest:
       type: object
       additionalProperties: false

@@ -18,16 +18,28 @@ func (s *Store) CreateTrip(ctx context.Context, id, owner, idea string) (trip.Tr
 	return mapTrip(r), databaseError(err)
 }
 
-func (s *Store) GetTrip(ctx context.Context, owner, id string) (trip.Trip, error) {
-	r, err := s.queries.GetTrip(ctx, sqlc.GetTripParams{OwnerID: owner, ID: id})
+func (s *Store) GetTrip(
+	ctx context.Context, userID, id string,
+) (trip.Trip, error) {
+	r, err := s.queries.GetAccessibleTrip(ctx, sqlc.GetAccessibleTripParams{
+		UserID: userID,
+		ID:     id,
+	})
 	return mapTrip(r), databaseError(err)
 }
 
-func (s *Store) ListTrips(ctx context.Context, owner string, limit, offset int32) ([]trip.Trip, error) {
-	rows, err := s.queries.ListTrips(ctx, sqlc.ListTripsParams{OwnerID: owner, Limit: limit, Offset: offset})
+func (s *Store) ListTrips(
+	ctx context.Context, userID string, limit, offset int32,
+) ([]trip.Trip, error) {
+	rows, err := s.queries.ListTrips(ctx, sqlc.ListTripsParams{
+		UserID:     userID,
+		PageLimit:  limit,
+		PageOffset: offset,
+	})
 	if err != nil {
 		return nil, databaseError(err)
 	}
+
 	result := make([]trip.Trip, 0, len(rows))
 	for _, row := range rows {
 		result = append(result, mapTrip(row))

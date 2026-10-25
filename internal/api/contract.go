@@ -2,8 +2,10 @@ package api
 
 import (
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
+	"github.com/Jason-skd/play-pair-rev/internal/collaboration"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/sharedplan"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 )
@@ -40,8 +42,8 @@ func contractPlanning(value planning.State) generated.PlanningState {
 	}
 	return generated.PlanningState{
 		Revision: value.Revision, Messages: messages, Draft: contractDraftPtr(value.Draft),
-		ConfirmedAssumptions: append([]string(nil), value.Confirmed...),
-		Problems:             append([]string(nil), value.Problems...),
+		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
+		Problems:             append([]string{}, value.Problems...),
 		Published:            contractVersion(value.Published),
 	}
 }
@@ -53,7 +55,7 @@ func contractVersion(value *planning.Version) *generated.PublishedPlan {
 	return &generated.PublishedPlan{
 		Number:               generated.PublishedPlanNumber(value.Number),
 		Plan:                 contractDraft(value.Draft),
-		ConfirmedAssumptions: append([]string(nil), value.Confirmed...),
+		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
 		PublisherId:          value.PublisherID,
 		PublishedAt:          value.PublishedAt,
 	}
@@ -90,7 +92,7 @@ func contractDraft(value plan.Draft) generated.PlanDraft {
 	facts := make([]generated.PlanFact, 0, len(value.Facts))
 	for _, fact := range value.Facts {
 		facts = append(facts, generated.PlanFact{
-			Claim: fact.Claim, SourceUrls: append([]string(nil), fact.SourceURLs...),
+			Claim: fact.Claim, SourceUrls: append([]string{}, fact.SourceURLs...),
 			Pending: fact.Pending, Note: fact.Note,
 		})
 	}
@@ -102,15 +104,45 @@ func contractDraft(value plan.Draft) generated.PlanDraft {
 	}
 	return generated.PlanDraft{
 		Title: value.Title, Timezone: value.Timezone, StartDate: value.StartDate, EndDate: value.EndDate,
-		Participants: value.Participants, Destinations: append([]string(nil), value.Destinations...),
-		Requirements: append([]string(nil), value.Requirements...),
+		Participants: value.Participants, Destinations: append([]string{}, value.Destinations...),
+		Requirements: append([]string{}, value.Requirements...),
 		Constraints: generated.PlanConstraints{
 			EarliestDate: value.Constraints.EarliestDate, LatestDate: value.Constraints.LatestDate,
 			MaxBudgetMinor:       value.Constraints.MaxBudgetMinor,
-			RequiredDestinations: append([]string(nil), value.Constraints.RequiredDestinations...),
+			RequiredDestinations: append([]string{}, value.Constraints.RequiredDestinations...),
 		},
-		Unresolved: append([]string(nil), value.Unresolved...), Activities: activities,
+		Unresolved: append([]string{}, value.Unresolved...), Activities: activities,
 		Budget:        generated.PlanBudget{Currency: value.Budget.Currency, TotalMinor: value.Budget.TotalMinor, Items: costs},
 		LodgingNeeded: value.LodgingNeeded, Lodging: stays, Assumptions: assumptions, Facts: facts, Sources: sources,
+	}
+}
+func contractCreatedInvitation(
+	value collaboration.CreatedInvitation,
+) generated.CreatedInvitation {
+	return generated.CreatedInvitation{
+		Id:        value.Invitation.ID,
+		TripId:    value.Invitation.TripID,
+		Token:     value.Token,
+		CreatedAt: value.Invitation.CreatedAt,
+		ExpiresAt: value.Invitation.ExpiresAt,
+	}
+}
+func contractInvitationPreview(
+	value collaboration.Preview,
+) generated.InvitationPreview {
+	return generated.InvitationPreview{
+		TripId:  value.TripID,
+		Idea:    value.Idea,
+		Version: *contractVersion(&value.Version),
+	}
+}
+func contractSharedPlan(value sharedplan.State) generated.SharedPlan {
+	return generated.SharedPlan{
+		TripId:               value.TripID,
+		Revision:             value.Revision,
+		Plan:                 contractDraft(value.Plan),
+		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
+		EditorId:             value.EditorID,
+		UpdatedAt:            value.UpdatedAt,
 	}
 }

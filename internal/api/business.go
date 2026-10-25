@@ -176,6 +176,8 @@ func (l *authLimiter) middleware(c *gin.Context) {
 }
 
 func registerBusiness(router *gin.Engine, deps Dependencies) {
+	registerCollaborationPreview(router, deps)
+
 	if deps.Users == nil {
 		return
 	}
@@ -294,6 +296,7 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 	})
 	registerPlanning(private, deps)
 	registerGeo(private, deps)
+	registerCollaboration(private, deps)
+	registerSharedPlans(private, deps)
 }
-
 func owner(c *gin.Context) string { return c.MustGet("user").(user.User).ID }

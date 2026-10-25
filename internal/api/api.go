@@ -11,17 +11,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
-
 	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
+	"github.com/Jason-skd/play-pair-rev/internal/collaboration"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
+	"github.com/Jason-skd/play-pair-rev/internal/sharedplan"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
+	"github.com/gin-gonic/gin"
 )
 
 // ReadinessChecker is the capability required by the readiness endpoint.
@@ -43,9 +44,17 @@ type Dependencies struct {
 	PoW            PoW
 	RateWindows    RateWindows
 	TrustedProxies []string
+	Collaboration  Collaboration
+	SharedPlans    SharedPlans
 	RequestTimeout time.Duration
 }
 
+type Collaboration interface {
+	Create(context.Context, string, string) (collaboration.CreatedInvitation, error)
+	Preview(context.Context, string) (collaboration.Preview, error)
+	Accept(context.Context, string, string) (string, error)
+	Revoke(context.Context, string, string, string) error
+}
 type Planning interface {
 	Get(context.Context, string, string) (planning.State, error)
 	Discuss(context.Context, string, string, int64, string, *pow.Proof) (planning.State, error)
@@ -96,6 +105,11 @@ type Trips interface {
 	Get(context.Context, string, string) (trip.Trip, error)
 	List(context.Context, string, int32, int32) ([]trip.Trip, error)
 	UpdateIdea(context.Context, string, string, int64, string) (trip.Trip, error)
+}
+
+type SharedPlans interface {
+	Get(context.Context, string, string) (sharedplan.State, error)
+	Save(context.Context, string, string, sharedplan.SaveInput) (sharedplan.State, error)
 }
 
 // New constructs the HTTP handler. The caller owns its dependencies.
