@@ -13,6 +13,31 @@ WHERE t.id = sqlc.arg(id)
       )
   );
 
+-- After V1, only successful shared saves advance the trip revision and each
+-- appends a snapshot. V1 is therefore one before the earliest edit, or current
+-- when no edits exist. Derive it without duplicating publication metadata.
+-- name: ListSharedPlanHistory :many
+WITH snapshots AS (
+    SELECT v.trip_id,
+           COALESCE(
+               (SELECT min(r.revision) - 1 FROM trip_plan_revisions AS r WHERE r.trip_id = v.trip_id),
+               t.revision
+           )::bigint AS revision,
+           v.payload, v.publisher_id AS editor_id, v.published_at AS created_at
+    FROM plan_versions AS v
+    JOIN trips AS t ON t.id = v.trip_id
+    WHERE v.trip_id = sqlc.arg(trip_id)
+    UNION ALL
+    SELECT trip_id, revision, payload, editor_id, created_at
+    FROM trip_plan_revisions
+    WHERE trip_id = sqlc.arg(trip_id)
+)
+SELECT trip_id, revision, payload, editor_id, created_at
+FROM snapshots
+WHERE sqlc.arg(before_revision)::bigint = 0 OR revision < sqlc.arg(before_revision)
+ORDER BY revision DESC
+LIMIT sqlc.arg(page_limit)::integer;
+
 -- name: GetLatestSharedPlanRevision :one
 SELECT *
 FROM trip_plan_revisions

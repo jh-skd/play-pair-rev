@@ -187,9 +187,18 @@ func TestM2APIIntegration(t *testing.T) {
 	if len(listed.Trips) != 1 || listed.Trips[0].Id != project.Id {
 		t.Fatal("joined trip is missing or duplicated")
 	}
-	request("GET", base, member.Token, "", 200, nil)
+	var memberTrip generated.Trip
+	request("GET", base, member.Token, "", 200, &memberTrip)
+	if !reflect.DeepEqual(memberTrip, listed.Trips[0]) {
+		t.Fatal("member trip detail differs from listed metadata")
+	}
 	request("GET", base+"/planning", member.Token, "", 404, nil)
+	request("PUT", base+"/idea", member.Token, encode(map[string]any{
+		"revision": memberTrip.Revision, "idea": "成员不能修改原始点子",
+	}), 404, nil)
+	request("POST", base+"/invitations", member.Token, `{}`, 404, nil)
 	request("GET", base+"/shared-plan", outsider.Token, "", 404, nil)
+	request("GET", base+"/shared-plan/history", outsider.Token, "", 404, nil)
 
 	var current generated.SharedPlan
 	request("GET", base+"/shared-plan", member.Token, "", 200, &current)
@@ -227,6 +236,14 @@ func TestM2APIIntegration(t *testing.T) {
 	request("GET", base+"/plan", owner.Token, "", 200, &unchangedV1)
 	if !reflect.DeepEqual(unchangedV1, originalV1) {
 		t.Fatal("shared editing changed V1")
+	}
+
+	var history generated.SharedPlanHistory
+	request("GET", base+"/shared-plan/history", member.Token, "", 200, &history)
+	if len(history.Revisions) != 2 ||
+		!reflect.DeepEqual(history.Revisions[0], saved) ||
+		!reflect.DeepEqual(history.Revisions[1], current) {
+		t.Fatal("shared-plan history is missing V1 or the saved edit")
 	}
 
 	// Only the owner can revoke; existing membership survives revocation.

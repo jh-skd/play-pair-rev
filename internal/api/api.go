@@ -109,6 +109,7 @@ type Trips interface {
 
 type SharedPlans interface {
 	Get(context.Context, string, string) (sharedplan.State, error)
+	History(context.Context, string, string, int32, int64) ([]sharedplan.State, error)
 	Save(context.Context, string, string, sharedplan.SaveInput) (sharedplan.State, error)
 }
 

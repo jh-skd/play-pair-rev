@@ -87,6 +87,49 @@ func readSharedPlan(
 	return state, nil
 }
 
+func (s *Store) ListSharedPlanHistory(
+	ctx context.Context, userID, tripID string, limit int32, beforeRevision int64,
+) ([]sharedplan.State, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer rollback(tx)
+
+	q := s.queries.WithTx(tx)
+	if _, err := q.GetSharedPlanTrip(ctx, sqlc.GetSharedPlanTripParams{
+		ID: tripID, UserID: userID,
+	}); err != nil {
+		return nil, databaseError(err)
+	}
+
+	rows, err := q.ListSharedPlanHistory(ctx, sqlc.ListSharedPlanHistoryParams{
+		TripID: tripID, PageLimit: limit, BeforeRevision: beforeRevision,
+	})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	history := make([]sharedplan.State, 0, len(rows))
+	for _, row := range rows {
+		var stored storedVersion
+		if err := json.Unmarshal(row.Payload, &stored); err != nil {
+			return nil, fmt.Errorf("decode shared plan revision %d: %w", row.Revision, err)
+		}
+		history = append(history, sharedplan.State{
+			TripID: tripID, Revision: row.Revision, Plan: stored.Draft,
+			Confirmed: stored.Confirmed, EditorID: row.EditorID,
+			UpdatedAt: row.CreatedAt.Time,
+		})
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, databaseError(err)
+	}
+	return history, nil
+}
+
 func (s *Store) MutateSharedPlan(
 	ctx context.Context,
 	userID, tripID string,

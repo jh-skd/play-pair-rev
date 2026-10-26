@@ -7,6 +7,8 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const advanceSharedPlanRevision = `-- name: AdvanceSharedPlanRevision :one
@@ -127,6 +129,72 @@ func (q *Queries) GetSharedPlanTrip(ctx context.Context, arg GetSharedPlanTripPa
 		&i.PlanningState,
 	)
 	return i, err
+}
+
+const listSharedPlanHistory = `-- name: ListSharedPlanHistory :many
+WITH snapshots AS (
+    SELECT v.trip_id,
+           COALESCE(
+               (SELECT min(r.revision) - 1 FROM trip_plan_revisions AS r WHERE r.trip_id = v.trip_id),
+               t.revision
+           )::bigint AS revision,
+           v.payload, v.publisher_id AS editor_id, v.published_at AS created_at
+    FROM plan_versions AS v
+    JOIN trips AS t ON t.id = v.trip_id
+    WHERE v.trip_id = $3
+    UNION ALL
+    SELECT trip_id, revision, payload, editor_id, created_at
+    FROM trip_plan_revisions
+    WHERE trip_id = $3
+)
+SELECT trip_id, revision, payload, editor_id, created_at
+FROM snapshots
+WHERE $1::bigint = 0 OR revision < $1
+ORDER BY revision DESC
+LIMIT $2::integer
+`
+
+type ListSharedPlanHistoryParams struct {
+	BeforeRevision int64
+	PageLimit      int32
+	TripID         string
+}
+
+type ListSharedPlanHistoryRow struct {
+	TripID    string
+	Revision  int64
+	Payload   []byte
+	EditorID  string
+	CreatedAt pgtype.Timestamptz
+}
+
+// After V1, only successful shared saves advance the trip revision and each
+// appends a snapshot. V1 is therefore one before the earliest edit, or current
+// when no edits exist. Derive it without duplicating publication metadata.
+func (q *Queries) ListSharedPlanHistory(ctx context.Context, arg ListSharedPlanHistoryParams) ([]ListSharedPlanHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listSharedPlanHistory, arg.BeforeRevision, arg.PageLimit, arg.TripID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSharedPlanHistoryRow
+	for rows.Next() {
+		var i ListSharedPlanHistoryRow
+		if err := rows.Scan(
+			&i.TripID,
+			&i.Revision,
+			&i.Payload,
+			&i.EditorID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockSharedPlanTrip = `-- name: LockSharedPlanTrip :one

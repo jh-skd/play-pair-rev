@@ -2,8 +2,10 @@ package api
 
 import (
 	"fmt"
+	"strconv"
 
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
+	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/gin-gonic/gin"
 )
 
@@ -33,6 +35,31 @@ func registerSharedPlans(private *gin.RouterGroup, deps Dependencies) {
 		}
 
 		c.JSON(200, contractSharedPlan(result))
+	})
+	private.GET("/trips/:id/shared-plan/history", func(c *gin.Context) {
+		limit, err := strconv.ParseInt(c.DefaultQuery("limit", "20"), 10, 32)
+		before, other := strconv.ParseInt(c.DefaultQuery("before_revision", "0"), 10, 64)
+		if err != nil || other != nil {
+			respondError(c, deps, fault.Invalid)
+			return
+		}
+		result, err := deps.SharedPlans.History(
+			c.Request.Context(),
+			owner(c),
+			c.Param("id"),
+			int32(limit),
+			before,
+		)
+		if err != nil {
+			respondError(c, deps, err)
+			return
+		}
+
+		revisions := make([]generated.SharedPlan, 0, len(result))
+		for _, state := range result {
+			revisions = append(revisions, contractSharedPlan(state))
+		}
+		c.JSON(200, generated.SharedPlanHistory{Revisions: revisions})
 	})
 	private.PUT("/trips/:id/shared-plan", func(c *gin.Context) {
 		input, ok := decodeSharedPlanRequest(c, deps, saveSchema)

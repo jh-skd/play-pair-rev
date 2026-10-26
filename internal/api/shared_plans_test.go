@@ -19,13 +19,16 @@ import (
 )
 
 type testSharedPlans struct {
-	result     sharedplan.State
-	err        error
-	getCalled  bool
-	saveCalled bool
-	actor      string
-	tripID     string
-	input      sharedplan.SaveInput
+	result        sharedplan.State
+	err           error
+	getCalled     bool
+	saveCalled    bool
+	historyCalled bool
+	limit         int32
+	before        int64
+	actor         string
+	tripID        string
+	input         sharedplan.SaveInput
 }
 
 func (s *testSharedPlans) Get(
@@ -35,6 +38,17 @@ func (s *testSharedPlans) Get(
 	s.actor = actor
 	s.tripID = tripID
 	return s.result, s.err
+}
+
+func (s *testSharedPlans) History(
+	ctx context.Context, actor, tripID string, limit int32, before int64,
+) ([]sharedplan.State, error) {
+	s.historyCalled = true
+	s.actor = actor
+	s.tripID = tripID
+	s.limit = limit
+	s.before = before
+	return []sharedplan.State{s.result}, s.err
 }
 
 func (s *testSharedPlans) Save(

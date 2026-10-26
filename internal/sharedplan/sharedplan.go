@@ -20,6 +20,7 @@ type State struct {
 
 type Repository interface {
 	GetSharedPlan(context.Context, string, string) (State, error)
+	ListSharedPlanHistory(context.Context, string, string, int32, int64) ([]State, error)
 	// MutateSharedPlan locks the trip, checks revision, and runs mutate
 	// before appending a snapshot in the same transaction.
 	MutateSharedPlan(
@@ -50,6 +51,18 @@ func (s *Service) Get(
 	}
 	return s.repo.GetSharedPlan(ctx, userID, tripID)
 }
+func (s *Service) History(
+	ctx context.Context, userID, tripID string, limit int32, beforeRevision int64,
+) ([]State, error) {
+	if userID == "" {
+		return nil, fault.Unauthenticated
+	}
+	if tripID == "" || limit < 1 || limit > 50 || beforeRevision < 0 {
+		return nil, fault.Invalid
+	}
+	return s.repo.ListSharedPlanHistory(ctx, userID, tripID, limit, beforeRevision)
+}
+
 func (s *Service) Save(
 	ctx context.Context,
 	userID, tripID string,

@@ -106,6 +106,13 @@ func TestSharedPlanReadAndSaveIntegration(t *testing.T) {
 			!current.UpdatedAt.Equal(state.Published.PublishedAt) {
 			t.Fatal("fallback metadata does not match V1 publication")
 		}
+		history, err := shared.History(ctx, actorID, project.ID, 20, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(history) != 1 || !reflect.DeepEqual(history[0], current) {
+			t.Fatal("before the first edit history must contain exactly V1")
+		}
 	}
 
 	if _, err := shared.Get(ctx, outsiderID, project.ID); !errors.Is(err, fault.NotFound) {
@@ -156,6 +163,20 @@ func TestSharedPlanReadAndSaveIntegration(t *testing.T) {
 	}
 	if !reflect.DeepEqual(current, first) {
 		t.Fatal("reading the current plan did not return the latest snapshot")
+	}
+	history, err := shared.History(ctx, memberID, project.ID, 20, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(history) != 2 || !reflect.DeepEqual(history[0], first) ||
+		history[1].Revision != state.Revision ||
+		!reflect.DeepEqual(history[1].Plan, state.Published.Draft) ||
+		history[1].EditorID != ownerID ||
+		!history[1].UpdatedAt.Equal(state.Published.PublishedAt) {
+		t.Fatal("history must expose first edit and immutable V1 in descending order")
+	}
+	if _, err := shared.History(ctx, outsiderID, project.ID, 20, 0); !errors.Is(err, fault.NotFound) {
+		t.Fatalf("outsider history access: %v", err)
 	}
 
 	// Shared editing must not change V1.
@@ -215,6 +236,7 @@ func TestSharedPlanReadAndSaveIntegration(t *testing.T) {
 	// A second edit advances the revision and preserves the first snapshot.
 	secondPlan := first.Plan
 	secondPlan.Title = "发起人再次调整后的计划"
+	secondPlan.Requirements = append(append([]string{}, first.Plan.Requirements...), "同行成员携带雨伞")
 	second, err := shared.Save(ctx, ownerID, project.ID, sharedplan.SaveInput{
 		Revision:  first.Revision,
 		Plan:      secondPlan,
@@ -225,6 +247,16 @@ func TestSharedPlanReadAndSaveIntegration(t *testing.T) {
 	}
 	if second.Revision != first.Revision+1 || second.EditorID != ownerID {
 		t.Fatal("incorrect second revision or editor")
+	}
+	// Reusing old content still requires the current revision and constraints.
+	old, err := shared.History(ctx, memberID, project.ID, 1, second.Revision)
+	if err != nil || len(old) != 1 {
+		t.Fatalf("read previous snapshot: %v", err)
+	}
+	if _, err := shared.Save(ctx, memberID, project.ID, sharedplan.SaveInput{
+		Revision: second.Revision, Plan: old[0].Plan, Confirmed: old[0].Confirmed,
+	}); !errors.Is(err, fault.Invalid) {
+		t.Fatalf("old snapshot removed a subsequently confirmed requirement: %v", err)
 	}
 
 	for _, expected := range []sharedplan.State{first, second} {
@@ -309,6 +341,37 @@ func TestSharedPlanReadAndSaveIntegration(t *testing.T) {
 	}
 	if !reflect.DeepEqual(final, winner) {
 		t.Fatal("current plan does not match the successful save")
+	}
+
+	// Continuing an earlier page must not include edits saved after its cursor.
+	for _, actorID := range []string{ownerID, memberID} {
+		page, err := shared.History(ctx, actorID, project.ID, 1, second.Revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page) != 1 || !reflect.DeepEqual(page[0], first) {
+			t.Fatal("history cursor skipped or repeated a snapshot after a new save")
+		}
+		page, err = shared.History(ctx, actorID, project.ID, 1, first.Revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(page) != 1 || page[0].Revision != state.Revision ||
+			!reflect.DeepEqual(page[0].Plan, state.Published.Draft) {
+			t.Fatal("history pagination lost V1")
+		}
+		page, err = shared.History(ctx, actorID, project.ID, 1, state.Revision)
+		if err != nil || len(page) != 0 {
+			t.Fatalf("end of history: %v, %v", page, err)
+		}
+	}
+	all, err := shared.History(ctx, ownerID, project.ID, 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 4 || !reflect.DeepEqual(all[0], winner) ||
+		!reflect.DeepEqual(all[1], second) || !reflect.DeepEqual(all[2], first) {
+		t.Fatal("history differs from the committed snapshots")
 	}
 
 	if err := store.pool.QueryRow(ctx,
