@@ -58,3 +58,21 @@ type Trip struct {
 	UpdatedAt     pgtype.Timestamptz
 	PlanningState []byte
 }
+
+type TripInvitation struct {
+	ID        string
+	TripID    string
+	TokenHash []byte
+	CreatedBy string
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+	RevokedAt pgtype.Timestamptz
+}
+
+type TripPlanRevision struct {
+	TripID    string
+	Revision  int64
+	Payload   []byte
+	EditorID  string
+	CreatedAt pgtype.Timestamptz
+}

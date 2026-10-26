@@ -34,6 +34,41 @@ func (q *Queries) CreateTrip(ctx context.Context, arg CreateTripParams) (Trip, e
 	return i, err
 }
 
+const getAccessibleTrip = `-- name: GetAccessibleTrip :one
+SELECT t.id, t.owner_id, t.idea, t.revision, t.created_at, t.updated_at, t.planning_state
+FROM trips AS t
+WHERE t.id = $1
+  AND (
+      t.owner_id = $2
+      OR EXISTS (
+          SELECT 1
+          FROM trip_members AS m
+          WHERE m.trip_id = t.id
+            AND m.user_id = $2
+      )
+  )
+`
+
+type GetAccessibleTripParams struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) GetAccessibleTrip(ctx context.Context, arg GetAccessibleTripParams) (Trip, error) {
+	row := q.db.QueryRow(ctx, getAccessibleTrip, arg.ID, arg.UserID)
+	var i Trip
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Idea,
+		&i.Revision,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PlanningState,
+	)
+	return i, err
+}
+
 const getTrip = `-- name: GetTrip :one
 SELECT id, owner_id, idea, revision, created_at, updated_at, planning_state FROM trips WHERE owner_id = $1 AND id = $2
 `
@@ -59,17 +94,28 @@ func (q *Queries) GetTrip(ctx context.Context, arg GetTripParams) (Trip, error) 
 }
 
 const listTrips = `-- name: ListTrips :many
-SELECT id, owner_id, idea, revision, created_at, updated_at, planning_state FROM trips WHERE owner_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3
+SELECT t.id, t.owner_id, t.idea, t.revision, t.created_at, t.updated_at, t.planning_state
+FROM trips AS t
+WHERE t.owner_id = $1
+   OR EXISTS (
+       SELECT 1
+       FROM trip_members AS m
+       WHERE m.trip_id = t.id
+         AND m.user_id = $1
+   )
+ORDER BY t.created_at DESC, t.id DESC
+LIMIT $3::integer
+OFFSET $2::integer
 `
 
 type ListTripsParams struct {
-	OwnerID string
-	Limit   int32
-	Offset  int32
+	UserID     string
+	PageOffset int32
+	PageLimit  int32
 }
 
 func (q *Queries) ListTrips(ctx context.Context, arg ListTripsParams) ([]Trip, error) {
-	rows, err := q.db.Query(ctx, listTrips, arg.OwnerID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listTrips, arg.UserID, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}

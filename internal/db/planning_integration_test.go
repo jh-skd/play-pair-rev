@@ -170,13 +170,41 @@ func TestPlanningTransactionsIntegration(t *testing.T) {
 func TestProductionMigrationsRoundTripIntegration(t *testing.T) {
 	ctx, url, conn := testDatabase(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	for _, action := range []string{"up", "up", "down", "down", "down", "up"} {
+
+	run := func(action string) {
+		t.Helper()
 		if err := Migrate(ctx, url, action, logger); err != nil {
 			t.Fatal(err)
 		}
 	}
-	var versions, users bool
-	if err := conn.QueryRow(ctx, "SELECT to_regclass('plan_versions') IS NOT NULL, to_regclass('users') IS NOT NULL").Scan(&versions, &users); err != nil || !versions || !users {
-		t.Fatalf("migrations %v %v %v", versions, users, err)
+
+	checkTables := func(want bool) {
+		t.Helper()
+		var users, versions, shared bool
+		err := conn.QueryRow(ctx, `
+			SELECT
+				to_regclass('users') IS NOT NULL,
+				to_regclass('plan_versions') IS NOT NULL,
+				to_regclass('trip_plan_revisions') IS NOT NULL
+		`).Scan(&users, &versions, &shared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if users != want || versions != want || shared != want {
+			t.Fatalf("want tables present=%t; users=%t versions=%t shared=%t",
+				want, users, versions, shared)
+		}
 	}
+
+	run("up")
+	run("up")
+	checkTables(true)
+
+	for i := 0; i < 9; i++ {
+		run("down")
+	}
+	checkTables(false)
+
+	run("up")
+	checkTables(true)
 }

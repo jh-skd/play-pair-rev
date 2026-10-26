@@ -14,12 +14,14 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/admin"
 	"github.com/Jason-skd/play-pair-rev/internal/api"
+	"github.com/Jason-skd/play-pair-rev/internal/collaboration"
 	"github.com/Jason-skd/play-pair-rev/internal/db"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/providers"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
+	"github.com/Jason-skd/play-pair-rev/internal/sharedplan"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
@@ -72,7 +74,22 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	planner := planning.New(store, model, cfg.planningTimeout)
 	planner.SetQuota(quotas)
 	planner.SetPoW(proofs)
-	return serve(ctx, listener, cfg, api.Dependencies{Ready: store, Users: users, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs, RateWindows: store, TrustedProxies: cfg.trustedProxies, Trips: trip.New(store), Planning: planner, Geo: placeService}, logger)
+
+	return serve(ctx, listener, cfg, api.Dependencies{
+		Ready:          store,
+		Users:          users,
+		Admins:         admins,
+		Registration:   registrations,
+		Usage:          quotas,
+		PoW:            proofs,
+		RateWindows:    store,
+		TrustedProxies: cfg.trustedProxies,
+		Trips:          trip.New(store),
+		Planning:       planner,
+		Geo:            placeService,
+		Collaboration:  collaboration.New(store),
+		SharedPlans:    sharedplan.New(store),
+	}, logger)
 }
 
 type readiness struct {

@@ -9,10 +9,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http/httptest"
 	"net/url"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -120,39 +118,45 @@ func TestM1APIIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: service, Admins: admins, Registration: registrations, PoW: proofs})
-	request := func(method, path, token, body string, status int, target any) {
-		t.Helper()
-		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(t.Context())
-		if body != "" {
-			r.Header.Set("Content-Type", "application/json")
-		}
-		if token != "" {
-			r.Header.Set("Authorization", "Bearer "+token)
-		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		if w.Code != status {
-			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
-		}
-		if target != nil {
-			if err := json.Unmarshal(w.Body.Bytes(), target); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	handler := api.New(api.Dependencies{
+		Ready:        store,
+		ReadyTimeout: time.Second,
+		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Users:        users,
+		Trips:        trip.New(store),
+		Planning:     service,
+		Admins:       admins,
+		Registration: registrations,
+		PoW:          proofs,
+	})
+	request := integrationRequester(t, handler)
+
 	var operatorSession user.Session
-	request("POST", "/sessions", "", `{"email":"operator@example.com","password":"long-test-password"}`, 201, &operatorSession)
+	request("POST", "/sessions", "",
+		`{"email":"operator@example.com","password":"long-test-password"}`,
+		201, &operatorSession)
+
 	var firstCode struct {
 		Plaintext string `json:"plaintext"`
 	}
-	request("POST", "/admin/registration-codes", operatorSession.Token, "", 201, &firstCode)
+	request("POST", "/admin/registration-codes",
+		operatorSession.Token, "", 201, &firstCode)
+
 	var secondCode struct {
 		Plaintext string `json:"plaintext"`
 	}
-	request("POST", "/admin/registration-codes", operatorSession.Token, "", 201, &secondCode)
-	registrationProof := powProof(t, proofs, pow.PurposeRegistration, "", time.Now())
-	credentials := fmt.Sprintf(`{"email":"owner@example.com","password":"long-test-password","registration_code":%q,"pow":{"nonce":%q,"solution":%q}}`, firstCode.Plaintext, registrationProof.Nonce, registrationProof.Solution)
+	request("POST", "/admin/registration-codes",
+		operatorSession.Token, "", 201, &secondCode)
+
+	registrationProof := powProof(
+		t, proofs, pow.PurposeRegistration, "", time.Now(),
+	)
+	credentials := fmt.Sprintf(
+		`{"email":"owner@example.com","password":"long-test-password","registration_code":%q,"pow":{"nonce":%q,"solution":%q}}`,
+		firstCode.Plaintext,
+		registrationProof.Nonce,
+		registrationProof.Solution,
+	)
 	request("POST", "/users", "", credentials, 201, nil)
 	var session user.Session
 	login := `{"email":"owner@example.com","password":"long-test-password"}`
@@ -264,26 +268,8 @@ func TestAIQuotaAndSwitchIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: planner, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs})
-	request := func(method, path, token, body string, status int, target any) {
-		t.Helper()
-		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
-		if body != "" {
-			r.Header.Set("Content-Type", "application/json")
-		}
-		if token != "" {
-			r.Header.Set("Authorization", "Bearer "+token)
-		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		if w.Code != status {
-			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
-		}
-		if target != nil {
-			if err := json.Unmarshal(w.Body.Bytes(), target); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	request := integrationRequester(t, handler)
+
 	var operatorSession user.Session
 	request("POST", "/sessions", "", `{"email":"operator2@example.com","password":"long-test-password"}`, 201, &operatorSession)
 	cfg := `{"ai_enabled":false,"account_daily":5,"global_daily":50,"model_calls":4,"search_calls":3,"pow_mode":"registration_only","pow_difficulty_bits":18}`
@@ -385,26 +371,8 @@ func TestAIPoWPolicyIntegration(t *testing.T) {
 	planner.SetQuota(quotas)
 	planner.SetPoW(proofs)
 	handler := api.New(api.Dependencies{Ready: store, ReadyTimeout: time.Second, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Users: users, Trips: trip.New(store), Planning: planner, Admins: admins, Registration: registrations, Usage: quotas, PoW: proofs})
-	request := func(method, path, token, body string, status int, target any) {
-		t.Helper()
-		r := httptest.NewRequest(method, path, strings.NewReader(body)).WithContext(ctx)
-		if body != "" {
-			r.Header.Set("Content-Type", "application/json")
-		}
-		if token != "" {
-			r.Header.Set("Authorization", "Bearer "+token)
-		}
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		if w.Code != status {
-			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
-		}
-		if target != nil {
-			if err := json.Unmarshal(w.Body.Bytes(), target); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	request := integrationRequester(t, handler)
+
 	var adminSession, userSession user.Session
 	request("POST", "/sessions", "", `{"email":"pow-operator@example.com","password":"long-test-password"}`, 201, &adminSession)
 	request("POST", "/sessions", "", `{"email":"pow-user@example.com","password":"long-test-password"}`, 201, &userSession)

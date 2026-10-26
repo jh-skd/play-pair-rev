@@ -4,9 +4,17 @@
 package generated
 
 import (
+	"bytes"
+	"compress/flate"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"net/url"
+	"path"
+	"strings"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
 )
 
@@ -318,6 +326,11 @@ type AIConfig struct {
 // AIConfigPowMode defines model for AIConfig.PowMode.
 type AIConfigPowMode string
 
+// AcceptInvitationResponse defines model for AcceptInvitationResponse.
+type AcceptInvitationResponse struct {
+	TripId string `json:"trip_id"`
+}
+
 // AdminAuditEvent defines model for AdminAuditEvent.
 type AdminAuditEvent struct {
 	Action    string            `json:"action"`
@@ -345,12 +358,26 @@ type CreateTripRequest struct {
 	Idea string `json:"idea"`
 }
 
+// CreatedInvitation defines model for CreatedInvitation.
+type CreatedInvitation struct {
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        string    `json:"id"`
+
+	// Token Invitation credential returned only when created.
+	Token  string `json:"token"`
+	TripId string `json:"trip_id"`
+}
+
 // DiscussRequest defines model for DiscussRequest.
 type DiscussRequest struct {
 	Message  string    `json:"message"`
 	Pow      *PoWProof `json:"pow,omitempty"`
 	Revision int64     `json:"revision"`
 }
+
+// EmptyRequest defines model for EmptyRequest.
+type EmptyRequest = map[string]interface{}
 
 // ErrorResponse defines model for ErrorResponse.
 type ErrorResponse struct {
@@ -373,6 +400,13 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// InvitationPreview defines model for InvitationPreview.
+type InvitationPreview struct {
+	Idea    string        `json:"idea"`
+	TripId  string        `json:"trip_id"`
+	Version PublishedPlan `json:"version"`
+}
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
@@ -599,11 +633,33 @@ type RegistrationCodeList struct {
 // RegistrationCodeState defines model for RegistrationCodeState.
 type RegistrationCodeState string
 
+// SaveSharedPlanRequest defines model for SaveSharedPlanRequest.
+type SaveSharedPlanRequest struct {
+	ConfirmedAssumptions []string  `json:"confirmed_assumptions"`
+	Plan                 PlanDraft `json:"plan"`
+	Revision             int64     `json:"revision"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	Token     string    `json:"token"`
 	User      User      `json:"user"`
+}
+
+// SharedPlan defines model for SharedPlan.
+type SharedPlan struct {
+	ConfirmedAssumptions []string  `json:"confirmed_assumptions"`
+	EditorId             string    `json:"editor_id"`
+	Plan                 PlanDraft `json:"plan"`
+	Revision             int64     `json:"revision"`
+	TripId               string    `json:"trip_id"`
+	UpdatedAt            time.Time `json:"updated_at"`
+}
+
+// SharedPlanHistory defines model for SharedPlanHistory.
+type SharedPlanHistory struct {
+	Revisions []SharedPlan `json:"revisions"`
 }
 
 // Trip defines model for Trip.
@@ -727,8 +783,19 @@ type ListTripsParams struct {
 	Offset *TripOffset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListSharedPlanHistoryParams defines parameters for ListSharedPlanHistory.
+type ListSharedPlanHistoryParams struct {
+	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// BeforeRevision Exclusive revision cursor; zero or omitted starts at the newest revision.
+	BeforeRevision *int64 `form:"before_revision,omitempty" json:"before_revision,omitempty"`
+}
+
 // UpdateAIConfigJSONRequestBody defines body for UpdateAIConfig for application/json ContentType.
 type UpdateAIConfigJSONRequestBody = UpdateAIConfigRequest
+
+// AcceptInvitationJSONRequestBody defines body for AcceptInvitation for application/json ContentType.
+type AcceptInvitationJSONRequestBody = EmptyRequest
 
 // CreatePoWChallengeJSONRequestBody defines body for CreatePoWChallenge for application/json ContentType.
 type CreatePoWChallengeJSONRequestBody = PoWChallengeRequest
@@ -748,11 +815,17 @@ type ConfirmAssumptionsJSONRequestBody = ConfirmAssumptionsRequest
 // UpdateTripIdeaJSONRequestBody defines body for UpdateTripIdea for application/json ContentType.
 type UpdateTripIdeaJSONRequestBody = UpdateTripIdeaRequest
 
+// CreateInvitationJSONRequestBody defines body for CreateInvitation for application/json ContentType.
+type CreateInvitationJSONRequestBody = EmptyRequest
+
 // DiscussPlanningJSONRequestBody defines body for DiscussPlanning for application/json ContentType.
 type DiscussPlanningJSONRequestBody = DiscussRequest
 
 // PublishPlanJSONRequestBody defines body for PublishPlan for application/json ContentType.
 type PublishPlanJSONRequestBody = PublishPlanRequest
+
+// SaveSharedPlanJSONRequestBody defines body for SaveSharedPlan for application/json ContentType.
+type SaveSharedPlanJSONRequestBody = SaveSharedPlanRequest
 
 // RegisterUserJSONRequestBody defines body for RegisterUser for application/json ContentType.
 type RegisterUserJSONRequestBody = RegisterRequest
@@ -817,4 +890,198 @@ func (t PlanningInternalError) MarshalJSON() ([]byte, error) {
 func (t *PlanningInternalError) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
+}
+
+// Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
+// Stored as a slice of fixed-width chunks rather than one concatenated
+// const string: with thousands of chunks the chained `+` fold is several
+// times slower for the Go compiler than parsing a slice literal.
+var swaggerSpec = []string{
+	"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",
+}
+
+// decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
+// after base64-decoding and flate-decompressing the embedded blob.
+func decodeSpec() ([]byte, error) {
+	encoded := strings.Join(swaggerSpec, "")
+	compressed, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("error base64 decoding spec: %w", err)
+	}
+	zr := flate.NewReader(bytes.NewReader(compressed))
+	var buf bytes.Buffer
+	if _, err := buf.ReadFrom(zr); err != nil {
+		return nil, fmt.Errorf("read flate: %w", err)
+	}
+	if err := zr.Close(); err != nil {
+		return nil, fmt.Errorf("close flate reader: %w", err)
+	}
+
+	return buf.Bytes(), nil
+}
+
+var rawSpec = decodeSpecCached()
+
+// a naive cache of the decoded OpenAPI spec
+func decodeSpecCached() func() ([]byte, error) {
+	data, err := decodeSpec()
+	return func() ([]byte, error) {
+		return data, err
+	}
+}
+
+// Constructs a synthetic filesystem for resolving external references when loading openapi specifications.
+func PathToRawSpec(pathToFile string) map[string]func() ([]byte, error) {
+	res := make(map[string]func() ([]byte, error))
+	if len(pathToFile) > 0 {
+		res[pathToFile] = rawSpec
+	}
+
+	return res
+}
+
+// GetSpec returns the OpenAPI specification corresponding to the generated
+// code in this file. External references in the spec are resolved through
+// PathToRawSpec; externally-referenced files must be embedded in their
+// corresponding Go packages (via the import-mapping feature). URL-based
+// external refs are not supported.
+func GetSpec() (swagger *openapi3.T, err error) {
+	resolvePath := PathToRawSpec("")
+
+	loader := openapi3.NewLoader()
+	loader.IsExternalRefsAllowed = true
+	loader.ReadFromURIFunc = func(loader *openapi3.Loader, url *url.URL) ([]byte, error) {
+		pathToFile := url.String()
+		pathToFile = path.Clean(pathToFile)
+		getSpec, ok := resolvePath[pathToFile]
+		if !ok {
+			err1 := fmt.Errorf("path not found: %s", pathToFile)
+			return nil, err1
+		}
+		return getSpec()
+	}
+	var specData []byte
+	specData, err = rawSpec()
+	if err != nil {
+		return
+	}
+	swagger, err = loader.LoadFromData(specData)
+	if err != nil {
+		return
+	}
+	return
+}
+
+// GetSpecJSON returns the raw JSON bytes of the embedded OpenAPI
+// specification: decompressed but not unmarshaled. External references
+// are not resolved here; the bytes are the spec exactly as embedded by
+// codegen. The result is cached at package init time, so repeated calls
+// are cheap.
+func GetSpecJSON() ([]byte, error) {
+	return rawSpec()
+}
+
+// GetSwagger returns the OpenAPI specification corresponding to the
+// generated code in this file.
+//
+// Deprecated: GetSwagger predates kin-openapi renaming openapi3.Swagger
+// to openapi3.T. Use [GetSpec] instead. This wrapper is retained for
+// backwards compatibility.
+func GetSwagger() (*openapi3.T, error) {
+	return GetSpec()
 }
