@@ -1,13 +1,141 @@
 # 变更记录
 
-## Unreleased — basic location endpoints
+当前代码已合入 main，尚无产品版本 tag。当前操作见下方使用说明；历史变更按提交倒序索引，
+历史章节中的配置、权限和验证结果仅描述对应提交。HTTP 请求与响应以 [OpenAPI 契约](api/openapi.yaml) 为准。
 
-Authenticated `GET /places?query=&city=` and `POST /routes/walking` return Amap candidate places and walking estimates in GCJ-02. They do not modify trips or plans. The same JSON can be consumed by the frontend and AI orchestration. Set `AMAP_API_KEY` on the server; unsupported areas and provider failures do not produce fabricated locations or routes.
+## 当前使用说明
 
-无 tag 的变更以本地 commit hash 索引。M1 后端与工程基础已在任务分支实施，待合入 `main`；尚无产品版本 tag。
+### 运行配置
 
+应用不会自动读取环境文件。本机启动先按 [快速开始](README.md#快速开始) 加载配置，
+执行迁移后再运行服务。迁移只需要数据库配置，业务服务还需要 DeepSeek 密钥。
 
-## 未发布 — 生产单机部署
+| 环境变量                            | 默认值或要求        | 当前用途                                                       |
+| ----------------------------------- | ------------------- | -------------------------------------------------------------- |
+| `DATABASE_URL`                      | 必填 PostgreSQL URL | 应用、迁移与管理员命令连接数据库                               |
+| `DEEPSEEK_API_KEY`                  | 应用必填            | DeepSeek 模型与 Search API 共用，不再读取 `TAVILY_API_KEY`     |
+| `AMAP_API_KEY`                      | 可选                | 高德地点和步行路线；缺失时这两个接口返回 503，其他能力仍可启动 |
+| `HTTP_ADDR`                         | `:8080`             | HTTP 监听地址                                                  |
+| `STARTUP_TIMEOUT` / `READY_TIMEOUT` | `5s` / `1s`         | 启动数据库连接与就绪检查期限                                   |
+| `SHUTDOWN_TIMEOUT`                  | `10s`               | HTTP 优雅关闭期限                                              |
+| `PLANNING_TIMEOUT`                  | `2m`，最大 `5m`     | 一次 AI 讨论的总期限                                           |
+| `MIGRATION_TIMEOUT`                 | `1m`                | 单次迁移命令期限                                               |
+| `ADMIN_TIMEOUT`                     | `15s`               | 管理员命令期限                                                 |
+| `TRUSTED_PROXY_CIDRS`               | 空，不信任代理      | 逗号分隔的可信代理 CIDR；生产 Compose 使用其内部子网           |
+
+期限使用正数 Go duration。`/ready` 只检查数据库，不验证模型、搜索或高德密钥是否有效。
+`make test-live` 使用 `DEEPSEEK_API_KEY` 验证真实模型与 Search API，会产生供应商费用，
+与普通测试分开执行，不包含高德联调。
+
+### 账号与规划流程
+
+业务写请求使用 `Content-Type: application/json`；字段、响应与错误类型见 [OpenAPI 契约](api/openapi.yaml)。
+
+1. 完成数据库迁移，用 [管理员初始化命令](README.md#管理员初始化) 创建首个管理员。
+   `seed-admin` 仅用于尚无管理员的数据库；`admin` 用于提升已有普通账号。
+2. 管理员通过 `POST /sessions` 登录，携带 Bearer token 调用
+   `POST /admin/registration-codes` 发放一次性注册码。明文只在创建响应中返回一次。
+3. 新用户调用 `POST /pow/challenges`，提交 `{"purpose":"registration"}`，求解挑战后，
+   向 `POST /users` 提交 `email`、`password`、`registration_code` 和
+   `pow` 对象（`{"nonce":"...","solution":"..."}`）。注册默认启用 PoW；行程邀请用于加入出行项目，不能替代注册码。
+4. 用户通过 `POST /sessions` 登录，后续私有请求携带 `Authorization: Bearer <token>`。
+   用 `POST /trips` 提交点子，再读取 `GET /trips/{id}/planning`，携带当前 `revision`
+   向 `POST /trips/{id}/messages` 发送消息。私有业务与邀请预览响应禁止缓存。
+5. 草稿完整后，审阅计划与假设，调用 `PUT /trips/{id}/assumptions` 确认全部假设，
+   用响应的新修订号调用 `POST /trips/{id}/plan` 发布不可变 V1。发布后 M1 点子、讨论与草稿只读。
+6. 发起人在 V1 发布后创建邀请。好友可不登录预览，登录并明确接受后加入；发起人与成员
+   通过共享计划接口读取、编辑和查询历史。详见 [M2 邀请与共同编辑](#0917cd9--m2-邀请与共同编辑)
+   和 [共享计划历史查询](#5f748f1--共享计划历史查询)。私人 M1 讨论与草稿仍仅向发起人开放。
+
+注册和登录按客户端 IP 共享每分钟 10 次持久化限额，重启不会清零；转发头只有来自可信代理时才参与识别。
+管理员通过 `GET/PUT /admin/ai-config` 管理 AI 开关、配额、调用上限和 PoW 策略。
+默认每日每账号 5 次、全站 50 次 AI 讨论，每次最多 4 次模型和 3 次搜索；配额按上海自然日计算。
+
+### 已知限制与验收边界
+
+DeepSeek 返回不符合严格 JSON 契约的完成响应时，当前讨论会失败，尚无格式恢复机制，
+由 [Issue #17](https://github.com/Jason-skd/play-pair-rev/issues/17) 跟进。
+若失败响应包含 `input_saved: true`，用户输入已经保存；客户端应采用响应修订号或重新读取状态，
+让用户决定后续操作。进入供应商后的失败仍消耗本次配额；收到有效回复前不会保存 assistant 消息。
+
+M1 真实供应商流程验收仍待收尾；M2 后端已合入，前端契约同步、邀请与共同编辑界面联调、产品验收仍待完成。
+历史比较、冲突建议与需求协商属于 M3，成员共同定稿属于 M4。`make dev` 启动成功不代表这些流程已通过验收。
+高德在容器中的配置限制见 [基础地点与路线接口](#6b7d023--基础地点与路线接口)。
+
+## 5f748f1 — 共享计划历史查询
+
+与 M2 邀请和编辑一同通过 PR #20 合入 main（`03a8292`）；后端合入不代表产品验收完成。
+
+新增成员只读接口 `GET /trips/{id}/shared-plan/history`，返回不可变 V1 与每次成功保存的完整快照、修订号、编辑者和时间，按修订号倒序排列。
+默认每页 20 条，`limit` 可设为 1–50；将上一页最后一条的 `revision` 作为 `before_revision` 继续读取旧版本，返回空数组表示结束。分页期间新增编辑不会挤动旧版本的游标位置；每页在同一数据库快照中检查成员身份和读取历史。
+
+历史读取不改变当前计划。要重新采用旧内容，先读取当前 `revision`，再通过普通保存接口提交旧计划；保存会重新检查当前约束及需求，不能用旧版本绕过后续确认的限制。
+
+成员读取出行列表和详情的范围明确为 ID、发起人 ID、原始点子、修订号和创建/更新时间，便于发现并进入已加入的项目；私人 M1 讨论、草稿、点子修改和邀请管理继续仅限发起人。
+
+历史对比、冲突建议和需求协商仍待 M3；成员共同确认停止修改属于 M4，假设确认不代表成员共同定稿。前端契约同步、邀请与编辑界面联调和产品验收仍待完成，关联 Issue #3 保持未验收。
+
+## 0917cd9 — M2 邀请与共同编辑
+
+新增多人可用的出行邀请，以及发起人与成员共同读取、保存当前计划的后端 API。
+V1 快照保持不可变，M1 讨论与草稿仍仅向发起人开放。
+
+### 邀请与成员权限
+
+发起人只能在 V1 发布后创建邀请。邀请有效期为创建后 7 天，数据库仅保存凭证的
+SHA-256 散列，原始 token 仅在创建响应中返回，由前端用于组合邀请链接。
+同一链接可供多人使用；好友预览后，登录并明确接受即可加入，无需审批。
+有效邀请重复接受不会重复加入。过期或撤销的邀请返回 404。
+撤销仅使链接失效，不移除已有成员；重复撤销保留原撤销时间。
+
+| 方法与路径                                       | 请求                               | 成功响应                                         |
+| ------------------------------------------------ | ---------------------------------- | ------------------------------------------------ |
+| `POST /trips/{id}/invitations`                   | 发起人登录，JSON `{}`              | 201：邀请 ID、出行 ID、token、创建时间和到期时间 |
+| `GET /invitations/{token}`                       | 无需登录，需有效邀请凭证           | 200：出行点子与不可变 V1                         |
+| `POST /invitations/{token}/accept`               | 登录，JSON `{}`                    | 200：`trip_id`                                   |
+| `DELETE /trips/{id}/invitations/{invitation_id}` | 发起人登录，无需请求体             | 204，无响应体                                    |
+| `GET /trips/{id}/shared-plan`                    | 发起人或成员登录                   | 200：当前共享计划                                |
+| `PUT /trips/{id}/shared-plan`                    | 发起人或成员登录，提交完整保存请求 | 200：保存后的计划与新修订号                      |
+
+`GET /trips` 包含当前用户发起及已加入的出行，`GET /trips/{id}` 允许发起人与成员读取基本信息。
+成员身份不开放 M1 私人讨论、草稿、原始点子修改或邀请管理权限。
+无关用户访问返回 404。邀请预览与私有业务响应使用 `Cache-Control: no-store`。
+
+### 共同编辑与修订冲突
+
+没有共同编辑记录时，当前计划读取 V1；之后读取最新编辑快照。
+保存请求包含 `revision`、完整 `plan` 和 `confirmed_assumptions`。
+编辑者由登录身份确定，保存时间由数据库生成。
+
+每次成功保存都在同一事务中检查权限、锁定出行、核对修订号、递增修订号并追加完整快照，
+记录编辑者和时间。旧修订号返回 409；客户端应重新读取、让用户核对后再提交，
+不能盲目重试覆盖。失败保存不改变当前计划或修订记录。
+
+候选计划必须通过已有完整性校验，并确认全部假设。
+普通保存可以收紧结构化约束、增加需求，但不能删除或放宽已有日期、预算及必去地点限制；
+存在预算上限时也不能改变币种。已有需求文字须保留，比较忽略首尾空格和字母大小写，
+不判断改写后的语义等价或所有自然语言冲突。
+
+该提交只提供当前计划的读取和保存，并持久化历史快照；历史只读接口见上方后续变更。
+版本比较、回溯交互和需求协商仍归 M3 工作。邀请预览始终展示 V1。
+
+### 数据迁移与验证
+
+新增 `00008_collaboration.sql` 和 `00009_shared_plans.sql`。
+开发数据库按既有迁移流程升级；部署时须使用包含新迁移的构建。
+业务服务不自动执行迁移。
+
+自动化测试覆盖迁移回滚、成员隔离、多人接受与重复接受、
+邀请过期及撤销、共享计划读取与保存、失败无副作用、历史保留、V1 不变，
+以及同一修订号并发保存时仅一个请求成功。
+
+M2 流程测试使用真实 HTTP 处理链、业务服务和 PostgreSQL，AI 结果使用固定样例，
+不代表真实供应商、网页界面或线上部署已完成验收。
+前端仍需同步固定后端提交的 OpenAPI 契约，并核对开发代理对 `/invitations` 路径的支持。
+
+## 44802a1 — 生产单机部署与 GHCR 交付
+
+单机编排实施于 `6ddf750`，GHCR 交付通过 PR #18 合入（`44802a1`），镜像 digest 摘要见 `da0beff`。
 
 新增 `deploy/production/` 单机生产编排。nginx 非特权镜像托管 Vite 生产产物，并把
 `/api/*` 去除前缀后转发给 Go API；同一镜像使用 SPA 回退和安全响应头。Go API 与 nginx
@@ -45,7 +173,7 @@ chmod 600 .env.production
 
 `ADMIN_EMAIL` 不会被普通 `docker compose up` 自动使用。首次部署仍需显式运行下面的
 `seed-admin` 服务；它会直接创建管理员账号，不经过公开注册流程，因此不消耗注册码。
-普通用户注册继续要求管理员随后创建的一次性注册码。
+普通用户注册继续要求管理员随后创建的一次性注册码与注册 PoW 证明。
 
 已有生产环境文件需要修改非敏感配置时，使用原子更新脚本，不需要显示或人工查看密钥：
 
@@ -103,9 +231,9 @@ ghcr.io/OWNER/play-pair-web@sha256:...
   --web-image 'ghcr.io/OWNER/play-pair-web@sha256:...'
 ```
 
-脚本会串行获取部署锁、校验完整 digest、生成候选发布文件、备份现有数据库、拉取镜像、
-执行迁移并等待全部服务健康。成功后原子写入 `.env.release`；失败时恢复旧镜像组合并返回
-非零状态。后端探针也可手动复核：
+脚本会获取互斥部署锁（已有部署运行时直接失败）、校验完整 digest、生成候选发布文件，
+在已有发布记录且数据库运行时备份，再拉取镜像、执行迁移并等待全部服务健康。
+成功后原子写入 `.env.release`；失败时恢复旧镜像组合并返回非零状态。后端探针也可手动复核：
 
 ```sh
 curl http://127.0.0.1:8081/healthz
@@ -130,7 +258,7 @@ Cloudflare Tunnel 使用系统级 `cloudflared`，不进入本 Compose。将
 
 ### 备份与恢复
 
-备份默认为 PostgreSQL custom-format 文件，目录必须由操作者指定：
+备份使用 PostgreSQL custom-format 文件，默认目录为 `$HOME/play-pair-backups`，可用 `BACKUP_DIR` 覆盖：
 
 ```sh
 BACKUP_DIR=/home/skd/Documents/play-pair-backups ./deploy/production/backup.sh
@@ -157,17 +285,29 @@ RESTORE_CONFIRM=play-pair ./deploy/production/restore.sh /home/skd/Documents/pla
 goose 迁移为前向迁移；若回滚跨越不可逆数据库变更，使用恢复流程而不是反向修改生产库。
 `docker compose down` 保留数据卷；不要对生产项目使用 `down -v`。
 
+## 6b7d023 — 基础地点与路线接口
+
+基础接口通过 PR #16 合入，实施提交为 `3d23993`。
+登录用户可用 `GET /places?query=&city=` 查询高德候选地点，用 `POST /routes/walking`
+获取步行距离和耗时，坐标使用 GCJ-02。两者不修改行程或计划；不支持的区域和供应商失败不会返回伪造结果。
+
+本机运行 Go 服务时，在进程环境中设置 `AMAP_API_KEY`。当前开发和生产 Compose 均未将该变量传入容器，
+生产环境模板也未提供此项；仅在环境文件中填写密钥不能启用容器内的地点和路线功能，相关接口会返回 503。
+容器支持需后续补齐配置传入；群聊候选地点提取、路线确认和计划联动也尚未实施。
+
 ## 2204332 — 首个管理员引导修复
 
 空库不再因“注册需要注册码、注册码又需要管理员”而无法初始化。新增 `seed-admin` 命令，通过标准输入读取密码；数据库中尚无管理员时，在同一事务中创建账号、写入 `admin` 角色和 `seed_admin` 审计。重复执行或在已有管理员时执行会返回冲突，不会创建第二个账号。
 
 `admin` 继续只提升已有账号，仍可重复执行。`make build` 和 Docker 镜像新增 `bin/seed-admin`、`seed-admin`；Compose 的 `admin` profile 同时提供两个命令。README 记录本地与 Compose 的首个管理员初始化方式。
 
-## #13 — 持久化准入限流与可信代理
+## 47e7f90 — 持久化准入限流与可信代理（#13）
+
+#9–#13 的后端实现已通过 PR #14 合入（`ce3919e`）；父规格 #8 仍有跨仓库交付待收尾。
 
 注册和登录的一分钟固定窗口现在写入 PostgreSQL，重启后不会清零；并发请求由单条原子 upsert 保证不超过允许次数。新增 `TRUSTED_PROXY_CIDRS` 配置，默认不信任任何代理；只有显式配置的 CIDR 才能通过 `X-Forwarded-For` 影响客户端 IP，未配置或不可信来源的转发头不能绕过限流。
 
-## #12 — 持久化 PoW 挑战
+## 338ab18 — 持久化 PoW 挑战（#12）
 
 新增 `POST /pow/challenges`，支持 `registration` 和 `ai_discussion` 用途；AI 挑战要求登录并绑定当前账号。挑战使用 SHA-256、默认 18 位前导零、五分钟过期，可由管理员配置难度。PoW 策略支持 `off`、`registration_only` 和 `all_ai`，默认仅注册时要求。
 
@@ -175,19 +315,19 @@ goose 迁移为前向迁移；若回滚跨越不可逆数据库变更，使用�
 
 后端 PoW 仅使用 Go 标准库；前端求解器与界面由独立的前端 emergency issue 负责。
 
-## #11 — 持久化 AI 配额与全局开关
+## a503043 — 持久化 AI 配额与全局开关（#11）
 
 新增管理员 `GET/PUT /admin/ai-config`，可配置全局 AI 开关、统一账号每日额度、全站每日额度以及单次讨论的模型/搜索上限。默认值为每账号 5 次、全站 50 次、每次最多 4 次模型和 3 次搜索；代码级上限不可被配置突破，`0` 表示禁止使用。
 
 一次 AI 讨论操作在保存用户输入前原子预留账号和全局额度；额度不足返回 `429 quota_exceeded`，全局关闭返回 `503 ai_disabled`，普通读写不受影响。预留在 PostgreSQL 中按 `Asia/Shanghai` 自然日持久化，重启后保留；本地保存失败可释放预留，进入 provider 后失败或进程崩溃则保留消耗。配置变更记录 before/after 审计。
 
-## #10 — 一次性注册码
+## d918b3d — 一次性注册码（#10）
 
 管理员可通过 `POST /admin/registration-codes` 创建默认七天有效的一次性注册码，完整明文仅在创建响应中返回一次；数据库只保存 SHA-256 摘要。`GET /admin/registration-codes` 返回状态、创建者、过期时间和消费账号，不返回明文；`DELETE /admin/registration-codes/{id}` 只吊销仍可用的注册码。
 
 公开 `POST /users` 现在必须携带 `registration_code`。账号创建、注册码条件消费、账号绑定和审计事件在同一 PostgreSQL 事务中完成；同一注册码的并发注册最多一个成功。过期、吊销、未知或已消费的注册码均拒绝注册。
 
-## #9 — 管理员初始化与审计
+## 04c5dd0 — 管理员初始化与审计（#9）
 
 新增 `admin` 本地命令，通过已有账号邮箱幂等提升管理员角色；公开注册始终创建普通成员。管理员审计事件持久化到 PostgreSQL，记录操作者标签、动作、目标、前后角色和 UTC 时间。`GET /admin/audit` 要求管理员会话，普通用户返回 `403 forbidden`。
 
@@ -196,76 +336,10 @@ goose 迁移为前向迁移；若回滚跨越不可逆数据库变更，使用�
 ## 3306a86 — Agent Issue 工作流配置
 
 新增 GitHub Issue 工作流、triage 标签映射与单上下文领域文档入口；领域词汇区分注册码与行程邀请，并记录 AI 讨论配额、全局 AI 开关和 PoW 策略。发布启动安全父规格 #8 及后端工单 #9–#13，业务实现尚未开始。
-## 5f748f1 — 共享计划历史查询
 
-新增成员只读接口 `GET /trips/{id}/shared-plan/history`，返回不可变 V1 与每次成功保存的完整快照、修订号、编辑者和时间，按修订号倒序排列。
-默认每页 20 条，`limit` 可设为 1–50；将上一页最后一条的 `revision` 作为 `before_revision` 继续读取旧版本，返回空数组表示结束。分页期间新增编辑不会挤动旧版本的游标位置；每页在同一数据库快照中检查成员身份和读取历史。
+## 4556d4d — DeepSeek Search API 替换 Tavily
 
-历史读取不改变当前计划。要重新采用旧内容，先读取当前 `revision`，再通过普通保存接口提交旧计划；保存会重新检查当前约束及需求，不能用旧版本绕过后续确认的限制。
-
-成员读取出行列表和详情的范围明确为 ID、发起人 ID、原始点子、修订号和创建/更新时间，便于发现并进入已加入的项目；私人 M1 讨论、草稿、点子修改和邀请管理继续仅限发起人。
-
-历史对比、冲突建议和需求协商仍待 M3；成员共同确认停止修改属于 M4，假设确认不代表成员共同定稿。前端契约同步、邀请与编辑界面联调和产品验收仍待完成，关联 Issue #3 保持未验收。
-
-## 0917cd9 — M2 邀请与共同编辑
-
-新增多人可用的出行邀请，以及发起人与成员共同读取、保存当前计划的后端 API。
-V1 快照保持不可变，M1 讨论与草稿仍仅向发起人开放。
-
-### 邀请与成员权限
-
-发起人只能在 V1 发布后创建邀请。邀请有效期为创建后 7 天，数据库仅保存凭证的
-SHA-256 散列，原始 token 仅在创建响应中返回，由前端用于组合邀请链接。
-同一链接可供多人使用；好友预览后，登录并明确接受即可加入，无需审批。
-有效邀请重复接受不会重复加入。过期或撤销的邀请返回 404。
-撤销仅使链接失效，不移除已有成员；重复撤销保留原撤销时间。
-
-| 方法与路径 | 请求 | 成功响应 |
-| --- | --- | --- |
-| `POST /trips/{id}/invitations` | 发起人登录，JSON `{}` | 201：邀请 ID、出行 ID、token、创建时间和到期时间 |
-| `GET /invitations/{token}` | 无需登录，需有效邀请凭证 | 200：出行点子与不可变 V1 |
-| `POST /invitations/{token}/accept` | 登录，JSON `{}` | 200：`trip_id` |
-| `DELETE /trips/{id}/invitations/{invitation_id}` | 发起人登录，无需请求体 | 204，无响应体 |
-| `GET /trips/{id}/shared-plan` | 发起人或成员登录 | 200：当前共享计划 |
-| `PUT /trips/{id}/shared-plan` | 发起人或成员登录，提交完整保存请求 | 200：保存后的计划与新修订号 |
-
-`GET /trips` 包含当前用户发起及已加入的出行，`GET /trips/{id}` 允许发起人与成员读取基本信息。
-成员身份不开放 M1 私人讨论、草稿、原始点子修改或邀请管理权限。
-无关用户访问返回 404。邀请预览与私有业务响应使用 `Cache-Control: no-store`。
-
-### 共同编辑与修订冲突
-
-没有共同编辑记录时，当前计划读取 V1；之后读取最新编辑快照。
-保存请求包含 `revision`、完整 `plan` 和 `confirmed_assumptions`。
-编辑者由登录身份确定，保存时间由数据库生成。
-
-每次成功保存都在同一事务中检查权限、锁定出行、核对修订号、递增修订号并追加完整快照，
-记录编辑者和时间。旧修订号返回 409；客户端应重新读取、让用户核对后再提交，
-不能盲目重试覆盖。失败保存不改变当前计划或修订记录。
-
-候选计划必须通过已有完整性校验，并确认全部假设。
-普通保存可以收紧结构化约束、增加需求，但不能删除或放宽已有日期、预算及必去地点限制；
-存在预算上限时也不能改变币种。已有需求文字须保留，比较忽略首尾空格和字母大小写，
-不判断改写后的语义等价或所有自然语言冲突。
-
-该提交只提供当前计划的读取和保存，并持久化历史快照；历史只读接口见上方后续变更。
-版本比较、回溯交互和需求协商仍归 M3 工作。邀请预览始终展示 V1。
-
-### 数据迁移与验证
-
-新增 `00008_collaboration.sql` 和 `00009_shared_plans.sql`。
-开发数据库按既有迁移流程升级；部署时须使用包含新迁移的构建。
-业务服务不自动执行迁移。
-
-自动化测试覆盖迁移回滚、成员隔离、多人接受与重复接受、
-邀请过期及撤销、共享计划读取与保存、失败无副作用、历史保留、V1 不变，
-以及同一修订号并发保存时仅一个请求成功。
-
-M2 流程测试使用真实 HTTP 处理链、业务服务和 PostgreSQL，AI 结果使用固定样例，
-不代表真实供应商、网页界面或线上部署已完成验收。
-前端仍需同步固定后端提交的 OpenAPI 契约，并核对开发代理对 `/invitations` 路径的支持。
-
-## DeepSeek Search API 替换 Tavily
+通过 PR #7 合入，实施提交为 `d2a5af2`。
 
 应用改用 DeepSeek 的独立 Search API 获取联网依据，不再要求 `TAVILY_API_KEY` 或维护第二套
 搜索供应商配置。模型请求与搜索请求统一使用 `DEEPSEEK_API_KEY`；规划业务仍只依赖
@@ -279,7 +353,7 @@ Unicode 字符，模型工具入口和 adapter 在本地执行同一约束。单
 本地与 Compose 配置现在只需要 `DATABASE_URL` 和 `DEEPSEEK_API_KEY`。真实联调入口同时验证
 DeepSeek 模型与 Search API，不再接受第二个搜索供应商密钥。
 
-## 本地全栈启动与 OpenAPI 契约
+## 6056e41 — 本地全栈启动与 OpenAPI 契约
 
 新增 `make dev`：读取可选 `.env` 后同时启动 Go 后端和同级前端仓库的 Vite。该命令不安装
 依赖、不启动数据库、不执行迁移或健康检查；任一服务退出时终止并回收另一个服务。前端
@@ -296,7 +370,7 @@ DeepSeek 模型与 Search API，不再接受第二个搜索供应商密钥。
 密钥；前端只能通过后端使用这些能力。
 
 前端以固定后端 commit 保存契约快照并生成 TypeScript 类型，`pnpm api:check` 与相关 CI
-验证快照摘要、生成同步和 TypeScript 编译。当前前端仍是脚手架，`make dev` 启动成功不表示
+验证快照摘要、生成同步和 TypeScript 编译。该提交时前端仍是脚手架，`make dev` 启动成功不表示
 业务前端或真实供应商调用已经完成。
 
 ## ff021e3 — 发布响应时间一致性
@@ -305,6 +379,8 @@ DeepSeek 模型与 Search API，不再接受第二个搜索供应商密钥。
 真实 PostgreSQL 回归测试覆盖精度转换，sqlc 查询与生成代码同步更新；完整 `make check` 通过。
 
 ## ab88dc7 — M1 后端 API 与供应商接入
+
+本节保留该提交的历史行为。当前供应商配置、注册准入和成员权限见 [当前使用说明](#当前使用说明)。
 
 M1 交付纯后端 API：用户从任意不完整点子开始，与 AI 讨论形成草稿，确认假设后显式发布 V1。
 发布后项目、讨论、假设和 V1 只读。邀请、多人共同编辑、新版本、版本比较和回溯归入 M2/M3；
@@ -316,17 +392,17 @@ M1 交付纯后端 API：用户从任意不完整点子开始，与 AI 讨论形
 使用 Compose 时只需提供两项供应商密钥，数据库配置由 Compose 提供；`make db-up` 和迁移进程不要求供应商密钥。
 密钥为空时应用启动失败，不会启用模拟供应商。密钥是否有效由实际调用验证，`/ready` 只检查数据库。
 
-| 配置或依赖 | 当前值与行为 |
-| --- | --- |
-| `DEEPSEEK_API_KEY` | 应用必填，DeepSeek API 凭据 |
-| `TAVILY_API_KEY` | 应用必填，Tavily Search API 凭据 |
-| `PLANNING_TIMEOUT` | 默认 `2m`；正数 Go duration，最大 `5m`；约束一次讨论的保存、模型、搜索与结果保存 |
-| DeepSeek 模型 | SDK 常量 `deepseek-v4-flash`（DeepSeek-V4.1-Flash），关闭 thinking，JSON object 输出，最多 8192 输出 token |
-| DeepSeek SDK | `github.com/cohesion-org/deepseek-go v1.4.0`，社区 Go SDK；复用模型协议与类型 |
-| Tavily | 标准库 HTTP adapter 调用 `https://api.tavily.com/search`；官方 SDK 目录提供 Python/JavaScript，未额外引入 Go SDK |
-| 搜索范围 | `basic`，每次最多 5 条结果、每条摘要最多 3000 字符；单次搜索最长 15 秒 |
-| 工具与调用预算 | 一次讨论最多 3 次搜索、4 次模型请求；不自动重试付费调用 |
-| 外部响应 | 单次 HTTP 响应最多 2 MiB；草稿与回复合计最多 128 KiB |
+| 配置或依赖         | 该提交时的值与行为                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `DEEPSEEK_API_KEY` | 应用必填，DeepSeek API 凭据                                                                                      |
+| `TAVILY_API_KEY`   | 应用必填，Tavily Search API 凭据                                                                                 |
+| `PLANNING_TIMEOUT` | 默认 `2m`；正数 Go duration，最大 `5m`；约束一次讨论的保存、模型、搜索与结果保存                                 |
+| DeepSeek 模型      | SDK 常量 `deepseek-v4-flash`（DeepSeek-V4.1-Flash），关闭 thinking，JSON object 输出，最多 8192 输出 token       |
+| DeepSeek SDK       | `github.com/cohesion-org/deepseek-go v1.4.0`，社区 Go SDK；复用模型协议与类型                                    |
+| Tavily             | 标准库 HTTP adapter 调用 `https://api.tavily.com/search`；官方 SDK 目录提供 Python/JavaScript，未额外引入 Go SDK |
+| 搜索范围           | `basic`，每次最多 5 条结果、每条摘要最多 3000 字符；单次搜索最长 15 秒                                           |
+| 工具与调用预算     | 一次讨论最多 3 次搜索、4 次模型请求；不自动重试付费调用                                                          |
+| 外部响应           | 单次 HTTP 响应最多 2 MiB；草稿与回复合计最多 128 KiB                                                             |
 
 DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自带可用的联网搜索工具。
 模型获得当前点子、讨论记录和草稿；搜索查询发给 Tavily。来源 URL、标题、摘要和获取时间由 adapter 写入，
@@ -350,21 +426,21 @@ DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自
 注册、登录之外的业务入口都要求 `Authorization: Bearer <token>`。只有项目所有者能访问项目、讨论、草稿和 V1；
 其他用户访问同一 ID 返回 404。业务响应使用 `Cache-Control: no-store`。
 
-| 方法与路径 | 输入 | 成功响应 |
-| --- | --- | --- |
-| `POST /users` | `email`, `password` | 201：`id`, `email`, `created_at` |
-| `POST /sessions` | `email`, `password` | 201：`token`, `expires_at`, `user` |
-| `GET /users/me` | Bearer token | 200：当前用户 |
-| `DELETE /sessions/current` | Bearer token | 204：撤销当前会话 |
-| `POST /trips` | `idea` | 201：项目 |
-| `GET /trips` | 查询 `limit`（默认 20、范围 1–50）、`offset`（默认 0、范围 0–10000） | 200：`{"trips":[...]}`，按创建时间及 ID 倒序 |
-| `GET /trips/:id` | 项目 ID | 200：项目 |
-| `PUT /trips/:id/idea` | `revision`, `idea` | 200：更新后的项目；重置旧讨论、草稿和确认 |
-| `GET /trips/:id/planning` | 项目 ID | 200：规划状态 |
-| `POST /trips/:id/messages` | `revision`, `message` | 200：保存输入并生成回复后的规划状态；依赖失败时返回 `input_saved` 与最新 `revision` |
-| `PUT /trips/:id/assumptions` | `revision`, `assumption_ids` 数组 | 200：该草稿当前已确认的全部假设 ID；可用空数组撤销确认 |
-| `POST /trips/:id/plan` | `revision` | 200：显式发布或返回已有 V1 |
-| `GET /trips/:id/plan` | 项目 ID | 200：V1；未发布时 404 |
+| 方法与路径                   | 输入                                                                 | 成功响应                                                                            |
+| ---------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `POST /users`                | `email`, `password`                                                  | 201：`id`, `email`, `created_at`                                                    |
+| `POST /sessions`             | `email`, `password`                                                  | 201：`token`, `expires_at`, `user`                                                  |
+| `GET /users/me`              | Bearer token                                                         | 200：当前用户                                                                       |
+| `DELETE /sessions/current`   | Bearer token                                                         | 204：撤销当前会话                                                                   |
+| `POST /trips`                | `idea`                                                               | 201：项目                                                                           |
+| `GET /trips`                 | 查询 `limit`（默认 20、范围 1–50）、`offset`（默认 0、范围 0–10000） | 200：`{"trips":[...]}`，按创建时间及 ID 倒序                                        |
+| `GET /trips/:id`             | 项目 ID                                                              | 200：项目                                                                           |
+| `PUT /trips/:id/idea`        | `revision`, `idea`                                                   | 200：更新后的项目；重置旧讨论、草稿和确认                                           |
+| `GET /trips/:id/planning`    | 项目 ID                                                              | 200：规划状态                                                                       |
+| `POST /trips/:id/messages`   | `revision`, `message`                                                | 200：保存输入并生成回复后的规划状态；依赖失败时返回 `input_saved` 与最新 `revision` |
+| `PUT /trips/:id/assumptions` | `revision`, `assumption_ids` 数组                                    | 200：该草稿当前已确认的全部假设 ID；可用空数组撤销确认                              |
+| `POST /trips/:id/plan`       | `revision`                                                           | 200：显式发布或返回已有 V1                                                          |
+| `GET /trips/:id/plan`        | 项目 ID                                                              | 200：V1；未发布时 404                                                               |
 
 项目包含 `id`、`owner_id`、`idea`、`revision`、`created_at` 和 `updated_at`。
 规划状态包含 `revision`、`messages`（`role` 与 `content`）、`draft`、`confirmed_assumptions`、`problems` 和 `published`。
@@ -402,19 +478,19 @@ DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自
 
 ### 错误与验证
 
-| 状态码 | `error` | 行为 |
-| --- | --- | --- |
-| 400 | `invalid_json` | JSON 损坏、未知字段或多值 |
-| 401 | `unauthenticated` | 缺少、无效、过期或撤销的会话，或账号密码不匹配；包含 Bearer challenge |
-| 404 | `not_found` | 不存在、非所有者资源，或尚未发布 V1 |
-| 405 | `method_not_allowed` | 返回对应 `Allow` |
-| 409 | `conflict` | 邮箱重复、修订过期、确认缺失、等待 AI、讨论上限或已发布后尝试修改 |
-| 413 | `request_too_large` | 请求超过 1 MiB |
-| 415 | `unsupported_media_type` | 写请求不是 JSON |
-| 422 | `invalid_input` | 业务输入无效、草稿不完整/有矛盾，或模型上下文过大 |
-| 429 | `rate_limited` | 注册/登录、模型供应商或 AI 并发限额 |
-| 503 | `dependency_unavailable` | 模型或搜索不可用、响应无效、工具超限或调用超时；讨论入口同时返回 `input_saved` 与最新 `revision` |
-| 500 | `internal_server_error` | 数据库等其他内部失败；响应不泄露根因 |
+| 状态码 | `error`                  | 行为                                                                                             |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------ |
+| 400    | `invalid_json`           | JSON 损坏、未知字段或多值                                                                        |
+| 401    | `unauthenticated`        | 缺少、无效、过期或撤销的会话，或账号密码不匹配；包含 Bearer challenge                            |
+| 404    | `not_found`              | 不存在、非所有者资源，或尚未发布 V1                                                              |
+| 405    | `method_not_allowed`     | 返回对应 `Allow`                                                                                 |
+| 409    | `conflict`               | 邮箱重复、修订过期、确认缺失、等待 AI、讨论上限或已发布后尝试修改                                |
+| 413    | `request_too_large`      | 请求超过 1 MiB                                                                                   |
+| 415    | `unsupported_media_type` | 写请求不是 JSON                                                                                  |
+| 422    | `invalid_input`          | 业务输入无效、草稿不完整/有矛盾，或模型上下文过大                                                |
+| 429    | `rate_limited`           | 注册/登录、模型供应商或 AI 并发限额                                                              |
+| 503    | `dependency_unavailable` | 模型或搜索不可用、响应无效、工具超限或调用超时；讨论入口同时返回 `input_saved` 与最新 `revision` |
+| 500    | `internal_server_error`  | 数据库等其他内部失败；响应不泄露根因                                                             |
 
 `make check` 需要 `TEST_DATABASE_URL`，覆盖格式、vet、构建、竞态测试、sqlc 同步和真实 PostgreSQL 集成；
 `make check-local` 从 `.env` 显式加载同一配置。模板 `.env.example` 只包含本地开发默认值，个人 `.env` 不提交。
@@ -437,7 +513,7 @@ DeepSeek 的函数工具由本应用执行；本项目不假设 DeepSeek API 自
 
 ## bc7542b — sqlc 生成产物完整性
 
-纳入 sqlc 正式生成的 `models.go`，使 checkout 包含完整生成结果。当前没有业务表，因此此文件尚无模型声明。
+纳入 sqlc 正式生成的 `models.go`，使 checkout 包含完整生成结果。该提交时没有业务表，因此此文件尚无模型声明。
 
 ## b1bb84d — Go 服务骨架与 Docker 开发环境
 
@@ -453,11 +529,11 @@ api 与 db 不互相依赖。后续业务 package 按领域聚合，并由 app �
 
 ### HTTP 与生命周期
 
-| 请求 | 条件 | 状态码与响应 |
-| --- | --- | --- |
-| `GET /health` | HTTP 进程可处理请求 | `200 {"status":"ok"}` |
-| `GET /ready` | 有界 PostgreSQL 往返成功，且服务未开始关闭 | `200 {"status":"ready"}` |
-| `GET /ready` | 数据库故障、检查超时或服务开始关闭 | `503 {"status":"not_ready"}` |
+| 请求          | 条件                                       | 状态码与响应                 |
+| ------------- | ------------------------------------------ | ---------------------------- |
+| `GET /health` | HTTP 进程可处理请求                        | `200 {"status":"ok"}`        |
+| `GET /ready`  | 有界 PostgreSQL 往返成功，且服务未开始关闭 | `200 {"status":"ready"}`     |
+| `GET /ready`  | 数据库故障、检查超时或服务开始关闭         | `503 {"status":"not_ready"}` |
 
 两个探针都返回 `Cache-Control: no-store`。`/health` 不查询数据库；错误方法返回 405，未知路径返回 404，
 panic 返回通用 500。外部响应不包含依赖错误或连接凭据。
@@ -468,15 +544,15 @@ panic 返回通用 500。外部响应不包含依赖错误或连接凭据。
 
 ### 配置
 
-| 环境变量 | 默认值 | 用途与约束 |
-| --- | --- | --- |
-| `DATABASE_URL` | 必填 | 带主机的 `postgres://` 或 `postgresql://` URL；应用和迁移进程都需要 |
-| `HTTP_ADDR` | `:8080` | 应用监听地址，必须为 `host:port`，端口范围 1–65535 |
-| `STARTUP_TIMEOUT` | `5s` | 应用首次数据库连接与就绪检查的期限 |
-| `READY_TIMEOUT` | `1s` | 每次就绪检查的期限，同时受请求取消约束 |
-| `SHUTDOWN_TIMEOUT` | `10s` | HTTP 优雅关闭期限 |
-| `MIGRATION_TIMEOUT` | `1m` | 单次迁移命令的总期限 |
-| `GIN_MODE` | Gin 默认值 | Docker 和 `make run` 设置为 `release` |
+| 环境变量            | 默认值     | 用途与约束                                                          |
+| ------------------- | ---------- | ------------------------------------------------------------------- |
+| `DATABASE_URL`      | 必填       | 带主机的 `postgres://` 或 `postgresql://` URL；应用和迁移进程都需要 |
+| `HTTP_ADDR`         | `:8080`    | 应用监听地址，必须为 `host:port`，端口范围 1–65535                  |
+| `STARTUP_TIMEOUT`   | `5s`       | 应用首次数据库连接与就绪检查的期限                                  |
+| `READY_TIMEOUT`     | `1s`       | 每次就绪检查的期限，同时受请求取消约束                              |
+| `SHUTDOWN_TIMEOUT`  | `10s`      | HTTP 优雅关闭期限                                                   |
+| `MIGRATION_TIMEOUT` | `1m`       | 单次迁移命令的总期限                                                |
+| `GIN_MODE`          | Gin 默认值 | Docker 和 `make run` 设置为 `release`                               |
 
 期限使用正数 Go duration，例如 `500ms`、`5s`、`1m`；空值、零和负值无效。
 驱动连接超时固定为 5 秒，并受调用方 context 的更短期限约束。
@@ -485,7 +561,7 @@ panic 返回通用 500。外部响应不包含依赖错误或连接凭据。
 
 goose SQL 迁移是 schema 的唯一权威来源，放在 `internal/db/migrations`；
 查询放在 `internal/db/queries`，sqlc 输出位于 `internal/db/internal/sqlc`，仅供 db 使用。
-当前没有业务 schema 或 SQL 迁移；迁移命令仍会验证数据库连接，然后成功报告没有待执行迁移。
+该提交时没有业务 schema 或 SQL 迁移；迁移命令仍会验证数据库连接，然后成功报告没有待执行迁移。
 
 配置 `DATABASE_URL` 后使用：
 

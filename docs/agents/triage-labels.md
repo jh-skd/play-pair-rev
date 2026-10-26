@@ -1,12 +1,15 @@
 # Triage Labels
 
-| Canonical role | Repository label | Meaning |
-| --- | --- | --- |
-| `needs-triage` | `needs-triage` | A maintainer still needs to evaluate the issue. |
-| `needs-info` | `needs-info` | The issue is waiting for information. |
-| `ready-for-agent` | `ready-for-agent` | Fully specified and ready for an agent. |
-| `ready-for-human` | `ready-for-human` | Requires human implementation. |
-| `wontfix` | `wontfix` | Will not be actioned. |
+Before applying a label, read the repository's current labels:
 
-Existing labels keep their current meaning. Apply the repository label that matches
-the canonical role rather than creating workflow-specific synonyms.
+```sh
+gh label list --limit 100 --json name,description
+```
+
+Use existing labels with their current meaning. The repository provides
+`ready-for-agent` for fully specified agent work and `wontfix` for work that will
+not be actioned.
+
+For any triage role with no matching repository label, record the state and next
+action in the issue body or comment. Canonical role names are not evidence that a
+same-name repository label exists.

@@ -4,14 +4,15 @@
 
 Play Pair 是面向多人休闲出行的 AI 规划助手。后端 API 提供账号、点子项目、AI 讨论、
 草稿与假设确认、不可变 V1 发布，以及邀请加入、成员访问、当前共享计划共同编辑与历史快照查询。
-M1 真实供应商联调与 M2 前端联调、产品验收仍待收尾。Web 前端位于同级的
+M1 模型输出异常的恢复与真实供应商验收、M2 前端联调和产品验收仍待收尾。Web 前端位于同级的
 `play-pair-rev-frontend` 仓库，通过 `make dev` 与后端同时运行。
 
 项目使用单一 Go module：`cmd` 提供进程入口，`internal/app` 负责能力装配与资源生命周期，
 `internal/api` 隔离 Gin，`internal/db` 隔离 PostgreSQL 驱动、sqlc 和 goose。
-`user`、`trip`、`plan`、`planning`、`collaboration`、`sharedplan` 承担业务，
-`providers` 接入 DeepSeek 模型与搜索 API,模块通过消费者声明的最小接口连接；业务不依赖 api、db,
-api 与 db 不互相依赖。goose SQL 迁移是数据库结构的权威来源，sqlc 生成代码仅供 db 使用。
+`user`、`trip`、`plan`、`planning`、`collaboration`、`sharedplan`、`admin`、`registration`、
+`usage`、`pow`、`geo` 承担业务，`providers` 接入 DeepSeek 模型、搜索和高德服务。
+模块通过消费者声明的最小接口连接；业务不依赖 api、db，api 与 db 不互相依赖。
+goose SQL 迁移是数据库结构的权威来源，sqlc 生成代码仅供 db 使用。
 `api/openapi.yaml` 是 HTTP 契约的唯一权威来源；后端只生成实际使用的 Go DTO，前端从固定
 commit 的契约快照生成 TypeScript 类型。
 
@@ -32,10 +33,15 @@ Compose 依次等待 PostgreSQL 可用、独立迁移进程完成和应用就绪
 make down
 ```
 
-本机运行 Go 服务前，先从模板创建未跟踪的本地配置：
+首次本机运行 Go 服务前，从模板创建未跟踪的本地配置；已有 `.env` 时沿用现有文件：
 
 ```sh
 cp .env.example .env
+```
+
+在 `.env` 填写 `DEEPSEEK_API_KEY` 后，加载配置并启动：
+
+```sh
 set -a; . ./.env; set +a
 make db-up
 export DATABASE_URL="$TEST_DATABASE_URL"
@@ -75,16 +81,19 @@ ADMIN_EMAIL=member@example.com ADMIN_ACTOR=bootstrap \
   docker compose --profile admin run --rm admin
 ```
 
-完成首个管理员初始化后，用户注册从 `POST /users` 开始，请求必须携带管理员发放的一次性 `registration_code`；完整 API 流程见 [M1 使用说明](CHANGELOG.md#ab88dc7--m1-后端-api-与供应商接入)。
+完成首个管理员初始化后，由管理员发放一次性注册码。用户先获取并求解注册 PoW 挑战，
+再携带 `email`、`password`、`registration_code` 和 `pow` 调用 `POST /users`。
+账号、AI 规划与多人协作的当前流程见 [当前使用说明](CHANGELOG.md#当前使用说明)。
 
 ### 完整网站本地联调
 
-需要同级 clone 前端仓库并预先安装其锁定依赖，同时准备 PostgreSQL、迁移和已填入供应商
-密钥的 `.env`：
+需要同级 clone 前端仓库并预先安装其锁定依赖，同时按前面的步骤创建并填写 `.env`：
 
 ```sh
 git clone https://github.com/Jason-skd/play-pair-rev-frontend.git ../play-pair-rev-frontend
 pnpm --dir ../play-pair-rev-frontend install --frozen-lockfile
+set -a; . ./.env; set +a
+export DATABASE_URL="${DATABASE_URL:-$TEST_DATABASE_URL}"
 make db-up
 make migrate
 make dev
@@ -121,7 +130,7 @@ chmod 600 .env.production
 
 `.env.production` 只保存数据库密码、DeepSeek 密钥和运行参数。镜像发布状态由部署脚本
 写入 `.env.release`。稳定 tag 构建、self-hosted runner 初始化、首次部署和回滚步骤见
-[生产部署说明](CHANGELOG.md#未发布--生产单机部署)。
+[生产部署说明](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)。
 
 ```sh
 ./deploy/production/deploy.sh \
@@ -131,7 +140,7 @@ chmod 600 .env.production
 
 默认只监听 `127.0.0.1:8081`，供 Cloudflare Tunnel 回源。管理员初始化、Cloudflare 路由、
 备份恢复以及自动和手动回滚的边界见
-[生产部署说明](CHANGELOG.md#未发布--生产单机部署)。
+[生产部署说明](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)。
 
 ## 开发验证
 
@@ -150,8 +159,8 @@ OpenAPI 生成同步、路由契约、sqlc 生成同步及真实 PostgreSQL 集�
 
 ## 文档索引
 
-- [CHANGELOG.md](CHANGELOG.md)：版本变化、配置与运行细节。
+- [CHANGELOG.md](CHANGELOG.md)：[当前使用说明](CHANGELOG.md#当前使用说明)、版本变化、配置与运行细节。
 - [ROADMAP.md](ROADMAP.md)：产品目标、里程碑与验收要求。
 - [迁移源说明](internal/db/migrations/README.md)：数据库结构与迁移源的维护方式。
-- [项目框架说明](<docs/Play Pair_1.0_模块化框架说明.docx>)：产品框架原始资料。
+- [项目框架说明](<docs/Play Pair_1.0_模块化框架说明.docx>)：产品框架原始资料，旧模块编号与当前路线图的映射见 ROADMAP。
 - [AGENTS.md](AGENTS.md)：仓库工程治理。
