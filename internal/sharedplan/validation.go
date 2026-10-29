@@ -13,7 +13,7 @@ type SaveInput struct {
 	Confirmed []string
 }
 
-func validatePlan(draft plan.Draft, confirmed []string) error {
+func ValidateCandidatePlan(draft plan.Draft, confirmed []string) error {
 	if len(draft.Problems()) != 0 {
 		return fault.Invalid
 	}
@@ -42,9 +42,9 @@ func validatePlan(draft plan.Draft, confirmed []string) error {
 	return nil
 }
 
-// validateExistingConstraints runs after the candidate passes validatePlan.
+// ValidateExistingConstraints runs after the candidate passes ValidateCandidatePlan.
 // Both plans therefore contain valid dates and internally consistent budgets.
-func validateExistingConstraints(current, candidate plan.Draft) error {
+func ValidateExistingConstraints(current, candidate plan.Draft) error {
 	old := current.Constraints
 	next := candidate.Constraints
 

@@ -38,6 +38,27 @@ WHERE sqlc.arg(before_revision)::bigint = 0 OR revision < sqlc.arg(before_revisi
 ORDER BY revision DESC
 LIMIT sqlc.arg(page_limit)::integer;
 
+-- name: GetSharedPlanSnapshotByRevision :one
+SELECT r.trip_id, r.revision, r.payload, r.editor_id, r.created_at
+FROM trip_plan_revisions AS r
+WHERE r.trip_id = sqlc.arg(trip_id)
+  AND r.revision = sqlc.arg(target_revision)
+UNION ALL
+SELECT v.trip_id,
+       COALESCE(
+           (SELECT min(r2.revision) - 1 FROM trip_plan_revisions AS r2 WHERE r2.trip_id = v.trip_id),
+           t.revision
+       )::bigint AS revision,
+       v.payload, v.publisher_id AS editor_id, v.published_at AS created_at
+FROM plan_versions AS v
+JOIN trips AS t ON t.id = v.trip_id
+WHERE v.trip_id = sqlc.arg(trip_id)
+  AND COALESCE(
+      (SELECT min(r3.revision) - 1 FROM trip_plan_revisions AS r3 WHERE r3.trip_id = v.trip_id),
+      t.revision
+  ) = sqlc.arg(target_revision)
+LIMIT 1;
+
 -- name: GetLatestSharedPlanRevision :one
 SELECT *
 FROM trip_plan_revisions

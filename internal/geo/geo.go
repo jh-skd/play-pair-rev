@@ -40,6 +40,7 @@ type Route struct {
 
 type Provider interface {
 	Search(context.Context, string, string) ([]Place, error)
+	Place(context.Context, string) (Place, error)
 	Walk(context.Context, Coordinate, Coordinate) (Route, error)
 }
 
@@ -56,6 +57,17 @@ func (service *Service) Search(ctx context.Context, query, city string) ([]Place
 		return nil, fault.Unavailable
 	}
 	return service.provider.Search(ctx, query, city)
+}
+
+func (service *Service) Place(ctx context.Context, id string) (Place, error) {
+	id = strings.TrimSpace(id)
+	if id == "" || utf8.RuneCountInString(id) > 128 {
+		return Place{}, fault.Invalid
+	}
+	if service.provider == nil {
+		return Place{}, fault.Unavailable
+	}
+	return service.provider.Place(ctx, id)
 }
 
 func (service *Service) Walk(ctx context.Context, origin, destination Coordinate) (Route, error) {

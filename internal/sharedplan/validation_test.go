@@ -86,7 +86,7 @@ func TestValidatePlan(t *testing.T) {
 				tt.change(&draft)
 			}
 
-			err := validatePlan(draft, tt.confirmed)
+			err := ValidateCandidatePlan(draft, tt.confirmed)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("expected %v, got %v", tt.want, err)
 			}
@@ -224,11 +224,11 @@ func TestValidateExistingConstraints(t *testing.T) {
 				tt.change(&candidate)
 			}
 
-			if err := validatePlan(candidate, []string{"budget"}); err != nil {
+			if err := ValidateCandidatePlan(candidate, []string{"budget"}); err != nil {
 				t.Fatalf("candidate must pass its own validation: %v", err)
 			}
 
-			err := validateExistingConstraints(current, candidate)
+			err := ValidateExistingConstraints(current, candidate)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("expected %v, got %v", tt.want, err)
 			}

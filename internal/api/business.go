@@ -298,5 +298,6 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 	registerGeo(private, deps)
 	registerCollaboration(private, deps)
 	registerSharedPlans(private, deps)
+	registerNegotiation(private, deps)
 }
 func owner(c *gin.Context) string { return c.MustGet("user").(user.User).ID }

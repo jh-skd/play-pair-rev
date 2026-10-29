@@ -200,7 +200,7 @@ func TestProductionMigrationsRoundTripIntegration(t *testing.T) {
 	run("up")
 	checkTables(true)
 
-	for i := 0; i < 9; i++ {
+	for i := 0; i < 10; i++ {
 		run("down")
 	}
 	checkTables(false)

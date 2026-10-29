@@ -106,6 +106,38 @@ func (provider *Amap) Search(ctx context.Context, query, city string) ([]geo.Pla
 	return places, nil
 }
 
+func (provider *Amap) Place(ctx context.Context, id string) (geo.Place, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return geo.Place{}, fault.Invalid
+	}
+	params := url.Values{"id": {id}, "extensions": {"base"}}
+	var result struct {
+		Places []struct {
+			ID       string          `json:"id"`
+			Name     string          `json:"name"`
+			Address  json.RawMessage `json:"address"`
+			Location string          `json:"location"`
+		} `json:"pois"`
+	}
+	if err := provider.request(ctx, "/v3/place/detail", params, &result); err != nil {
+		return geo.Place{}, err
+	}
+	if len(result.Places) == 0 {
+		return geo.Place{}, fault.NotFound
+	}
+	candidate := result.Places[0]
+	point, err := coordinates(candidate.Location)
+	if err != nil || candidate.ID != id || candidate.Name == "" {
+		return geo.Place{}, fault.Unavailable
+	}
+	var address string
+	_ = json.Unmarshal(candidate.Address, &address)
+	return geo.Place{
+		ID: candidate.ID, Name: candidate.Name, Address: address, Coordinate: point, Source: "amap",
+	}, nil
+}
+
 func location(point geo.Coordinate) string {
 	return strconv.FormatFloat(point.Longitude, 'f', 6, 64) + "," + strconv.FormatFloat(point.Latitude, 'f', 6, 64)
 }

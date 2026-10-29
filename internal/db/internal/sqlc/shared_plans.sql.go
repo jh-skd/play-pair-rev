@@ -95,6 +95,46 @@ func (q *Queries) GetLatestSharedPlanRevision(ctx context.Context, tripID string
 	return i, err
 }
 
+const getSharedPlanSnapshotByRevision = `-- name: GetSharedPlanSnapshotByRevision :one
+SELECT r.trip_id, r.revision, r.payload, r.editor_id, r.created_at
+FROM trip_plan_revisions AS r
+WHERE r.trip_id = $1
+  AND r.revision = $2
+UNION ALL
+SELECT v.trip_id,
+       COALESCE(
+           (SELECT min(r2.revision) - 1 FROM trip_plan_revisions AS r2 WHERE r2.trip_id = v.trip_id),
+           t.revision
+       )::bigint AS revision,
+       v.payload, v.publisher_id AS editor_id, v.published_at AS created_at
+FROM plan_versions AS v
+JOIN trips AS t ON t.id = v.trip_id
+WHERE v.trip_id = $1
+  AND COALESCE(
+      (SELECT min(r3.revision) - 1 FROM trip_plan_revisions AS r3 WHERE r3.trip_id = v.trip_id),
+      t.revision
+  ) = $2
+LIMIT 1
+`
+
+type GetSharedPlanSnapshotByRevisionParams struct {
+	TripID         string
+	TargetRevision int64
+}
+
+func (q *Queries) GetSharedPlanSnapshotByRevision(ctx context.Context, arg GetSharedPlanSnapshotByRevisionParams) (TripPlanRevision, error) {
+	row := q.db.QueryRow(ctx, getSharedPlanSnapshotByRevision, arg.TripID, arg.TargetRevision)
+	var i TripPlanRevision
+	err := row.Scan(
+		&i.TripID,
+		&i.Revision,
+		&i.Payload,
+		&i.EditorID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getSharedPlanTrip = `-- name: GetSharedPlanTrip :one
 SELECT t.id, t.owner_id, t.idea, t.revision, t.created_at, t.updated_at, t.planning_state
 FROM trips AS t

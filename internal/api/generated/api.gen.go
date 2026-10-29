@@ -18,6 +18,27 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AICallStatus.
+const (
+	AICallStatusFailed    AICallStatus = "failed"
+	AICallStatusPending   AICallStatus = "pending"
+	AICallStatusSucceeded AICallStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the AICallStatus enum.
+func (e AICallStatus) Valid() bool {
+	switch e {
+	case AICallStatusFailed:
+		return true
+	case AICallStatusPending:
+		return true
+	case AICallStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AIConfigPowMode.
 const (
 	AIConfigPowModeAllAi            AIConfigPowMode = "all_ai"
@@ -39,8 +60,93 @@ func (e AIConfigPowMode) Valid() bool {
 	}
 }
 
+// Defines values for CandidateStatus.
+const (
+	CandidateStatusRejected  CandidateStatus = "rejected"
+	CandidateStatusResolved  CandidateStatus = "resolved"
+	CandidateStatusSuggested CandidateStatus = "suggested"
+)
+
+// Valid indicates whether the value is a known member of the CandidateStatus enum.
+func (e CandidateStatus) Valid() bool {
+	switch e {
+	case CandidateStatusRejected:
+		return true
+	case CandidateStatusResolved:
+		return true
+	case CandidateStatusSuggested:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiscussionAITask.
+const (
+	Answer        DiscussionAITask = "answer"
+	ExtractPlaces DiscussionAITask = "extract_places"
+	Recommend     DiscussionAITask = "recommend"
+	Summary       DiscussionAITask = "summary"
+)
+
+// Valid indicates whether the value is a known member of the DiscussionAITask enum.
+func (e DiscussionAITask) Valid() bool {
+	switch e {
+	case Answer:
+		return true
+	case ExtractPlaces:
+		return true
+	case Recommend:
+		return true
+	case Summary:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiscussionMessageRole.
+const (
+	DiscussionMessageRoleAi     DiscussionMessageRole = "ai"
+	DiscussionMessageRoleMember DiscussionMessageRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the DiscussionMessageRole enum.
+func (e DiscussionMessageRole) Valid() bool {
+	switch e {
+	case DiscussionMessageRoleAi:
+		return true
+	case DiscussionMessageRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiscussionReferenceType.
+const (
+	DiscussionReferenceTypeCandidate DiscussionReferenceType = "candidate"
+	DiscussionReferenceTypeProposal  DiscussionReferenceType = "proposal"
+	DiscussionReferenceTypeRevision  DiscussionReferenceType = "revision"
+)
+
+// Valid indicates whether the value is a known member of the DiscussionReferenceType enum.
+func (e DiscussionReferenceType) Valid() bool {
+	switch e {
+	case DiscussionReferenceTypeCandidate:
+		return true
+	case DiscussionReferenceTypeProposal:
+		return true
+	case DiscussionReferenceTypeRevision:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrorResponseError.
 const (
+	ErrorResponseErrorAiDisabled            ErrorResponseError = "ai_disabled"
 	ErrorResponseErrorConflict              ErrorResponseError = "conflict"
 	ErrorResponseErrorDependencyUnavailable ErrorResponseError = "dependency_unavailable"
 	ErrorResponseErrorForbidden             ErrorResponseError = "forbidden"
@@ -51,6 +157,7 @@ const (
 	ErrorResponseErrorNotFound              ErrorResponseError = "not_found"
 	ErrorResponseErrorPowInvalid            ErrorResponseError = "pow_invalid"
 	ErrorResponseErrorPowRequired           ErrorResponseError = "pow_required"
+	ErrorResponseErrorQuotaExceeded         ErrorResponseError = "quota_exceeded"
 	ErrorResponseErrorRateLimited           ErrorResponseError = "rate_limited"
 	ErrorResponseErrorRequestTooLarge       ErrorResponseError = "request_too_large"
 	ErrorResponseErrorUnauthenticated       ErrorResponseError = "unauthenticated"
@@ -60,6 +167,8 @@ const (
 // Valid indicates whether the value is a known member of the ErrorResponseError enum.
 func (e ErrorResponseError) Valid() bool {
 	switch e {
+	case ErrorResponseErrorAiDisabled:
+		return true
 	case ErrorResponseErrorConflict:
 		return true
 	case ErrorResponseErrorDependencyUnavailable:
@@ -79,6 +188,8 @@ func (e ErrorResponseError) Valid() bool {
 	case ErrorResponseErrorPowInvalid:
 		return true
 	case ErrorResponseErrorPowRequired:
+		return true
+	case ErrorResponseErrorQuotaExceeded:
 		return true
 	case ErrorResponseErrorRateLimited:
 		return true
@@ -102,6 +213,66 @@ const (
 func (e HealthStatus) Valid() bool {
 	switch e {
 	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MemberConstraintKind.
+const (
+	EarliestDate        MemberConstraintKind = "earliest_date"
+	LatestDate          MemberConstraintKind = "latest_date"
+	MaxBudgetMinor      MemberConstraintKind = "max_budget_minor"
+	RequiredDestination MemberConstraintKind = "required_destination"
+)
+
+// Valid indicates whether the value is a known member of the MemberConstraintKind enum.
+func (e MemberConstraintKind) Valid() bool {
+	switch e {
+	case EarliestDate:
+		return true
+	case LatestDate:
+		return true
+	case MaxBudgetMinor:
+		return true
+	case RequiredDestination:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MemberRequirementStatus.
+const (
+	MemberRequirementStatusActive    MemberRequirementStatus = "active"
+	MemberRequirementStatusWithdrawn MemberRequirementStatus = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the MemberRequirementStatus enum.
+func (e MemberRequirementStatus) Valid() bool {
+	switch e {
+	case MemberRequirementStatusActive:
+		return true
+	case MemberRequirementStatusWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MemberRequirementStrength.
+const (
+	Hard MemberRequirementStrength = "hard"
+	Soft MemberRequirementStrength = "soft"
+)
+
+// Valid indicates whether the value is a known member of the MemberRequirementStrength enum.
+func (e MemberRequirementStrength) Valid() bool {
+	switch e {
+	case Hard:
+		return true
+	case Soft:
 		return true
 	default:
 		return false
@@ -132,6 +303,48 @@ const (
 func (e PlaceSource) Valid() bool {
 	switch e {
 	case PlaceSourceAmap:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PlanProposalSource.
+const (
+	PlanProposalSourceAi     PlanProposalSource = "ai"
+	PlanProposalSourceMember PlanProposalSource = "member"
+)
+
+// Valid indicates whether the value is a known member of the PlanProposalSource enum.
+func (e PlanProposalSource) Valid() bool {
+	switch e {
+	case PlanProposalSourceAi:
+		return true
+	case PlanProposalSourceMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PlanProposalStatus.
+const (
+	PlanProposalStatusApplied              PlanProposalStatus = "applied"
+	PlanProposalStatusAwaitingConfirmation PlanProposalStatus = "awaiting_confirmation"
+	PlanProposalStatusPending              PlanProposalStatus = "pending"
+	PlanProposalStatusWithdrawn            PlanProposalStatus = "withdrawn"
+)
+
+// Valid indicates whether the value is a known member of the PlanProposalStatus enum.
+func (e PlanProposalStatus) Valid() bool {
+	switch e {
+	case PlanProposalStatusApplied:
+		return true
+	case PlanProposalStatusAwaitingConfirmation:
+		return true
+	case PlanProposalStatusPending:
+		return true
+	case PlanProposalStatusWithdrawn:
 		return true
 	default:
 		return false
@@ -192,6 +405,45 @@ func (e PoWChallengeRequestPurpose) Valid() bool {
 	}
 }
 
+// Defines values for PositionStance.
+const (
+	Oppose   PositionStance = "oppose"
+	Support  PositionStance = "support"
+	Withdraw PositionStance = "withdraw"
+)
+
+// Valid indicates whether the value is a known member of the PositionStance enum.
+func (e PositionStance) Valid() bool {
+	switch e {
+	case Oppose:
+		return true
+	case Support:
+		return true
+	case Withdraw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PositionTargetType.
+const (
+	PositionTargetTypeCandidate PositionTargetType = "candidate"
+	PositionTargetTypeProposal  PositionTargetType = "proposal"
+)
+
+// Valid indicates whether the value is a known member of the PositionTargetType enum.
+func (e PositionTargetType) Valid() bool {
+	switch e {
+	case PositionTargetTypeCandidate:
+		return true
+	case PositionTargetTypeProposal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublishedPlanNumber.
 const (
 	N1 PublishedPlanNumber = 1
@@ -243,6 +495,24 @@ func (e RegistrationCodeState) Valid() bool {
 	}
 }
 
+// Defines values for ResolveCandidateOutcome.
+const (
+	ResolveCandidateOutcomeRejected ResolveCandidateOutcome = "rejected"
+	ResolveCandidateOutcomeResolved ResolveCandidateOutcome = "resolved"
+)
+
+// Valid indicates whether the value is a known member of the ResolveCandidateOutcome enum.
+func (e ResolveCandidateOutcome) Valid() bool {
+	switch e {
+	case ResolveCandidateOutcomeRejected:
+		return true
+	case ResolveCandidateOutcomeResolved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for UpdateAIConfigRequestPowMode.
 const (
 	UpdateAIConfigRequestPowModeAllAi            UpdateAIConfigRequestPowMode = "all_ai"
@@ -266,16 +536,37 @@ func (e UpdateAIConfigRequestPowMode) Valid() bool {
 
 // Defines values for UserRole.
 const (
-	Admin  UserRole = "admin"
-	Member UserRole = "member"
+	UserRoleAdmin  UserRole = "admin"
+	UserRoleMember UserRole = "member"
 )
 
 // Valid indicates whether the value is a known member of the UserRole enum.
 func (e UserRole) Valid() bool {
 	switch e {
-	case Admin:
+	case UserRoleAdmin:
 		return true
-	case Member:
+	case UserRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VersionDifferenceChange.
+const (
+	Added   VersionDifferenceChange = "added"
+	Changed VersionDifferenceChange = "changed"
+	Removed VersionDifferenceChange = "removed"
+)
+
+// Valid indicates whether the value is a known member of the VersionDifferenceChange enum.
+func (e VersionDifferenceChange) Valid() bool {
+	switch e {
+	case Added:
+		return true
+	case Changed:
+		return true
+	case Removed:
 		return true
 	default:
 		return false
@@ -312,6 +603,22 @@ func (e WalkingRouteSource) Valid() bool {
 	}
 }
 
+// AICall defines model for AICall.
+type AICall struct {
+	CompletedAt     *time.Time       `json:"completed_at,omitempty"`
+	CreatedAt       time.Time        `json:"created_at"`
+	FailureCode     *string          `json:"failure_code,omitempty"`
+	Id              string           `json:"id"`
+	PromptMessageId *string          `json:"prompt_message_id,omitempty"`
+	ReplyMessageId  *string          `json:"reply_message_id,omitempty"`
+	RequesterId     string           `json:"requester_id"`
+	Status          AICallStatus     `json:"status"`
+	Task            DiscussionAITask `json:"task"`
+}
+
+// AICallStatus defines model for AICallStatus.
+type AICallStatus string
+
 // AIConfig defines model for AIConfig.
 type AIConfig struct {
 	AccountDaily      int             `json:"account_daily"`
@@ -347,10 +654,44 @@ type AdminAuditList struct {
 	Events []AdminAuditEvent `json:"events"`
 }
 
+// ApplyPlanProposalRequest defines model for ApplyPlanProposalRequest.
+type ApplyPlanProposalRequest struct {
+	Revision int64 `json:"revision"`
+}
+
+// CandidateStatus defines model for CandidateStatus.
+type CandidateStatus string
+
 // ConfirmAssumptionsRequest defines model for ConfirmAssumptionsRequest.
 type ConfirmAssumptionsRequest struct {
 	AssumptionIds []string `json:"assumption_ids"`
 	Revision      int64    `json:"revision"`
+}
+
+// CreateCandidateRequest defines model for CreateCandidateRequest.
+type CreateCandidateRequest struct {
+	Name             string   `json:"name"`
+	SourceMessageIds []string `json:"source_message_ids"`
+}
+
+// CreateDiscussionMessageRequest defines model for CreateDiscussionMessageRequest.
+type CreateDiscussionMessageRequest struct {
+	Content       string                   `json:"content"`
+	ReferenceId   *string                  `json:"reference_id,omitempty"`
+	ReferenceType *DiscussionReferenceType `json:"reference_type,omitempty"`
+}
+
+// CreatePlanProposalRequest defines model for CreatePlanProposalRequest.
+type CreatePlanProposalRequest struct {
+	ConfirmedAssumptions []string  `json:"confirmed_assumptions"`
+	Plan                 PlanDraft `json:"plan"`
+}
+
+// CreateRequirementRequest defines model for CreateRequirementRequest.
+type CreateRequirementRequest struct {
+	Constraint *MemberConstraint         `json:"constraint,omitempty"`
+	Strength   MemberRequirementStrength `json:"strength"`
+	Text       string                    `json:"text"`
 }
 
 // CreateTripRequest defines model for CreateTripRequest.
@@ -376,6 +717,39 @@ type DiscussRequest struct {
 	Revision int64     `json:"revision"`
 }
 
+// DiscussionAIRequest defines model for DiscussionAIRequest.
+type DiscussionAIRequest struct {
+	Pow    *PoWProof        `json:"pow,omitempty"`
+	Prompt string           `json:"prompt"`
+	Task   DiscussionAITask `json:"task"`
+}
+
+// DiscussionAITask defines model for DiscussionAITask.
+type DiscussionAITask string
+
+// DiscussionMessage defines model for DiscussionMessage.
+type DiscussionMessage struct {
+	AuthorId      *string                  `json:"author_id,omitempty"`
+	Content       string                   `json:"content"`
+	CreatedAt     time.Time                `json:"created_at"`
+	Id            string                   `json:"id"`
+	ReferenceId   *string                  `json:"reference_id,omitempty"`
+	ReferenceType *DiscussionReferenceType `json:"reference_type,omitempty"`
+	Role          DiscussionMessageRole    `json:"role"`
+	Sequence      int64                    `json:"sequence"`
+}
+
+// DiscussionMessageList defines model for DiscussionMessageList.
+type DiscussionMessageList struct {
+	Messages []DiscussionMessage `json:"messages"`
+}
+
+// DiscussionMessageRole defines model for DiscussionMessageRole.
+type DiscussionMessageRole string
+
+// DiscussionReferenceType defines model for DiscussionReferenceType.
+type DiscussionReferenceType string
+
 // EmptyRequest defines model for EmptyRequest.
 type EmptyRequest = map[string]interface{}
 
@@ -389,8 +763,8 @@ type ErrorResponseError string
 
 // GeoCoordinate GCJ-02 longitude and latitude returned by Amap; not WGS84 or screen coordinates.
 type GeoCoordinate struct {
-	Latitude  float32 `json:"latitude"`
-	Longitude float32 `json:"longitude"`
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
 }
 
 // Health defines model for Health.
@@ -412,6 +786,67 @@ type InvitationPreview struct {
 type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+// MemberConstraint defines model for MemberConstraint.
+type MemberConstraint struct {
+	AmountMinor *int64               `json:"amount_minor,omitempty"`
+	Kind        MemberConstraintKind `json:"kind"`
+	Value       *string              `json:"value,omitempty"`
+}
+
+// MemberConstraintKind defines model for MemberConstraintKind.
+type MemberConstraintKind string
+
+// MemberPosition defines model for MemberPosition.
+type MemberPosition struct {
+	MemberId   string             `json:"member_id"`
+	Stance     PositionStance     `json:"stance"`
+	TargetId   string             `json:"target_id"`
+	TargetType PositionTargetType `json:"target_type"`
+	UpdatedAt  time.Time          `json:"updated_at"`
+}
+
+// MemberRequirement defines model for MemberRequirement.
+type MemberRequirement struct {
+	Constraint  *MemberConstraint         `json:"constraint,omitempty"`
+	CreatedAt   time.Time                 `json:"created_at"`
+	Id          string                    `json:"id"`
+	MemberId    string                    `json:"member_id"`
+	Status      MemberRequirementStatus   `json:"status"`
+	Strength    MemberRequirementStrength `json:"strength"`
+	Text        string                    `json:"text"`
+	WithdrawnAt *time.Time                `json:"withdrawn_at,omitempty"`
+}
+
+// MemberRequirementStatus defines model for MemberRequirementStatus.
+type MemberRequirementStatus string
+
+// MemberRequirementStrength defines model for MemberRequirementStrength.
+type MemberRequirementStrength string
+
+// MemberSummary defines model for MemberSummary.
+type MemberSummary struct {
+	IsSelf bool   `json:"is_self"`
+	UserId string `json:"user_id"`
+}
+
+// NegotiationSnapshot defines model for NegotiationSnapshot.
+type NegotiationSnapshot struct {
+	AiCalls           []AICall                `json:"ai_calls"`
+	Candidates        []PlaceCandidate        `json:"candidates"`
+	CurrentPlan       PlanDraft               `json:"current_plan"`
+	CurrentRevision   int64                   `json:"current_revision"`
+	Cursor            int64                   `json:"cursor"`
+	Members           []MemberSummary         `json:"members"`
+	Messages          []DiscussionMessage     `json:"messages"`
+	PlanBlocked       bool                    `json:"plan_blocked"`
+	PositionSummaries []TargetPositionSummary `json:"position_summaries"`
+	Positions         []MemberPosition        `json:"positions"`
+	Problems          []string                `json:"problems"`
+	Proposals         []PlanProposal          `json:"proposals"`
+	Requirements      []MemberRequirement     `json:"requirements"`
+	TripId            string                  `json:"trip_id"`
 }
 
 // NotReady defines model for NotReady.
@@ -436,6 +871,20 @@ type Place struct {
 // PlaceSource defines model for Place.Source.
 type PlaceSource string
 
+// PlaceCandidate defines model for PlaceCandidate.
+type PlaceCandidate struct {
+	CreatedAt        time.Time       `json:"created_at"`
+	CreatedBy        string          `json:"created_by"`
+	Id               string          `json:"id"`
+	Name             string          `json:"name"`
+	Place            *Place          `json:"place,omitempty"`
+	Reason           *string         `json:"reason,omitempty"`
+	ResolvedAt       *time.Time      `json:"resolved_at,omitempty"`
+	ResolvedBy       *string         `json:"resolved_by,omitempty"`
+	SourceMessageIds []string        `json:"source_message_ids"`
+	Status           CandidateStatus `json:"status"`
+}
+
 // PlaceList defines model for PlaceList.
 type PlaceList struct {
 	Places []Place `json:"places"`
@@ -448,6 +897,12 @@ type PlanActivity struct {
 	Location    string    `json:"location"`
 	Start       time.Time `json:"start"`
 	Transport   string    `json:"transport"`
+}
+
+// PlanAssistantRequest defines model for PlanAssistantRequest.
+type PlanAssistantRequest struct {
+	Instruction string    `json:"instruction"`
+	Pow         *PoWProof `json:"pow,omitempty"`
 }
 
 // PlanAssumption defines model for PlanAssumption.
@@ -504,6 +959,26 @@ type PlanFact struct {
 	Pending    bool     `json:"pending"`
 	SourceUrls []string `json:"source_urls"`
 }
+
+// PlanProposal defines model for PlanProposal.
+type PlanProposal struct {
+	AppliedRevision      *int64             `json:"applied_revision,omitempty"`
+	AuthorId             string             `json:"author_id"`
+	ConfirmedAssumptions []string           `json:"confirmed_assumptions"`
+	CreatedAt            time.Time          `json:"created_at"`
+	Id                   string             `json:"id"`
+	Plan                 PlanDraft          `json:"plan"`
+	Problems             []string           `json:"problems"`
+	Source               PlanProposalSource `json:"source"`
+	Status               PlanProposalStatus `json:"status"`
+	UpdatedAt            time.Time          `json:"updated_at"`
+}
+
+// PlanProposalSource defines model for PlanProposalSource.
+type PlanProposalSource string
+
+// PlanProposalStatus defines model for PlanProposalStatus.
+type PlanProposalStatus string
 
 // PlanSource defines model for PlanSource.
 type PlanSource struct {
@@ -571,6 +1046,12 @@ type PoWProof struct {
 	Solution string `json:"solution"`
 }
 
+// PositionStance defines model for PositionStance.
+type PositionStance string
+
+// PositionTargetType defines model for PositionTargetType.
+type PositionTargetType string
+
 // PublishPlanRequest defines model for PublishPlanRequest.
 type PublishPlanRequest struct {
 	Revision int64 `json:"revision"`
@@ -633,6 +1114,22 @@ type RegistrationCodeList struct {
 // RegistrationCodeState defines model for RegistrationCodeState.
 type RegistrationCodeState string
 
+// ResolveCandidateOutcome defines model for ResolveCandidateOutcome.
+type ResolveCandidateOutcome string
+
+// ResolveCandidateRequest defines model for ResolveCandidateRequest.
+type ResolveCandidateRequest struct {
+	Outcome ResolveCandidateOutcome `json:"outcome"`
+	PlaceId *string                 `json:"place_id,omitempty"`
+	Reason  *string                 `json:"reason,omitempty"`
+}
+
+// RevertSharedPlanRequest defines model for RevertSharedPlanRequest.
+type RevertSharedPlanRequest struct {
+	Revision       int64 `json:"revision"`
+	TargetRevision int64 `json:"target_revision"`
+}
+
 // SaveSharedPlanRequest defines model for SaveSharedPlanRequest.
 type SaveSharedPlanRequest struct {
 	ConfirmedAssumptions []string  `json:"confirmed_assumptions"`
@@ -645,6 +1142,13 @@ type Session struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	Token     string    `json:"token"`
 	User      User      `json:"user"`
+}
+
+// SetPositionRequest defines model for SetPositionRequest.
+type SetPositionRequest struct {
+	Stance     PositionStance     `json:"stance"`
+	TargetId   string             `json:"target_id"`
+	TargetType PositionTargetType `json:"target_type"`
 }
 
 // SharedPlan defines model for SharedPlan.
@@ -660,6 +1164,15 @@ type SharedPlan struct {
 // SharedPlanHistory defines model for SharedPlanHistory.
 type SharedPlanHistory struct {
 	Revisions []SharedPlan `json:"revisions"`
+}
+
+// TargetPositionSummary defines model for TargetPositionSummary.
+type TargetPositionSummary struct {
+	Opposers   []string           `json:"opposers"`
+	Supporters []string           `json:"supporters"`
+	TargetId   string             `json:"target_id"`
+	TargetType PositionTargetType `json:"target_type"`
+	Undeclared []string           `json:"undeclared"`
 }
 
 // Trip defines model for Trip.
@@ -707,6 +1220,25 @@ type User struct {
 
 // UserRole defines model for User.Role.
 type UserRole string
+
+// VersionComparison defines model for VersionComparison.
+type VersionComparison struct {
+	Differences  []VersionDifference `json:"differences"`
+	FromRevision int64               `json:"from_revision"`
+	ToRevision   int64               `json:"to_revision"`
+	TripId       string              `json:"trip_id"`
+}
+
+// VersionDifference defines model for VersionDifference.
+type VersionDifference struct {
+	After  interface{}             `json:"after,omitempty"`
+	Before interface{}             `json:"before,omitempty"`
+	Change VersionDifferenceChange `json:"change"`
+	Path   string                  `json:"path"`
+}
+
+// VersionDifferenceChange defines model for VersionDifference.Change.
+type VersionDifferenceChange string
 
 // WalkingRoute defines model for WalkingRoute.
 type WalkingRoute struct {
@@ -783,6 +1315,23 @@ type ListTripsParams struct {
 	Offset *TripOffset `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// ListDiscussionMessagesParams defines parameters for ListDiscussionMessages.
+type ListDiscussionMessagesParams struct {
+	Limit          *int32 `form:"limit,omitempty" json:"limit,omitempty"`
+	BeforeSequence *int64 `form:"before_sequence,omitempty" json:"before_sequence,omitempty"`
+}
+
+// GetNegotiationSnapshotParams defines parameters for GetNegotiationSnapshot.
+type GetNegotiationSnapshotParams struct {
+	AfterCursor *int64 `form:"after_cursor,omitempty" json:"after_cursor,omitempty"`
+}
+
+// CompareSharedPlanRevisionsParams defines parameters for CompareSharedPlanRevisions.
+type CompareSharedPlanRevisionsParams struct {
+	FromRevision int64 `form:"from_revision" json:"from_revision"`
+	ToRevision   int64 `form:"to_revision" json:"to_revision"`
+}
+
 // ListSharedPlanHistoryParams defines parameters for ListSharedPlanHistory.
 type ListSharedPlanHistoryParams struct {
 	Limit *int32 `form:"limit,omitempty" json:"limit,omitempty"`
@@ -809,8 +1358,23 @@ type LoginJSONRequestBody = LoginRequest
 // CreateTripJSONRequestBody defines body for CreateTrip for application/json ContentType.
 type CreateTripJSONRequestBody = CreateTripRequest
 
+// CreateAIPlanProposalJSONRequestBody defines body for CreateAIPlanProposal for application/json ContentType.
+type CreateAIPlanProposalJSONRequestBody = PlanAssistantRequest
+
 // ConfirmAssumptionsJSONRequestBody defines body for ConfirmAssumptions for application/json ContentType.
 type ConfirmAssumptionsJSONRequestBody = ConfirmAssumptionsRequest
+
+// CreatePlaceCandidateJSONRequestBody defines body for CreatePlaceCandidate for application/json ContentType.
+type CreatePlaceCandidateJSONRequestBody = CreateCandidateRequest
+
+// ResolvePlaceCandidateJSONRequestBody defines body for ResolvePlaceCandidate for application/json ContentType.
+type ResolvePlaceCandidateJSONRequestBody = ResolveCandidateRequest
+
+// InvokeDiscussionAIJSONRequestBody defines body for InvokeDiscussionAI for application/json ContentType.
+type InvokeDiscussionAIJSONRequestBody = DiscussionAIRequest
+
+// CreateDiscussionMessageJSONRequestBody defines body for CreateDiscussionMessage for application/json ContentType.
+type CreateDiscussionMessageJSONRequestBody = CreateDiscussionMessageRequest
 
 // UpdateTripIdeaJSONRequestBody defines body for UpdateTripIdea for application/json ContentType.
 type UpdateTripIdeaJSONRequestBody = UpdateTripIdeaRequest
@@ -824,8 +1388,29 @@ type DiscussPlanningJSONRequestBody = DiscussRequest
 // PublishPlanJSONRequestBody defines body for PublishPlan for application/json ContentType.
 type PublishPlanJSONRequestBody = PublishPlanRequest
 
+// CreatePlanProposalJSONRequestBody defines body for CreatePlanProposal for application/json ContentType.
+type CreatePlanProposalJSONRequestBody = CreatePlanProposalRequest
+
+// ApplyPlanProposalJSONRequestBody defines body for ApplyPlanProposal for application/json ContentType.
+type ApplyPlanProposalJSONRequestBody = ApplyPlanProposalRequest
+
+// ConfirmPlanProposalJSONRequestBody defines body for ConfirmPlanProposal for application/json ContentType.
+type ConfirmPlanProposalJSONRequestBody = EmptyRequest
+
+// WithdrawPlanProposalJSONRequestBody defines body for WithdrawPlanProposal for application/json ContentType.
+type WithdrawPlanProposalJSONRequestBody = EmptyRequest
+
+// SetMemberPositionJSONRequestBody defines body for SetMemberPosition for application/json ContentType.
+type SetMemberPositionJSONRequestBody = SetPositionRequest
+
+// CreateMemberRequirementJSONRequestBody defines body for CreateMemberRequirement for application/json ContentType.
+type CreateMemberRequirementJSONRequestBody = CreateRequirementRequest
+
 // SaveSharedPlanJSONRequestBody defines body for SaveSharedPlan for application/json ContentType.
 type SaveSharedPlanJSONRequestBody = SaveSharedPlanRequest
+
+// RevertSharedPlanJSONRequestBody defines body for RevertSharedPlan for application/json ContentType.
+type RevertSharedPlanJSONRequestBody = RevertSharedPlanRequest
 
 // RegisterUserJSONRequestBody defines body for RegisterUser for application/json ContentType.
 type RegisterUserJSONRequestBody = RegisterRequest
@@ -897,102 +1482,146 @@ func (t *PlanningInternalError) UnmarshalJSON(b []byte) error {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"itPZ7OTZ34/nx/Pjk9Mf5j/M5Yv9vwMA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -20,6 +20,7 @@ type State struct {
 
 type Repository interface {
 	GetSharedPlan(context.Context, string, string) (State, error)
+	GetSharedPlanRevision(context.Context, string, string, int64) (State, error)
 	ListSharedPlanHistory(context.Context, string, string, int32, int64) ([]State, error)
 	// MutateSharedPlan locks the trip, checks revision, and runs mutate
 	// before appending a snapshot in the same transaction.
@@ -28,8 +29,15 @@ type Repository interface {
 		string,
 		string,
 		int64,
-		func(*State) error,
+		func(*State, []plan.MemberRequirement) error,
 	) (State, error)
+}
+
+type Comparison struct {
+	TripID       string
+	FromRevision int64
+	ToRevision   int64
+	Differences  []Difference
 }
 
 type Service struct {
@@ -63,6 +71,48 @@ func (s *Service) History(
 	return s.repo.ListSharedPlanHistory(ctx, userID, tripID, limit, beforeRevision)
 }
 
+func (s *Service) Compare(
+	ctx context.Context, userID, tripID string, fromRevision, toRevision int64,
+) (Comparison, error) {
+	if userID == "" {
+		return Comparison{}, fault.Unauthenticated
+	}
+	if tripID == "" || fromRevision < 1 || toRevision < 1 {
+		return Comparison{}, fault.Invalid
+	}
+	from, err := s.repo.GetSharedPlanRevision(ctx, userID, tripID, fromRevision)
+	if err != nil {
+		return Comparison{}, err
+	}
+	to, err := s.repo.GetSharedPlanRevision(ctx, userID, tripID, toRevision)
+	if err != nil {
+		return Comparison{}, err
+	}
+	return Comparison{
+		TripID: tripID, FromRevision: fromRevision, ToRevision: toRevision,
+		Differences: CompareDrafts(from.Plan, to.Plan),
+	}, nil
+}
+
+func (s *Service) Revert(
+	ctx context.Context, userID, tripID string, revision, targetRevision int64,
+) (State, error) {
+	if userID == "" {
+		return State{}, fault.Unauthenticated
+	}
+	if tripID == "" || revision < 1 || targetRevision < 1 {
+		return State{}, fault.Invalid
+	}
+	target, err := s.repo.GetSharedPlanRevision(ctx, userID, tripID, targetRevision)
+	if err != nil {
+		return State{}, err
+	}
+	return s.Save(ctx, userID, tripID, SaveInput{
+		Revision: revision, Plan: target.Plan,
+		Confirmed: append([]string{}, target.Confirmed...),
+	})
+}
+
 func (s *Service) Save(
 	ctx context.Context,
 	userID, tripID string,
@@ -74,15 +124,18 @@ func (s *Service) Save(
 	if tripID == "" || input.Revision < 1 {
 		return State{}, fault.Invalid
 	}
-	if err := validatePlan(input.Plan, input.Confirmed); err != nil {
+	if err := ValidateCandidatePlan(input.Plan, input.Confirmed); err != nil {
 		return State{}, err
 	}
 
 	return s.repo.MutateSharedPlan(
 		ctx, userID, tripID, input.Revision,
-		func(current *State) error {
-			if err := validateExistingConstraints(current.Plan, input.Plan); err != nil {
+		func(current *State, requirements []plan.MemberRequirement) error {
+			if err := ValidateExistingConstraints(current.Plan, input.Plan); err != nil {
 				return err
+			}
+			if len(plan.CheckMemberRequirements(input.Plan, requirements)) != 0 {
+				return fault.Conflict
 			}
 
 			current.Plan = input.Plan

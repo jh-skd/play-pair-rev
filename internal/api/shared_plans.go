@@ -80,4 +80,34 @@ func registerSharedPlans(private *gin.RouterGroup, deps Dependencies) {
 
 		c.JSON(200, contractSharedPlan(result))
 	})
+	private.GET("/trips/:id/shared-plan/compare", func(c *gin.Context) {
+		from, err := strconv.ParseInt(c.Query("from_revision"), 10, 64)
+		to, other := strconv.ParseInt(c.Query("to_revision"), 10, 64)
+		if err != nil || other != nil {
+			respondError(c, deps, fault.Invalid)
+			return
+		}
+		result, err := deps.SharedPlans.Compare(
+			c.Request.Context(), owner(c), c.Param("id"), from, to,
+		)
+		if err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.JSON(200, contractComparison(result))
+	})
+	private.POST("/trips/:id/shared-plan/revert", func(c *gin.Context) {
+		var input generated.RevertSharedPlanRequest
+		if !decode(c, &input) {
+			return
+		}
+		result, err := deps.SharedPlans.Revert(
+			c.Request.Context(), owner(c), c.Param("id"), input.Revision, input.TargetRevision,
+		)
+		if err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.JSON(200, contractSharedPlan(result))
+	})
 }
