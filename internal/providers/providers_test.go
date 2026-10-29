@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
+	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
@@ -71,6 +72,29 @@ func TestModelSearchProvenance(t *testing.T) {
 	}
 	if calls != 2 || searches != 1 || len(output.Draft.Sources) != 1 || output.Draft.Sources[0].URL != "https://official.example/hours" || output.Draft.Facts[0].Pending || !output.Draft.Facts[1].Pending || len(output.Draft.Facts[1].SourceURLs) != 0 {
 		t.Fatalf("%+v", output)
+	}
+}
+
+func TestDeepSeekDiscussionUsesStructuredPublicOutput(t *testing.T) {
+	p := modelServer(t, func(w http.ResponseWriter, r *http.Request) {
+		var req sdk.ChatCompletionRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		if req.ResponseFormat.Type != "json_object" || len(req.Messages) != 2 {
+			t.Error("unexpected negotiation request")
+		}
+		completion(w, sdk.Message{Content: `{"reply":"目前两人支持西湖","candidates":[{"name":"西湖","source_message_ids":["m1"]}]}`}, "stop")
+	}, nil)
+
+	output, err := p.Discuss(t.Context(), negotiation.AIRequest{
+		Task: negotiation.AISummary, Prompt: "总结当前共识",
+		Messages: []negotiation.DiscussionMessage{{ID: "m1", Content: "我支持西湖"}},
+	})
+	if err != nil || output.Reply != "目前两人支持西湖" ||
+		len(output.Candidates) != 1 || output.Candidates[0].SourceMessageIDs[0] != "m1" {
+		t.Fatalf("output = %+v, %v", output, err)
 	}
 }
 func TestModelFailureBoundaries(t *testing.T) {

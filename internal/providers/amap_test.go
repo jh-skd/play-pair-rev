@@ -68,3 +68,21 @@ func TestAmapFailureNeverInventsResults(t *testing.T) {
 		t.Fatalf("missing key = %v", err)
 	}
 }
+
+func TestAmapPlaceLooksUpAProviderID(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v3/place/detail" || r.URL.Query().Get("id") != "poi-1" {
+			t.Errorf("unexpected detail lookup %s?%s", r.URL.Path, r.URL.RawQuery)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"1","pois":[{"id":"poi-1","name":"西湖","address":"杭州","location":"120.100000,30.200000"}]}`))
+	}))
+	defer server.Close()
+	provider := NewAmap("secret", server.Client())
+	provider.endpoint = server.URL
+
+	place, err := provider.Place(context.Background(), "poi-1")
+	if err != nil || place.ID != "poi-1" || place.Name != "西湖" || place.Source != "amap" {
+		t.Fatalf("place = %+v, %v", place, err)
+	}
+}

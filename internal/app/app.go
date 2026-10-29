@@ -17,6 +17,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/collaboration"
 	"github.com/Jason-skd/play-pair-rev/internal/db"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
+	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/providers"
@@ -74,6 +75,9 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 	planner := planning.New(store, model, cfg.planningTimeout)
 	planner.SetQuota(quotas)
 	planner.SetPoW(proofs)
+	negotiator := negotiation.New(store, model, placeService, cfg.planningTimeout)
+	negotiator.SetQuota(quotas)
+	negotiator.SetPoW(proofs)
 
 	return serve(ctx, listener, cfg, api.Dependencies{
 		Ready:          store,
@@ -89,6 +93,7 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 		Geo:            placeService,
 		Collaboration:  collaboration.New(store),
 		SharedPlans:    sharedplan.New(store),
+		Negotiation:    negotiator,
 	}, logger)
 }
 

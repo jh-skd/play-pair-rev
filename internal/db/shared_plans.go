@@ -8,6 +8,7 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/db/internal/sqlc"
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
+	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/sharedplan"
 	"github.com/jackc/pgx/v5"
 )
@@ -40,6 +41,43 @@ func (s *Store) GetSharedPlan(
 		return sharedplan.State{}, err
 	}
 
+	if err := tx.Commit(ctx); err != nil {
+		return sharedplan.State{}, databaseError(err)
+	}
+	return state, nil
+}
+
+func (s *Store) GetSharedPlanRevision(
+	ctx context.Context, userID, tripID string, revision int64,
+) (sharedplan.State, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadOnly,
+	})
+	if err != nil {
+		return sharedplan.State{}, databaseError(err)
+	}
+	defer rollback(tx)
+	q := s.queries.WithTx(tx)
+	if _, err := q.GetSharedPlanTrip(ctx, sqlc.GetSharedPlanTripParams{
+		ID: tripID, UserID: userID,
+	}); err != nil {
+		return sharedplan.State{}, databaseError(err)
+	}
+	row, err := q.GetSharedPlanSnapshotByRevision(ctx, sqlc.GetSharedPlanSnapshotByRevisionParams{
+		TripID: tripID, TargetRevision: revision,
+	})
+	if err != nil {
+		return sharedplan.State{}, databaseError(err)
+	}
+	var stored storedVersion
+	if err := json.Unmarshal(row.Payload, &stored); err != nil {
+		return sharedplan.State{}, fmt.Errorf("decode shared plan revision %d: %w", revision, err)
+	}
+	state := sharedplan.State{
+		TripID: tripID, Revision: row.Revision, Plan: stored.Draft,
+		Confirmed: stored.Confirmed, EditorID: row.EditorID, UpdatedAt: row.CreatedAt.Time,
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return sharedplan.State{}, databaseError(err)
 	}
@@ -134,7 +172,7 @@ func (s *Store) MutateSharedPlan(
 	ctx context.Context,
 	userID, tripID string,
 	revision int64,
-	mutate func(*sharedplan.State) error,
+	mutate func(*sharedplan.State, []plan.MemberRequirement) error,
 ) (sharedplan.State, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
@@ -154,11 +192,20 @@ func (s *Store) MutateSharedPlan(
 		return sharedplan.State{}, fault.Conflict
 	}
 
+	requirementRows, err := q.ListActiveMemberRequirements(ctx, tripID)
+	if err != nil {
+		return sharedplan.State{}, databaseError(err)
+	}
+	requirements := make([]plan.MemberRequirement, 0, len(requirementRows))
+	for _, row := range requirementRows {
+		requirements = append(requirements, mapMemberRequirement(row))
+	}
+
 	state, err := readSharedPlan(ctx, q, project.ID, project.Revision)
 	if err != nil {
 		return sharedplan.State{}, err
 	}
-	if err := mutate(&state); err != nil {
+	if err := mutate(&state, requirements); err != nil {
 		return sharedplan.State{}, err
 	}
 
@@ -198,6 +245,11 @@ func (s *Store) MutateSharedPlan(
 	state.Revision = saved.Revision
 	state.EditorID = saved.EditorID
 	state.UpdatedAt = saved.CreatedAt.Time
+	if _, err := q.CreateNegotiationEvent(ctx, sqlc.CreateNegotiationEventParams{
+		TripID: project.ID, Kind: "shared_plan", ObjectID: fmt.Sprintf("%d", saved.Revision),
+	}); err != nil {
+		return sharedplan.State{}, databaseError(err)
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return sharedplan.State{}, databaseError(err)

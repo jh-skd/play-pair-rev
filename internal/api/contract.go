@@ -3,6 +3,8 @@ package api
 import (
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/collaboration"
+	"github.com/Jason-skd/play-pair-rev/internal/geo"
+	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/sharedplan"
@@ -144,5 +146,190 @@ func contractSharedPlan(value sharedplan.State) generated.SharedPlan {
 		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
 		EditorId:             value.EditorID,
 		UpdatedAt:            value.UpdatedAt,
+	}
+}
+
+func contractDiscussionMessage(value negotiation.DiscussionMessage) generated.DiscussionMessage {
+	message := generated.DiscussionMessage{
+		Id: value.ID, Sequence: value.Sequence,
+		Role: generated.DiscussionMessageRole(value.Role), Content: value.Content,
+		CreatedAt: value.CreatedAt,
+	}
+	if value.AuthorID != "" {
+		author := value.AuthorID
+		message.AuthorId = &author
+	}
+	if value.Reference != nil {
+		referenceType := generated.DiscussionReferenceType(value.Reference.Type)
+		referenceID := value.Reference.ID
+		message.ReferenceType = &referenceType
+		message.ReferenceId = &referenceID
+	}
+	return message
+}
+
+func contractAICall(value negotiation.AICall) generated.AICall {
+	call := generated.AICall{
+		Id: value.ID, Task: generated.DiscussionAITask(value.Task),
+		Status: generated.AICallStatus(value.Status), RequesterId: value.RequesterID,
+		CreatedAt: value.CreatedAt, CompletedAt: value.CompletedAt,
+	}
+	if value.PromptMessageID != "" {
+		prompt := value.PromptMessageID
+		call.PromptMessageId = &prompt
+	}
+	if value.ReplyMessageID != "" {
+		reply := value.ReplyMessageID
+		call.ReplyMessageId = &reply
+	}
+	if value.FailureCode != "" {
+		code := value.FailureCode
+		call.FailureCode = &code
+	}
+	return call
+}
+
+func contractRequirement(value negotiation.Requirement) generated.MemberRequirement {
+	requirement := generated.MemberRequirement{
+		Id: value.ID, MemberId: value.MemberID,
+		Strength: generated.MemberRequirementStrength(value.Strength),
+		Status:   generated.MemberRequirementStatus(value.Status), Text: value.Text,
+	}
+	if value.Constraint != nil {
+		constraint := &generated.MemberConstraint{
+			Kind:        generated.MemberConstraintKind(value.Constraint.Kind),
+			AmountMinor: value.Constraint.AmountMinor,
+		}
+		if value.Constraint.Value != "" {
+			text := value.Constraint.Value
+			constraint.Value = &text
+		}
+		requirement.Constraint = constraint
+	}
+	return requirement
+}
+
+func contractCandidate(value negotiation.Candidate) generated.PlaceCandidate {
+	candidate := generated.PlaceCandidate{
+		Id: value.ID, Name: value.Name, Status: generated.CandidateStatus(value.Status),
+		SourceMessageIds: append([]string{}, value.SourceMessageIDs...),
+		CreatedBy:        value.CreatedBy, CreatedAt: value.CreatedAt,
+		ResolvedAt: value.ResolvedAt,
+	}
+	if value.ResolvedBy != "" {
+		resolvedBy := value.ResolvedBy
+		candidate.ResolvedBy = &resolvedBy
+	}
+	if value.Reason != "" {
+		reason := value.Reason
+		candidate.Reason = &reason
+	}
+	if value.Place != nil {
+		place := contractPlace(*value.Place)
+		candidate.Place = &place
+	}
+	return candidate
+}
+
+func contractPlace(value geo.Place) generated.Place {
+	return generated.Place{
+		Id: value.ID, Name: value.Name, Address: value.Address,
+		Coordinate: generated.GeoCoordinate{
+			Longitude: value.Coordinate.Longitude,
+			Latitude:  value.Coordinate.Latitude,
+		},
+		Source: generated.PlaceSource(value.Source),
+	}
+}
+
+func contractProposal(value negotiation.PlanProposal) generated.PlanProposal {
+	proposal := generated.PlanProposal{
+		Id: value.ID, AuthorId: value.AuthorID,
+		Status: generated.PlanProposalStatus(value.Status),
+		Source: generated.PlanProposalSource(value.Source), Plan: contractDraft(value.Plan),
+		ConfirmedAssumptions: append([]string{}, value.ConfirmedAssumptions...),
+		Problems:             append([]string{}, value.Problems...),
+		CreatedAt:            value.CreatedAt, UpdatedAt: value.UpdatedAt,
+	}
+	if value.AppliedRevision > 0 {
+		revision := value.AppliedRevision
+		proposal.AppliedRevision = &revision
+	}
+	return proposal
+}
+
+func contractPosition(value negotiation.MemberPosition) generated.MemberPosition {
+	return generated.MemberPosition{
+		MemberId: value.MemberID, TargetType: generated.PositionTargetType(value.TargetType),
+		TargetId: value.TargetID, Stance: generated.PositionStance(value.Stance),
+		UpdatedAt: value.UpdatedAt,
+	}
+}
+
+func contractNegotiationSnapshot(value negotiation.Snapshot) generated.NegotiationSnapshot {
+	snapshot := generated.NegotiationSnapshot{
+		TripId: value.TripID, Cursor: value.Cursor, CurrentRevision: value.CurrentRevision,
+		CurrentPlan: contractDraft(value.CurrentPlan),
+		PlanBlocked: value.PlanBlocked, Problems: append([]string{}, value.Problems...),
+		Members:  make([]generated.MemberSummary, 0, len(value.Members)),
+		Messages: make([]generated.DiscussionMessage, 0, len(value.Messages)),
+		AiCalls:  make([]generated.AICall, 0, len(value.AICalls)),
+		Requirements: make(
+			[]generated.MemberRequirement, 0, len(value.Requirements),
+		),
+		Candidates: make([]generated.PlaceCandidate, 0, len(value.Candidates)),
+		Proposals:  make([]generated.PlanProposal, 0, len(value.Proposals)),
+		Positions:  make([]generated.MemberPosition, 0, len(value.Positions)),
+		PositionSummaries: make(
+			[]generated.TargetPositionSummary, 0, len(value.PositionSummaries),
+		),
+	}
+	for _, member := range value.Members {
+		snapshot.Members = append(snapshot.Members, generated.MemberSummary{
+			UserId: member.ID, IsSelf: member.IsSelf,
+		})
+	}
+	for _, message := range value.Messages {
+		snapshot.Messages = append(snapshot.Messages, contractDiscussionMessage(message))
+	}
+	for _, call := range value.AICalls {
+		snapshot.AiCalls = append(snapshot.AiCalls, contractAICall(call))
+	}
+	for _, requirement := range value.Requirements {
+		snapshot.Requirements = append(snapshot.Requirements, contractRequirement(requirement))
+	}
+	for _, candidate := range value.Candidates {
+		snapshot.Candidates = append(snapshot.Candidates, contractCandidate(candidate))
+	}
+	for _, proposal := range value.Proposals {
+		snapshot.Proposals = append(snapshot.Proposals, contractProposal(proposal))
+	}
+	for _, position := range value.Positions {
+		snapshot.Positions = append(snapshot.Positions, contractPosition(position))
+	}
+	for _, summary := range value.PositionSummaries {
+		snapshot.PositionSummaries = append(snapshot.PositionSummaries,
+			generated.TargetPositionSummary{
+				TargetType: generated.PositionTargetType(summary.TargetType),
+				TargetId:   summary.TargetID,
+				Supporters: append([]string{}, summary.Supporters...),
+				Opposers:   append([]string{}, summary.Opposers...),
+				Undeclared: append([]string{}, summary.Undeclared...),
+			})
+	}
+	return snapshot
+}
+
+func contractComparison(value sharedplan.Comparison) generated.VersionComparison {
+	differences := make([]generated.VersionDifference, 0, len(value.Differences))
+	for _, difference := range value.Differences {
+		differences = append(differences, generated.VersionDifference{
+			Path: difference.Path, Change: generated.VersionDifferenceChange(difference.Change),
+			Before: difference.Before, After: difference.After,
+		})
+	}
+	return generated.VersionComparison{
+		TripId: value.TripID, FromRevision: value.FromRevision,
+		ToRevision: value.ToRevision, Differences: differences,
 	}
 }

@@ -51,6 +51,19 @@ func (s *testSharedPlans) History(
 	return []sharedplan.State{s.result}, s.err
 }
 
+func (s *testSharedPlans) Compare(
+	context.Context, string, string, int64, int64,
+) (sharedplan.Comparison, error) {
+	return sharedplan.Comparison{}, s.err
+}
+
+func (s *testSharedPlans) Revert(
+	context.Context, string, string, int64, int64,
+) (sharedplan.State, error) {
+	s.saveCalled = true
+	return s.result, s.err
+}
+
 func (s *testSharedPlans) Save(
 	ctx context.Context,
 	actor, tripID string,

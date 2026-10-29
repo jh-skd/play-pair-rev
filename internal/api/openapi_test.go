@@ -17,6 +17,7 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
+	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
@@ -70,6 +71,7 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 		Planning:      planningService,
 		Collaboration: &testCollaboration{},
 		SharedPlans:   &testSharedPlans{},
+		Negotiation:   negotiation.New(nil, nil, nil, time.Second),
 	})
 }
 

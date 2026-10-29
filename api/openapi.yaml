@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Play Pair API
-  version: 0.1.0
-  description: Account, trip, M1 planning, and M2 collaboration API.
+  version: 0.3.0
+  description: Account, trip, M1 planning, M2 collaboration, and M3 negotiation API.
 servers:
   - url: http://127.0.0.1:8080
 paths:
@@ -924,6 +924,608 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         default:
           $ref: '#/components/responses/Error'
+  /trips/{id}/negotiation:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: getNegotiationSnapshot
+      summary: Read a consistent shared-negotiation snapshot
+      description: >
+        Returns no body when the supplied non-zero cursor is current. A changed
+        snapshot includes the latest messages, active requirements, candidates,
+        proposals visible to the caller, and explicit member positions.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: after_cursor
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Current negotiation state or the latest state when no cursor is supplied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NegotiationSnapshot'
+        '204':
+          description: No negotiation changes after the supplied cursor
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/discussion:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: listDiscussionMessages
+      summary: Read shared discussion messages
+      description: Returns newest messages first. Use the last sequence as before_sequence for older messages.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 50
+            default: 30
+        - name: before_sequence
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Page of shared discussion messages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscussionMessageList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/discussion/messages:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: createDiscussionMessage
+      summary: Append a message to shared discussion
+      description: Messages are immutable. A message may reference one candidate, proposal, or plan revision.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDiscussionMessageRequest'
+      responses:
+        '201':
+          description: Appended message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscussionMessage'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/discussion/ai:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: invokeDiscussionAI
+      summary: Explicitly ask the virtual AI member
+      description: >
+        Records the member request before calling the provider. A successful
+        reply is public to trip members. This operation never edits the shared plan.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiscussionAIRequest'
+      responses:
+        '200':
+          description: Recorded AI call and successful reply
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AICall'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/requirements:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: createMemberRequirement
+      summary: Add a requirement owned by the current member
+      description: Hard requirements need a structured constraint; free text is a soft preference.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequirementRequest'
+      responses:
+        '201':
+          description: Active requirement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberRequirement'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/requirements/{requirement_id}:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+      - name: requirement_id
+        in: path
+        required: true
+        schema:
+          type: string
+    delete:
+      operationId: withdrawMemberRequirement
+      summary: Withdraw a requirement owned by the current member
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Requirement withdrawn
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/positions:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    put:
+      operationId: setMemberPosition
+      summary: Record the current member's explicit position
+      description: A member can support, oppose, or withdraw a stance on one candidate or proposal.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPositionRequest'
+      responses:
+        '200':
+          description: Current position
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPosition'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/candidates:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: createPlaceCandidate
+      summary: Propose a place candidate for member resolution
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCandidateRequest'
+      responses:
+        '201':
+          description: Unresolved place candidate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceCandidate'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/candidates/{candidate_id}:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+      - name: candidate_id
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      operationId: resolvePlaceCandidate
+      summary: Resolve or reject a candidate as a member
+      description: A resolved candidate is associated with a verified AMap place. This is not a support vote.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveCandidateRequest'
+      responses:
+        '200':
+          description: Updated candidate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlaceCandidate'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/assistant/plan:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: createAIPlanProposal
+      summary: Turn a member instruction into a private plan proposal
+      description: The resulting proposal is visible only to its creator until explicitly confirmed.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlanAssistantRequest'
+      responses:
+        '200':
+          description: Proposal awaiting creator confirmation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanProposal'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/plan-proposals:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: createPlanProposal
+      summary: Create a member-authored plan proposal
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePlanProposalRequest'
+      responses:
+        '201':
+          description: Proposal awaiting creator confirmation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanProposal'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/plan-proposals/{proposal_id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: confirmPlanProposal
+      summary: Confirm a proposal as its creator
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '200':
+          description: Confirmed pending proposal
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanProposal'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/plan-proposals/{proposal_id}/apply:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: applyPlanProposal
+      summary: Apply a confirmed proposal as its creator
+      description: Revalidates the current plan revision and every active hard requirement.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyPlanProposalRequest'
+      responses:
+        '200':
+          description: New shared-plan revision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedPlan'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/plan-proposals/{proposal_id}/withdraw:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+      - name: proposal_id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: withdrawPlanProposal
+      summary: Withdraw a proposal as its creator
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '204':
+          description: Proposal withdrawn
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/shared-plan/compare:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: compareSharedPlanRevisions
+      summary: Compare two saved shared-plan revisions
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: from_revision
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: to_revision
+          in: query
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: Structured field differences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionComparison'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/shared-plan/revert:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    post:
+      operationId: revertSharedPlan
+      summary: Revalidate an old revision and append it as a new revision
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevertSharedPlanRequest'
+      responses:
+        '200':
+          description: New shared-plan revision based on the selected old snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedPlan'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     BearerAuth:
@@ -1064,10 +1666,12 @@ components:
       properties:
         longitude:
           type: number
+          format: double
           minimum: 73
           maximum: 135
         latitude:
           type: number
+          format: double
           minimum: 18
           maximum: 54
     Place:
@@ -1353,6 +1957,457 @@ components:
           maxItems: 100
           items:
             type: string
+
+    DiscussionReferenceType:
+      type: string
+      enum: [candidate, proposal, revision]
+    DiscussionMessageRole:
+      type: string
+      enum: [member, ai]
+    DiscussionMessage:
+      type: object
+      additionalProperties: false
+      required: [id, sequence, role, content, created_at]
+      properties:
+        id:
+          type: string
+        sequence:
+          type: integer
+          format: int64
+          minimum: 1
+        role:
+          $ref: '#/components/schemas/DiscussionMessageRole'
+        author_id:
+          type: string
+        content:
+          type: string
+        reference_type:
+          $ref: '#/components/schemas/DiscussionReferenceType'
+        reference_id:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    DiscussionMessageList:
+      type: object
+      additionalProperties: false
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscussionMessage'
+    CreateDiscussionMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        reference_type:
+          $ref: '#/components/schemas/DiscussionReferenceType'
+        reference_id:
+          type: string
+    DiscussionAITask:
+      type: string
+      enum: [summary, answer, recommend, extract_places]
+    AICallStatus:
+      type: string
+      enum: [pending, succeeded, failed]
+    DiscussionAIRequest:
+      type: object
+      additionalProperties: false
+      required: [task, prompt]
+      properties:
+        task:
+          $ref: '#/components/schemas/DiscussionAITask'
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        pow:
+          $ref: '#/components/schemas/PoWProof'
+    AICall:
+      type: object
+      additionalProperties: false
+      required: [id, task, status, requester_id, created_at]
+      properties:
+        id:
+          type: string
+        task:
+          $ref: '#/components/schemas/DiscussionAITask'
+        status:
+          $ref: '#/components/schemas/AICallStatus'
+        requester_id:
+          type: string
+        prompt_message_id:
+          type: string
+        reply_message_id:
+          type: string
+        failure_code:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+    MemberRequirementStrength:
+      type: string
+      enum: [hard, soft]
+    MemberRequirementStatus:
+      type: string
+      enum: [active, withdrawn]
+    MemberConstraintKind:
+      type: string
+      enum: [earliest_date, latest_date, max_budget_minor, required_destination]
+    MemberConstraint:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          $ref: '#/components/schemas/MemberConstraintKind'
+        value:
+          type: string
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 0
+    MemberRequirement:
+      type: object
+      additionalProperties: false
+      required: [id, member_id, strength, status, text, created_at]
+      properties:
+        id:
+          type: string
+        member_id:
+          type: string
+        strength:
+          $ref: '#/components/schemas/MemberRequirementStrength'
+        status:
+          $ref: '#/components/schemas/MemberRequirementStatus'
+        text:
+          type: string
+        constraint:
+          $ref: '#/components/schemas/MemberConstraint'
+        created_at:
+          type: string
+          format: date-time
+        withdrawn_at:
+          type: string
+          format: date-time
+    CreateRequirementRequest:
+      type: object
+      additionalProperties: false
+      required: [strength, text]
+      properties:
+        strength:
+          $ref: '#/components/schemas/MemberRequirementStrength'
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        constraint:
+          $ref: '#/components/schemas/MemberConstraint'
+    PositionTargetType:
+      type: string
+      enum: [candidate, proposal]
+    PositionStance:
+      type: string
+      enum: [support, oppose, withdraw]
+    MemberPosition:
+      type: object
+      additionalProperties: false
+      required: [member_id, target_type, target_id, stance, updated_at]
+      properties:
+        member_id:
+          type: string
+        target_type:
+          $ref: '#/components/schemas/PositionTargetType'
+        target_id:
+          type: string
+        stance:
+          $ref: '#/components/schemas/PositionStance'
+        updated_at:
+          type: string
+          format: date-time
+    SetPositionRequest:
+      type: object
+      additionalProperties: false
+      required: [target_type, target_id, stance]
+      properties:
+        target_type:
+          $ref: '#/components/schemas/PositionTargetType'
+        target_id:
+          type: string
+        stance:
+          $ref: '#/components/schemas/PositionStance'
+    CandidateStatus:
+      type: string
+      enum: [suggested, resolved, rejected]
+    PlaceCandidate:
+      type: object
+      additionalProperties: false
+      required: [id, name, status, source_message_ids, created_by, created_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/CandidateStatus'
+        source_message_ids:
+          type: array
+          items:
+            type: string
+        created_by:
+          type: string
+        place:
+          $ref: '#/components/schemas/Place'
+        resolved_by:
+          type: string
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: string
+          format: date-time
+    CreateCandidateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, source_message_ids]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        source_message_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+    ResolveCandidateOutcome:
+      type: string
+      enum: [resolved, rejected]
+    ResolveCandidateRequest:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome:
+          $ref: '#/components/schemas/ResolveCandidateOutcome'
+        place_id:
+          type: string
+        reason:
+          type: string
+          maxLength: 1000
+    PlanProposalStatus:
+      type: string
+      enum: [awaiting_confirmation, pending, applied, withdrawn]
+    PlanProposalSource:
+      type: string
+      enum: [member, ai]
+    PlanProposal:
+      type: object
+      additionalProperties: false
+      required: [id, author_id, status, source, plan, confirmed_assumptions, problems, created_at, updated_at]
+      properties:
+        id:
+          type: string
+        author_id:
+          type: string
+        status:
+          $ref: '#/components/schemas/PlanProposalStatus'
+        source:
+          $ref: '#/components/schemas/PlanProposalSource'
+        plan:
+          $ref: '#/components/schemas/PlanDraft'
+        confirmed_assumptions:
+          type: array
+          items:
+            type: string
+        problems:
+          type: array
+          items:
+            type: string
+        applied_revision:
+          type: integer
+          format: int64
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreatePlanProposalRequest:
+      type: object
+      additionalProperties: false
+      required: [plan, confirmed_assumptions]
+      properties:
+        plan:
+          $ref: '#/components/schemas/PlanDraft'
+        confirmed_assumptions:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+    PlanAssistantRequest:
+      type: object
+      additionalProperties: false
+      required: [instruction]
+      properties:
+        instruction:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        pow:
+          $ref: '#/components/schemas/PoWProof'
+    ApplyPlanProposalRequest:
+      type: object
+      additionalProperties: false
+      required: [revision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+    MemberSummary:
+      type: object
+      additionalProperties: false
+      required: [user_id, is_self]
+      properties:
+        user_id:
+          type: string
+        is_self:
+          type: boolean
+    NegotiationSnapshot:
+      type: object
+      additionalProperties: false
+      required: [trip_id, cursor, current_revision, current_plan, plan_blocked, problems, members, messages, ai_calls, requirements, candidates, proposals, positions, position_summaries]
+      properties:
+        trip_id:
+          type: string
+        cursor:
+          type: integer
+          format: int64
+          minimum: 0
+        current_revision:
+          type: integer
+          format: int64
+          minimum: 1
+        current_plan:
+          $ref: '#/components/schemas/PlanDraft'
+        plan_blocked:
+          type: boolean
+        problems:
+          type: array
+          items:
+            type: string
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberSummary'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscussionMessage'
+        ai_calls:
+          type: array
+          items:
+            $ref: '#/components/schemas/AICall'
+        requirements:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRequirement'
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlaceCandidate'
+        proposals:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanProposal'
+        positions:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberPosition'
+        position_summaries:
+          type: array
+          items:
+            $ref: '#/components/schemas/TargetPositionSummary'
+    TargetPositionSummary:
+      type: object
+      additionalProperties: false
+      required: [target_type, target_id, supporters, opposers, undeclared]
+      properties:
+        target_type:
+          $ref: '#/components/schemas/PositionTargetType'
+        target_id:
+          type: string
+        supporters:
+          type: array
+          items:
+            type: string
+        opposers:
+          type: array
+          items:
+            type: string
+        undeclared:
+          type: array
+          items:
+            type: string
+    VersionDifference:
+      type: object
+      additionalProperties: false
+      required: [path, change]
+      properties:
+        path:
+          type: string
+        change:
+          type: string
+          enum: [added, removed, changed]
+        before:
+          nullable: true
+        after:
+          nullable: true
+    VersionComparison:
+      type: object
+      additionalProperties: false
+      required: [trip_id, from_revision, to_revision, differences]
+      properties:
+        trip_id:
+          type: string
+        from_revision:
+          type: integer
+          format: int64
+        to_revision:
+          type: integer
+          format: int64
+        differences:
+          type: array
+          items:
+            $ref: '#/components/schemas/VersionDifference'
+    RevertSharedPlanRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, target_revision]
+      properties:
+        revision:
+          type: integer
+          format: int64
+          minimum: 1
+        target_revision:
+          type: integer
+          format: int64
+          minimum: 1
+
     EmptyRequest:
       type: object
       additionalProperties: false
@@ -1812,6 +2867,8 @@ components:
         - forbidden
         - pow_required
         - pow_invalid
+        - quota_exceeded
+        - ai_disabled
         - dependency_unavailable
         - rate_limited
         - method_not_allowed

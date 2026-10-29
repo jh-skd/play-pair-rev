@@ -59,6 +59,31 @@ type Trip struct {
 	PlanningState []byte
 }
 
+type TripAiCall struct {
+	ID              string
+	TripID          string
+	RequesterID     string
+	Task            string
+	Status          string
+	PromptMessageID string
+	ReplyMessageID  pgtype.Text
+	FailureCode     pgtype.Text
+	CreatedAt       pgtype.Timestamptz
+	CompletedAt     pgtype.Timestamptz
+}
+
+type TripDiscussionMessage struct {
+	ID            string
+	Sequence      pgtype.Int8
+	TripID        string
+	Role          string
+	AuthorID      pgtype.Text
+	Content       string
+	ReferenceType pgtype.Text
+	ReferenceID   pgtype.Text
+	CreatedAt     pgtype.Timestamptz
+}
+
 type TripInvitation struct {
 	ID        string
 	TripID    string
@@ -69,10 +94,74 @@ type TripInvitation struct {
 	RevokedAt pgtype.Timestamptz
 }
 
+type TripMemberRequirement struct {
+	ID              string
+	TripID          string
+	MemberID        string
+	Strength        string
+	Status          string
+	Text            string
+	ConstraintKind  pgtype.Text
+	ConstraintValue pgtype.Text
+	AmountMinor     pgtype.Int8
+	CreatedAt       pgtype.Timestamptz
+	WithdrawnAt     pgtype.Timestamptz
+}
+
+type TripNegotiationEvent struct {
+	ID        int64
+	TripID    string
+	Kind      string
+	ObjectID  string
+	CreatedAt pgtype.Timestamptz
+}
+
+type TripPlaceCandidate struct {
+	ID               string
+	TripID           string
+	Name             string
+	Status           string
+	SourceMessageIds []string
+	CreatedBy        string
+	CreatedAt        pgtype.Timestamptz
+	PlaceID          pgtype.Text
+	PlaceName        pgtype.Text
+	PlaceAddress     pgtype.Text
+	Longitude        pgtype.Float8
+	Latitude         pgtype.Float8
+	PlaceSource      pgtype.Text
+	ResolvedBy       pgtype.Text
+	Reason           pgtype.Text
+	ResolvedAt       pgtype.Timestamptz
+}
+
+type TripPlanProposal struct {
+	ID              string
+	TripID          string
+	AuthorID        string
+	Status          string
+	Source          string
+	Payload         []byte
+	Problems        []byte
+	AppliedRevision pgtype.Int8
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type TripPlanRevision struct {
 	TripID    string
 	Revision  int64
 	Payload   []byte
 	EditorID  string
 	CreatedAt pgtype.Timestamptz
+}
+
+type TripPositionEvent struct {
+	ID         int64
+	TripID     string
+	MemberID   string
+	TargetType string
+	TargetID   string
+	Stance     string
+	CreatedAt  pgtype.Timestamptz
 }

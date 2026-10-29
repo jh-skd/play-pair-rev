@@ -15,6 +15,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/collaboration"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
+	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
@@ -46,6 +47,7 @@ type Dependencies struct {
 	TrustedProxies []string
 	Collaboration  Collaboration
 	SharedPlans    SharedPlans
+	Negotiation    Negotiation
 	RequestTimeout time.Duration
 }
 
@@ -64,6 +66,7 @@ type Planning interface {
 
 type Geo interface {
 	Search(context.Context, string, string) ([]geo.Place, error)
+	Place(context.Context, string) (geo.Place, error)
 	Walk(context.Context, geo.Coordinate, geo.Coordinate) (geo.Route, error)
 }
 
@@ -110,7 +113,40 @@ type Trips interface {
 type SharedPlans interface {
 	Get(context.Context, string, string) (sharedplan.State, error)
 	History(context.Context, string, string, int32, int64) ([]sharedplan.State, error)
+	Compare(context.Context, string, string, int64, int64) (sharedplan.Comparison, error)
+	Revert(context.Context, string, string, int64, int64) (sharedplan.State, error)
 	Save(context.Context, string, string, sharedplan.SaveInput) (sharedplan.State, error)
+}
+
+type Negotiation interface {
+	Snapshot(context.Context, string, string, int64) (negotiation.Snapshot, bool, error)
+	Messages(context.Context, string, string, int32, int64) ([]negotiation.DiscussionMessage, error)
+	CreateMessage(context.Context, string, string, string, *negotiation.Reference) (negotiation.DiscussionMessage, error)
+	CreateRequirement(
+		context.Context, string, string, negotiation.CreateRequirementInput,
+	) (negotiation.Requirement, error)
+	WithdrawRequirement(context.Context, string, string, string) error
+	SetPosition(
+		context.Context, string, string, negotiation.SetPositionInput,
+	) (negotiation.MemberPosition, error)
+	CreateCandidate(
+		context.Context, string, string, negotiation.CreateCandidateInput,
+	) (negotiation.Candidate, error)
+	ResolveCandidate(
+		context.Context, string, string, string, negotiation.ResolveCandidateInput,
+	) (negotiation.Candidate, error)
+	CreateProposal(
+		context.Context, string, string, negotiation.CreateProposalInput,
+	) (negotiation.PlanProposal, error)
+	ConfirmProposal(context.Context, string, string, string) (negotiation.PlanProposal, error)
+	ApplyProposal(context.Context, string, string, string, int64) (negotiation.PlanProposal, error)
+	WithdrawProposal(context.Context, string, string, string) error
+	DiscussAI(
+		context.Context, string, string, negotiation.AITask, string, *pow.Proof,
+	) (negotiation.AICall, error)
+	AssistPlan(
+		context.Context, string, string, string, *pow.Proof,
+	) (negotiation.PlanProposal, error)
 }
 
 // New constructs the HTTP handler. The caller owns its dependencies.
@@ -128,7 +164,9 @@ func New(deps Dependencies) http.Handler {
 		if timeout <= 0 {
 			timeout = 2 * time.Minute
 		}
-		if !strings.HasSuffix(c.Request.URL.Path, "/messages") {
+		aiPath := strings.HasSuffix(c.Request.URL.Path, "/discussion/ai") ||
+			strings.HasSuffix(c.Request.URL.Path, "/assistant/plan")
+		if !strings.HasSuffix(c.Request.URL.Path, "/messages") && !aiPath {
 			timeout = min(timeout, 15*time.Second)
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)

@@ -7,7 +7,14 @@ import (
 )
 
 func sharedPlanInput(value generated.SaveSharedPlanRequest) sharedplan.SaveInput {
-	source := value.Plan
+	return sharedplan.SaveInput{
+		Revision:  value.Revision,
+		Plan:      planDraftInput(value.Plan),
+		Confirmed: append([]string{}, value.ConfirmedAssumptions...),
+	}
+}
+
+func planDraftInput(source generated.PlanDraft) plan.Draft {
 	draft := plan.Draft{
 		Title:         source.Title,
 		Timezone:      source.Timezone,
@@ -75,9 +82,5 @@ func sharedPlanInput(value generated.SaveSharedPlanRequest) sharedplan.SaveInput
 		})
 	}
 
-	return sharedplan.SaveInput{
-		Revision:  value.Revision,
-		Plan:      draft,
-		Confirmed: append([]string{}, value.ConfirmedAssumptions...),
-	}
+	return draft
 }

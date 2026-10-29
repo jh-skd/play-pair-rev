@@ -26,6 +26,9 @@ func (service *testGeo) Search(_ context.Context, query, city string) ([]geo.Pla
 	}
 	return []geo.Place{{ID: "poi", Name: "West Lake", Address: "Hangzhou", Coordinate: geo.Coordinate{Longitude: 120, Latitude: 30}, Source: "amap"}}, nil
 }
+func (service *testGeo) Place(_ context.Context, id string) (geo.Place, error) {
+	return geo.Place{ID: id, Name: "West Lake", Coordinate: geo.Coordinate{Longitude: 120, Latitude: 30}, Source: "amap"}, nil
+}
 func (service *testGeo) Walk(_ context.Context, origin, destination geo.Coordinate) (geo.Route, error) {
 	service.routeCalls++
 	if service.routeError != nil {
