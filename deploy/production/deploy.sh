@@ -115,6 +115,8 @@ validate_image() {
 compose_for_release() {
   selected_release=$1
   shift
+  # The selected release files must outrank image variables inherited from CI.
+  unset API_IMAGE WEB_IMAGE
   docker compose \
     --env-file "$env_file" \
     --env-file "$selected_release" \

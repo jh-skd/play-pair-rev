@@ -20,6 +20,8 @@ mkdir -p "$fake_bin" "$test_root/backups"
 cat > "$fake_bin/docker" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
+printf 'docker-env API_IMAGE=%s WEB_IMAGE=%s\n' \
+  "${API_IMAGE-<unset>}" "${WEB_IMAGE-<unset>}" >> "$FAKE_DOCKER_LOG"
 
 case "$*" in
   *" ps --status running --services"*)
@@ -85,6 +87,8 @@ reset_release() {
 
 run_deploy() {
   env \
+    API_IMAGE="${TEST_API_IMAGE-}" \
+    WEB_IMAGE="${TEST_WEB_IMAGE-}" \
     PATH="$fake_bin:$PATH" \
     PRODUCTION_ENV_FILE="$env_file" \
     PRODUCTION_RELEASE_FILE="$release_file" \
@@ -138,3 +142,10 @@ run_deploy --api-image "$new_api" --web-image "$old_web"
 grep -F "API_IMAGE=$new_api" "$release_file" >/dev/null
 grep -F "WEB_IMAGE=$old_web" "$release_file" >/dev/null
 echo "ok 5 - bootstraps a release when no release record exists"
+
+reset_release
+: > "$docker_log"
+TEST_API_IMAGE=stale-api TEST_WEB_IMAGE=stale-web \
+  run_deploy --api-image "$new_api" --web-image "$old_web"
+grep -Fx "docker-env API_IMAGE=<unset> WEB_IMAGE=<unset>" "$docker_log" >/dev/null
+echo "ok 6 - removes ambient image variables before invoking Compose"
