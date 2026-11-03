@@ -7,6 +7,7 @@ Play Pair 是面向多人休闲出行的 AI 规划助手。后端 API 提供账�
 候选地点、AI 协商、计划建议、版本比较和回溯。M1 模型输出异常的恢复与真实供应商验收、
 M2/M3 前端联调和产品验收仍待收尾。Web 前端位于同级的
 `play-pair-rev-frontend` 仓库，通过 `make dev` 与后端同时运行。
+登录用户可按视口和已核实地点坐标获取高德静态地图 PNG；该能力不修改行程或计划。
 
 项目使用单一 Go module：`cmd` 提供进程入口，`internal/app` 负责能力装配与资源生命周期，
 `internal/api` 隔离 Gin，`internal/db` 隔离 PostgreSQL 驱动、sqlc 和 goose。
@@ -19,8 +20,9 @@ commit 的契约快照生成 TypeScript 类型。
 
 ## 快速开始
 
-需要 Docker、Docker Compose v2，以及 DeepSeek API 密钥。本机开发还需要 Go 1.27 或更新版本。
-先在运行环境中设置 `DEEPSEEK_API_KEY`，再执行：
+需要 Docker、Docker Compose v2，以及 DeepSeek API 密钥。高德密钥可选，用于地点、步行路线
+和静态地图。本机开发还需要 Go 1.27 或更新版本。先在运行环境中设置
+`DEEPSEEK_API_KEY`，按需设置 `AMAP_API_KEY`，再执行：
 
 ```sh
 make up
@@ -40,7 +42,7 @@ make down
 cp .env.example .env
 ```
 
-在 `.env` 填写 `DEEPSEEK_API_KEY` 后，加载配置并启动：
+在 `.env` 填写 `DEEPSEEK_API_KEY`，按需填写 `AMAP_API_KEY` 后，加载配置并启动：
 
 ```sh
 set -a; . ./.env; set +a
@@ -129,7 +131,7 @@ cp deploy/production/.env.production.example .env.production
 chmod 600 .env.production
 ```
 
-`.env.production` 只保存数据库密码、DeepSeek 密钥和运行参数。镜像发布状态由部署脚本
+`.env.production` 保存数据库密码、DeepSeek 密钥、可选的高德密钥和运行参数。镜像发布状态由部署脚本
 写入 `.env.release`。稳定 tag 构建、self-hosted runner 初始化、首次部署和回滚步骤见
 [生产部署说明](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)。
 
@@ -155,8 +157,9 @@ make check-local
 OpenAPI 生成同步、路由契约、sqlc 生成同步及真实 PostgreSQL 集成行为。
 缺少集成测试数据库时检查失败，不会静默跳过。测试在独立临时 schema 内执行并清理。
 `make test` 可单独运行不需要数据库的测试；`make build` 生成 `bin/server`、`bin/migrate`、`bin/admin` 和 `bin/seed-admin`。
-配置 `DEEPSEEK_API_KEY` 后运行 `make test-live`，验证真实模型与联网搜索（会产生供应商费用）。
-此检查与 `make check` 分开；缺少密钥会失败。普通测试通过本地 HTTP 协议场景验证供应商 adapter。
+配置 `DEEPSEEK_API_KEY` 和 `AMAP_API_KEY` 后运行 `make test-live`，验证真实模型、联网搜索和
+静态地图（会产生供应商费用）。此检查与 `make check` 分开；缺少密钥会失败。普通测试通过本地
+HTTP 协议场景验证供应商 adapter。
 
 ## 文档索引
 
