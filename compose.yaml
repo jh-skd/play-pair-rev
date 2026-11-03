@@ -70,6 +70,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-play-pair}:${POSTGRES_PASSWORD:-play-pair}@db:5432/${POSTGRES_DB:-play-pair}?sslmode=disable
       HTTP_ADDR: :8080
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      AMAP_API_KEY: ${AMAP_API_KEY:-}
       PLANNING_TIMEOUT: ${PLANNING_TIMEOUT:-2m}
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"

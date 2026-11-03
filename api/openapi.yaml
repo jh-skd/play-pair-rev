@@ -377,6 +377,50 @@ paths:
           $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
+  /maps/static:
+    post:
+      operationId: renderStaticMap
+      summary: Render a static map of a bounded GCJ-02 viewport
+      description: Returns a PNG for the requested center, zoom, size and up to ten markers. Stateless and read-only; does not modify a trip or plan. Requires server-side AMAP_API_KEY. Panning, zooming and place selection are client interactions.
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaticMapRequest'
+      responses:
+        '200':
+          description: Static map image with GCJ-02-aligned markers; attribution is included in the image
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum: [nosniff]
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /trips:
     post:
       operationId: createTrip
@@ -1534,7 +1578,7 @@ components:
       description: Opaque session token returned by POST /sessions.
   headers:
     NoStore:
-      description: Responses containing credentials must not be cached.
+      description: Sensitive responses must not be cached.
       schema:
         type: string
         enum: [no-store]
@@ -1729,6 +1773,43 @@ components:
         source:
           type: string
           enum: [amap]
+    StaticMapMarker:
+      type: object
+      additionalProperties: false
+      required: [coordinate]
+      properties:
+        coordinate:
+          $ref: '#/components/schemas/GeoCoordinate'
+        label:
+          type: string
+          minLength: 1
+          maxLength: 1
+          pattern: '^[0-9A-Z一-鿿]$'
+          description: 'Optional label supported by Amap: one digit, uppercase ASCII letter or Han character.'
+    StaticMapRequest:
+      type: object
+      additionalProperties: false
+      required: [center, zoom, width, height]
+      properties:
+        center:
+          $ref: '#/components/schemas/GeoCoordinate'
+        zoom:
+          type: integer
+          minimum: 1
+          maximum: 17
+        width:
+          type: integer
+          minimum: 320
+          maximum: 1024
+        height:
+          type: integer
+          minimum: 320
+          maximum: 1024
+        markers:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/StaticMapMarker'
     PoWChallengeRequest:
       type: object
       additionalProperties: false

@@ -68,6 +68,7 @@ type Geo interface {
 	Search(context.Context, string, string) ([]geo.Place, error)
 	Place(context.Context, string) (geo.Place, error)
 	Walk(context.Context, geo.Coordinate, geo.Coordinate) (geo.Route, error)
+	StaticMap(context.Context, geo.MapRequest) (geo.MapImage, error)
 }
 
 type Users interface {

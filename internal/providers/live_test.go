@@ -3,12 +3,15 @@
 package providers
 
 import (
+	"bytes"
 	"context"
+	"image/png"
 	"net/http"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/Jason-skd/play-pair-rev/internal/geo"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 )
 
@@ -37,5 +40,33 @@ func TestLiveProviders(t *testing.T) {
 	}
 	if output.Reply == "" || output.Draft == nil || len(output.Draft.Sources) == 0 {
 		t.Fatal("live model did not complete the search and draft flow")
+	}
+}
+
+func TestLiveAmapStaticMap(t *testing.T) {
+	key := os.Getenv("AMAP_API_KEY")
+	if key == "" {
+		t.Fatal("AMAP_API_KEY is required for live validation")
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	defer client.CloseIdleConnections()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	image, err := NewAmap(key, client).StaticMap(ctx, geo.MapRequest{
+		Center: geo.Coordinate{Longitude: 120.15507, Latitude: 30.274085},
+		Zoom:   13,
+		Width:  640,
+		Height: 360,
+		Markers: []geo.MapMarker{{
+			Coordinate: geo.Coordinate{Longitude: 120.15507, Latitude: 30.274085},
+			Label:      "1",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := png.DecodeConfig(bytes.NewReader(image.Data))
+	if err != nil || config.Width != 640 || config.Height != 360 {
+		t.Fatalf("PNG config = %+v, %v", config, err)
 	}
 }

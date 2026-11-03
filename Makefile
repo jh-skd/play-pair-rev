@@ -32,7 +32,7 @@ test-integration:
 	go test -race -timeout 90s -tags=integration ./...
 
 test-live:
-	go test -timeout 180s -tags=live -run '^TestLiveProviders$$' ./internal/providers
+	go test -timeout 180s -tags=live -run '^TestLive' ./internal/providers
 
 test-scripts:
 	./scripts/test-production-deploy.sh
