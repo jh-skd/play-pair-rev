@@ -131,8 +131,9 @@ cp deploy/production/.env.production.example .env.production
 chmod 600 .env.production
 ```
 
-`.env.production` 保存数据库密码、DeepSeek 密钥、可选的高德密钥和运行参数。镜像发布状态由部署脚本
-写入 `.env.release`。稳定 tag 构建、self-hosted runner 初始化、首次部署和回滚步骤见
+`.env.production` 保存数据库密码、DeepSeek 密钥、可选的高德密钥和运行参数。高德密钥也可通过
+GitHub `production` environment 的 `AMAP_API_KEY` secret 注入。镜像发布状态由部署脚本写入
+`.env.release`。稳定 tag 构建、self-hosted runner 初始化、首次部署和回滚步骤见
 [生产部署说明](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)。
 
 ```sh
