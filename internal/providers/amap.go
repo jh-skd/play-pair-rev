@@ -1,8 +1,12 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image/png"
+	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -12,6 +16,8 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
 )
+
+const maxStaticMapBytes = 4 << 20
 
 type Amap struct {
 	key      string
@@ -54,16 +60,23 @@ func (provider *Amap) request(ctx context.Context, path string, params url.Value
 	if json.NewDecoder(response.Body).Decode(&body) != nil || json.Unmarshal(body, &envelope) != nil {
 		return fault.Unavailable
 	}
-	if envelope.Status != "1" {
-		if envelope.InfoCode == "10003" || envelope.InfoCode == "10004" || envelope.InfoCode == "10044" {
-			return fault.QuotaExceeded
-		}
-		return fault.Unavailable
+	if err := amapEnvelopeError(envelope.Status, envelope.InfoCode); err != nil {
+		return err
 	}
 	if json.Unmarshal(body, target) != nil {
 		return fault.Unavailable
 	}
 	return nil
+}
+
+func amapEnvelopeError(status, infoCode string) error {
+	if status == "1" {
+		return nil
+	}
+	if infoCode == "10003" || infoCode == "10004" || infoCode == "10044" {
+		return fault.QuotaExceeded
+	}
+	return fault.Unavailable
 }
 
 func coordinates(raw string) (geo.Coordinate, error) {
@@ -164,4 +177,72 @@ func (provider *Amap) Walk(ctx context.Context, origin, destination geo.Coordina
 		return geo.Route{}, fault.Unavailable
 	}
 	return geo.Route{Origin: origin, Destination: destination, Mode: "walking", DistanceMeters: distance, DurationSeconds: duration, Source: "amap"}, nil
+}
+
+func staticMapMarkers(markers []geo.MapMarker) string {
+	styles := make([]string, 0, len(markers))
+	for _, marker := range markers {
+		styles = append(styles, "mid,,"+marker.Label+":"+location(marker.Coordinate))
+	}
+	return strings.Join(styles, "|")
+}
+
+func (provider *Amap) StaticMap(ctx context.Context, request geo.MapRequest) (geo.MapImage, error) {
+	if provider.key == "" {
+		return geo.MapImage{}, fault.Unavailable
+	}
+	params := url.Values{
+		"key":      {provider.key},
+		"location": {location(request.Center)},
+		"zoom":     {strconv.Itoa(request.Zoom)},
+		"size":     {strconv.Itoa(request.Width) + "*" + strconv.Itoa(request.Height)},
+		"scale":    {"1"},
+	}
+	if len(request.Markers) > 0 {
+		params.Set("markers", staticMapMarkers(request.Markers))
+	}
+	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, provider.endpoint+"/v3/staticmap?"+params.Encode(), nil)
+	if err != nil {
+		return geo.MapImage{}, fault.Unavailable
+	}
+	response, err := provider.client.Do(httpRequest)
+	if err != nil {
+		return geo.MapImage{}, fault.Unavailable
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusTooManyRequests {
+		return geo.MapImage{}, fault.RateLimited
+	}
+	if response.StatusCode != http.StatusOK {
+		return geo.MapImage{}, fault.Unavailable
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxStaticMapBytes+1))
+	if err != nil || len(body) == 0 || len(body) > maxStaticMapBytes {
+		return geo.MapImage{}, fault.Unavailable
+	}
+	mediaType, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil {
+		return geo.MapImage{}, fault.Unavailable
+	}
+	if mediaType == "application/json" {
+		var envelope struct {
+			Status   string `json:"status"`
+			InfoCode string `json:"infocode"`
+		}
+		if json.Unmarshal(body, &envelope) != nil {
+			return geo.MapImage{}, fault.Unavailable
+		}
+		if err := amapEnvelopeError(envelope.Status, envelope.InfoCode); err != nil {
+			return geo.MapImage{}, err
+		}
+		return geo.MapImage{}, fault.Unavailable
+	}
+	if mediaType != "image/png" {
+		return geo.MapImage{}, fault.Unavailable
+	}
+	config, err := png.DecodeConfig(bytes.NewReader(body))
+	if err != nil || config.Width != request.Width || config.Height != request.Height {
+		return geo.MapImage{}, fault.Unavailable
+	}
+	return geo.MapImage{Data: body}, nil
 }

@@ -38,10 +38,54 @@ type Route struct {
 	Source          string     `json:"source"`
 }
 
+type MapMarker struct {
+	Coordinate Coordinate
+	Label      string
+}
+
+type MapRequest struct {
+	Center  Coordinate
+	Zoom    int
+	Width   int
+	Height  int
+	Markers []MapMarker
+}
+
+type MapImage struct {
+	Data []byte
+}
+
+func validMapLabel(label string) bool {
+	if label == "" {
+		return true
+	}
+	r, size := utf8.DecodeRuneInString(label)
+	return size == len(label) &&
+		((r >= '0' && r <= '9') || (r >= 'A' && r <= 'Z') || (r >= '\u4e00' && r <= '\u9fff'))
+}
+
+func (request MapRequest) Valid() bool {
+	if !request.Center.Valid() ||
+		request.Zoom < 1 || request.Zoom > 17 ||
+		request.Width < 320 || request.Width > 1024 ||
+		request.Height < 320 || request.Height > 1024 ||
+		request.Width > request.Height*3 || request.Height > request.Width*3 ||
+		len(request.Markers) > 10 {
+		return false
+	}
+	for _, marker := range request.Markers {
+		if !marker.Coordinate.Valid() || !validMapLabel(marker.Label) {
+			return false
+		}
+	}
+	return true
+}
+
 type Provider interface {
 	Search(context.Context, string, string) ([]Place, error)
 	Place(context.Context, string) (Place, error)
 	Walk(context.Context, Coordinate, Coordinate) (Route, error)
+	StaticMap(context.Context, MapRequest) (MapImage, error)
 }
 
 type Service struct{ provider Provider }
@@ -78,4 +122,14 @@ func (service *Service) Walk(ctx context.Context, origin, destination Coordinate
 		return Route{}, fault.Unavailable
 	}
 	return service.provider.Walk(ctx, origin, destination)
+}
+
+func (service *Service) StaticMap(ctx context.Context, request MapRequest) (MapImage, error) {
+	if !request.Valid() {
+		return MapImage{}, fault.Invalid
+	}
+	if service.provider == nil {
+		return MapImage{}, fault.Unavailable
+	}
+	return service.provider.StaticMap(ctx, request)
 }

@@ -12,6 +12,7 @@ func configEnv(t *testing.T) {
 		"DATABASE_URL":     "postgres://localhost/play-pair",
 		"DEEPSEEK_API_KEY": "test-key", "PLANNING_TIMEOUT": "2m",
 		"HTTP_ADDR": ":8080", "STARTUP_TIMEOUT": "5s", "READY_TIMEOUT": "1s", "SHUTDOWN_TIMEOUT": "10s",
+		"AMAP_API_KEY": "",
 	} {
 		t.Setenv(name, value)
 	}
@@ -21,12 +22,15 @@ func TestLoadConfig(t *testing.T) {
 	configEnv(t)
 	t.Setenv("HTTP_ADDR", "127.0.0.1:9090")
 	t.Setenv("READY_TIMEOUT", "250ms")
+	t.Setenv("AMAP_API_KEY", "amap-key")
 	cfg, err := loadConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.httpAddr != "127.0.0.1:9090" || cfg.readyTimeout != 250*time.Millisecond {
-		t.Fatalf("unexpected HTTP configuration: %q %v", cfg.httpAddr, cfg.readyTimeout)
+	if cfg.httpAddr != "127.0.0.1:9090" ||
+		cfg.readyTimeout != 250*time.Millisecond ||
+		cfg.amapKey != "amap-key" {
+		t.Fatalf("unexpected configuration: %#v", cfg)
 	}
 }
 

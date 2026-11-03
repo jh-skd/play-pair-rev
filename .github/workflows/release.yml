@@ -121,6 +121,7 @@ jobs:
       PRODUCTION_RELEASE_FILE: ${{ vars.PRODUCTION_RELEASE_FILE || '/home/skd/Documents/play-pair-rev/.env.release' }}
       API_IMAGE: ${{ needs.build-api.outputs.image || inputs.api_image || github.event.client_payload.api_image || '' }}
       WEB_IMAGE: ${{ inputs.web_image || github.event.client_payload.web_image || '' }}
+      AMAP_API_KEY: ${{ secrets.AMAP_API_KEY }}
 
     steps:
       - uses: actions/checkout@v4

@@ -79,6 +79,9 @@ func (m3Places) Place(_ context.Context, id string) (geo.Place, error) {
 func (m3Places) Walk(context.Context, geo.Coordinate, geo.Coordinate) (geo.Route, error) {
 	return geo.Route{}, nil
 }
+func (m3Places) StaticMap(context.Context, geo.MapRequest) (geo.MapImage, error) {
+	return geo.MapImage{}, fault.Unavailable
+}
 
 func TestM3NegotiationIntegration(t *testing.T) {
 	store := m1Store(t)

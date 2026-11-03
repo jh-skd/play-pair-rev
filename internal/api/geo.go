@@ -3,6 +3,7 @@ package api
 import (
 	"time"
 
+	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
 	"github.com/gin-gonic/gin"
@@ -12,11 +13,11 @@ func registerGeo(private *gin.RouterGroup, deps Dependencies) {
 	if deps.Geo == nil {
 		return
 	}
-	limit := func(c *gin.Context) bool {
+	limit := func(c *gin.Context, scope string, allowance int) bool {
 		if deps.RateWindows == nil {
 			return true
 		}
-		if err := deps.RateWindows.Take(c.Request.Context(), "geo", owner(c), time.Now(), 10); err != nil {
+		if err := deps.RateWindows.Take(c.Request.Context(), scope, owner(c), time.Now(), allowance); err != nil {
 			respondError(c, deps, err)
 			return false
 		}
@@ -28,7 +29,7 @@ func registerGeo(private *gin.RouterGroup, deps Dependencies) {
 			respondError(c, deps, fault.Invalid)
 			return
 		}
-		if !limit(c) {
+		if !limit(c, "geo", 10) {
 			return
 		}
 		places, err := deps.Geo.Search(c.Request.Context(), query, city)
@@ -50,7 +51,7 @@ func registerGeo(private *gin.RouterGroup, deps Dependencies) {
 			respondError(c, deps, fault.Invalid)
 			return
 		}
-		if !limit(c) {
+		if !limit(c, "geo", 10) {
 			return
 		}
 		route, err := deps.Geo.Walk(c.Request.Context(), request.Origin, request.Destination)
@@ -60,4 +61,58 @@ func registerGeo(private *gin.RouterGroup, deps Dependencies) {
 		}
 		c.JSON(200, route)
 	})
+	private.POST("/maps/static", func(c *gin.Context) {
+		var input generated.StaticMapRequest
+		if !decode(c, &input) {
+			return
+		}
+		request, valid := staticMapRequest(input)
+		if !valid || !request.Valid() {
+			respondError(c, deps, fault.Invalid)
+			return
+		}
+		if !limit(c, "geo_static_map", 30) {
+			return
+		}
+		image, err := deps.Geo.StaticMap(c.Request.Context(), request)
+		if err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Data(200, "image/png", image.Data)
+	})
+}
+
+func staticMapRequest(input generated.StaticMapRequest) (geo.MapRequest, bool) {
+	request := geo.MapRequest{
+		Center: geo.Coordinate{
+			Longitude: input.Center.Longitude,
+			Latitude:  input.Center.Latitude,
+		},
+		Zoom:   input.Zoom,
+		Width:  input.Width,
+		Height: input.Height,
+	}
+	if input.Markers == nil {
+		return request, true
+	}
+	request.Markers = make([]geo.MapMarker, 0, len(*input.Markers))
+	for _, marker := range *input.Markers {
+		label := ""
+		if marker.Label != nil {
+			if *marker.Label == "" {
+				return geo.MapRequest{}, false
+			}
+			label = *marker.Label
+		}
+		request.Markers = append(request.Markers, geo.MapMarker{
+			Coordinate: geo.Coordinate{
+				Longitude: marker.Coordinate.Longitude,
+				Latitude:  marker.Coordinate.Latitude,
+			},
+			Label: label,
+		})
+	}
+	return request, true
 }
