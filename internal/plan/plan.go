@@ -16,10 +16,6 @@ type Source struct {
 	Excerpt     string    `json:"excerpt"`
 	RetrievedAt time.Time `json:"retrieved_at"`
 }
-type Assumption struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
-}
 type Fact struct {
 	Claim      string   `json:"claim"`
 	SourceURLs []string `json:"source_urls"`
@@ -54,26 +50,25 @@ type Constraints struct {
 	RequiredDestinations []string `json:"required_destinations"`
 }
 type Draft struct {
-	Title         string       `json:"title"`
-	Timezone      string       `json:"timezone"`
-	StartDate     string       `json:"start_date"`
-	EndDate       string       `json:"end_date"`
-	Participants  int          `json:"participants"`
-	Destinations  []string     `json:"destinations"`
-	Requirements  []string     `json:"requirements"`
-	Constraints   Constraints  `json:"constraints"`
-	Unresolved    []string     `json:"unresolved"`
-	Activities    []Activity   `json:"activities"`
-	Budget        Budget       `json:"budget"`
-	LodgingNeeded *bool        `json:"lodging_needed"`
-	Lodging       []Stay       `json:"lodging"`
-	Assumptions   []Assumption `json:"assumptions"`
-	Facts         []Fact       `json:"facts"`
-	Sources       []Source     `json:"sources"`
+	Title         string      `json:"title"`
+	Timezone      string      `json:"timezone"`
+	StartDate     string      `json:"start_date"`
+	EndDate       string      `json:"end_date"`
+	Participants  int         `json:"participants"`
+	Destinations  []string    `json:"destinations"`
+	Requirements  []string    `json:"requirements"`
+	Constraints   Constraints `json:"constraints"`
+	Activities    []Activity  `json:"activities"`
+	Budget        Budget      `json:"budget"`
+	LodgingNeeded *bool       `json:"lodging_needed"`
+	Lodging       []Stay      `json:"lodging"`
+	Todos         []Todo      `json:"todos"`
+	Facts         []Fact      `json:"facts"`
+	Sources       []Source    `json:"sources"`
 }
 
-// Problems reports missing information and contradictions. Drafts may be incomplete;
-// publication requires an empty result and confirmation of every assumption.
+// Problems reports plan integrity failures. Publication additionally requires
+// valid user confirmations and no pending blocking TODOs.
 func (d Draft) Problems() []string {
 	problems := []string{}
 	add := func(text string) { problems = append(problems, text) }
@@ -99,9 +94,6 @@ func (d Draft) Problems() []string {
 	}
 	if len(d.Requirements) == 0 || empty(d.Requirements) {
 		add("confirmed requirements are required")
-	}
-	for _, issue := range d.Unresolved {
-		add("unresolved: " + issue)
 	}
 	var earliest, latest time.Time
 	if d.Constraints.EarliestDate != "" {
@@ -210,12 +202,8 @@ func (d Draft) Problems() []string {
 	} else if len(d.Lodging) > 0 {
 		add("lodging contradicts lodging decision")
 	}
-	ids := map[string]bool{}
-	for _, a := range d.Assumptions {
-		if a.ID == "" || strings.TrimSpace(a.Text) == "" || ids[a.ID] {
-			add("assumptions need unique IDs and text")
-		}
-		ids[a.ID] = true
+	if err := d.ValidateTodos(); err != nil {
+		add("invalid todo list")
 	}
 	sourceURLs := map[string]bool{}
 	for _, s := range d.Sources {

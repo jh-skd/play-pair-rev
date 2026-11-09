@@ -10,7 +10,7 @@ func sharedPlanInput(value generated.SaveSharedPlanRequest) sharedplan.SaveInput
 	return sharedplan.SaveInput{
 		Revision:  value.Revision,
 		Plan:      planDraftInput(value.Plan),
-		Confirmed: append([]string{}, value.ConfirmedAssumptions...),
+		Confirmed: append([]string{}, value.ConfirmedTodos...),
 	}
 }
 
@@ -23,7 +23,6 @@ func planDraftInput(source generated.PlanDraft) plan.Draft {
 		Participants:  source.Participants,
 		Destinations:  append([]string{}, source.Destinations...),
 		Requirements:  append([]string{}, source.Requirements...),
-		Unresolved:    append([]string{}, source.Unresolved...),
 		LodgingNeeded: source.LodgingNeeded,
 		Constraints: plan.Constraints{
 			EarliestDate:         source.Constraints.EarliestDate,
@@ -59,11 +58,8 @@ func planDraftInput(source generated.PlanDraft) plan.Draft {
 			CheckOut: stay.CheckOut,
 		})
 	}
-	for _, assumption := range source.Assumptions {
-		draft.Assumptions = append(draft.Assumptions, plan.Assumption{
-			ID:   assumption.Id,
-			Text: assumption.Text,
-		})
+	for _, todo := range source.Todos {
+		draft.Todos = append(draft.Todos, plan.Todo{ID: todo.Id, Kind: plan.TodoKind(todo.Kind), Subject: plan.TodoSubject(todo.Subject), Title: todo.Title, Description: todo.Description, Status: plan.TodoStatus(todo.Status), BlocksPublish: todo.BlocksPublish})
 	}
 	for _, fact := range source.Facts {
 		draft.Facts = append(draft.Facts, plan.Fact{

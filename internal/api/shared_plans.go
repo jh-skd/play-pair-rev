@@ -1,7 +1,6 @@
 package api
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
@@ -13,15 +12,7 @@ func registerSharedPlans(private *gin.RouterGroup, deps Dependencies) {
 	if deps.SharedPlans == nil {
 		return
 	}
-	document, err := generated.GetSwagger()
-	if err != nil {
-		panic(fmt.Errorf("load shared plan contract: %w", err))
-	}
-	ref := document.Components.Schemas["SaveSharedPlanRequest"]
-	if ref == nil || ref.Value == nil {
-		panic("missing SaveSharedPlanRequest contract")
-	}
-	saveSchema := ref.Value
+	saveSchema := planRequestSchema("SaveSharedPlanRequest")
 
 	private.GET("/trips/:id/shared-plan", func(c *gin.Context) {
 		result, err := deps.SharedPlans.Get(
@@ -62,7 +53,7 @@ func registerSharedPlans(private *gin.RouterGroup, deps Dependencies) {
 		c.JSON(200, generated.SharedPlanHistory{Revisions: revisions})
 	})
 	private.PUT("/trips/:id/shared-plan", func(c *gin.Context) {
-		input, ok := decodeSharedPlanRequest(c, deps, saveSchema)
+		input, ok := decodePlanRequest[generated.SaveSharedPlanRequest](c, deps, saveSchema)
 		if !ok {
 			return
 		}

@@ -20,17 +20,18 @@ type Message struct {
 	Content string `json:"content"`
 }
 type State struct {
-	Revision  int64       `json:"revision"`
-	Messages  []Message   `json:"messages"`
-	Draft     *plan.Draft `json:"draft"`
-	Confirmed []string    `json:"confirmed_assumptions"`
-	Problems  []string    `json:"problems"`
-	Published *Version    `json:"published"`
+	CanPublish bool        `json:"can_publish"`
+	Revision   int64       `json:"revision"`
+	Messages   []Message   `json:"messages"`
+	Draft      *plan.Draft `json:"draft"`
+	Confirmed  []string    `json:"confirmed_todos"`
+	Problems   []string    `json:"problems"`
+	Published  *Version    `json:"published"`
 }
 type Version struct {
 	Number      int        `json:"number"`
 	Draft       plan.Draft `json:"plan"`
-	Confirmed   []string   `json:"confirmed_assumptions"`
+	Confirmed   []string   `json:"confirmed_todos"`
 	PublisherID string     `json:"publisher_id"`
 	PublishedAt time.Time  `json:"published_at"`
 }
@@ -91,13 +92,16 @@ func (s *Service) Get(ctx context.Context, owner, id string) (State, error) {
 }
 func describe(state State) State {
 	if state.Draft != nil {
-		state.Problems = state.Draft.Problems()
+		draft := state.Draft.WithTodoStatuses(state.Confirmed)
+		state.Draft = &draft
+		state.Problems = draft.Problems()
 	} else {
 		state.Problems = []string{"draft is required"}
 	}
 	if awaiting(state) {
 		state.Problems = append(state.Problems, "latest user input is awaiting an AI response")
 	}
+	state.CanPublish = state.Published == nil && state.Draft != nil && len(state.Problems) == 0 && state.Draft.ValidateConfirmations(state.Confirmed) == nil && !state.Draft.HasBlockingTodos(state.Confirmed)
 	return state
 }
 func mutable(state *State) error {
@@ -176,6 +180,19 @@ func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64,
 	if strings.TrimSpace(output.Reply) == "" || len(output.Reply) > 12000 {
 		return describe(state), fmt.Errorf("AI reply: %w", fault.Unavailable)
 	}
+	// Keep the previous draft and the pending user input when generation would
+	// discard the plan: its decisions must survive the next discussion attempt.
+	if state.Draft != nil && output.Draft == nil {
+		return describe(state), fmt.Errorf("AI discarded existing draft: %w", fault.Unavailable)
+	}
+	if output.Draft != nil {
+		output.Draft.RetainTodos(state.Draft)
+		if err := output.Draft.ValidateTodos(); err != nil {
+			return describe(state), fmt.Errorf("invalid AI todo list: %w", fault.Unavailable)
+		}
+		normalized := output.Draft.WithTodoStatuses(nil)
+		output.Draft = &normalized
+	}
 	encoded, err := json.Marshal(output)
 	if err != nil || len(encoded) > 128<<10 {
 		return describe(state), fmt.Errorf("AI output exceeds limit: %w", fault.Unavailable)
@@ -192,7 +209,7 @@ func (s *Service) Discuss(ctx context.Context, owner, id string, revision int64,
 	return describe(result), err
 }
 func (s *Service) Confirm(ctx context.Context, owner, id string, revision int64, ids []string) (State, error) {
-	if revision < 1 || len(ids) > 100 {
+	if revision < 1 || len(ids) > 200 {
 		return State{}, fault.Invalid
 	}
 	result, err := s.repo.MutatePlanning(ctx, owner, id, revision, func(state *State) error {
@@ -202,16 +219,11 @@ func (s *Service) Confirm(ctx context.Context, owner, id string, revision int64,
 		if state.Draft == nil || awaiting(*state) {
 			return fault.Conflict
 		}
-		available := map[string]bool{}
-		for _, a := range state.Draft.Assumptions {
-			available[a.ID] = true
+		if err := state.Draft.ValidateTodos(); err != nil {
+			return err
 		}
-		seen := map[string]bool{}
-		for _, id := range ids {
-			if !available[id] || seen[id] {
-				return fault.Invalid
-			}
-			seen[id] = true
+		if err := state.Draft.ValidateConfirmations(ids); err != nil {
+			return err
 		}
 		state.Confirmed = append([]string{}, ids...)
 		return nil
@@ -243,14 +255,11 @@ func (s *Service) Publish(ctx context.Context, owner, id string, revision int64)
 		if len(state.Draft.Problems()) != 0 {
 			return fault.Invalid
 		}
-		confirmed := map[string]bool{}
-		for _, id := range state.Confirmed {
-			confirmed[id] = true
+		if err := state.Draft.ValidateConfirmations(state.Confirmed); err != nil {
+			return err
 		}
-		for _, a := range state.Draft.Assumptions {
-			if !confirmed[a.ID] {
-				return fault.Conflict
-			}
+		if state.Draft.HasBlockingTodos(state.Confirmed) {
+			return fault.Conflict
 		}
 		state.Published = &Version{Number: 1, Draft: *state.Draft, Confirmed: append([]string{}, state.Confirmed...), PublisherID: owner, PublishedAt: time.Now().UTC()}
 		return nil

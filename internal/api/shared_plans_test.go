@@ -198,9 +198,9 @@ func TestSaveSharedPlanProtocol(t *testing.T) {
 	draft.Title = "用户编辑后的计划"
 
 	submitted := generated.SaveSharedPlanRequest{
-		Revision:             8,
-		Plan:                 contractDraft(draft),
-		ConfirmedAssumptions: []string{"budget"},
+		Revision:       8,
+		Plan:           contractDraft(draft, nil),
+		ConfirmedTodos: []string{"budget"},
 	}
 	body, err := json.Marshal(submitted)
 	if err != nil {
@@ -217,24 +217,24 @@ func TestSaveSharedPlanProtocol(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	delete(planFields, "unresolved")
+	delete(planFields, "todos")
 	missingPlan, err := json.Marshal(planFields)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fields["plan"] = missingPlan
-	missingUnresolved, err := json.Marshal(fields)
+	missingTodos, err := json.Marshal(fields)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	planFields["unresolved"] = json.RawMessage(`null`)
+	planFields["todos"] = json.RawMessage(`null`)
 	nullPlan, err := json.Marshal(planFields)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fields["plan"] = nullPlan
-	nullUnresolved, err := json.Marshal(fields)
+	nullTodos, err := json.Marshal(fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestSaveSharedPlanProtocol(t *testing.T) {
 		},
 		{
 			name: "null confirmations", auth: "Bearer valid",
-			body:    `{"revision":8,"plan":{},"confirmed_assumptions":null}`,
+			body:    `{"revision":8,"plan":{},"confirmed_todos":null}`,
 			content: "application/json",
 			status:  422, code: "invalid_input",
 		},
@@ -300,12 +300,12 @@ func TestSaveSharedPlanProtocol(t *testing.T) {
 		},
 		{
 			name: "missing required plan array", auth: "Bearer valid",
-			body: string(missingUnresolved), content: "application/json",
+			body: string(missingTodos), content: "application/json",
 			status: 422, code: "invalid_input",
 		},
 		{
 			name: "null plan array", auth: "Bearer valid",
-			body: string(nullUnresolved), content: "application/json",
+			body: string(nullTodos), content: "application/json",
 			status: 422, code: "invalid_input",
 		},
 	}
@@ -350,8 +350,8 @@ func TestSaveSharedPlanProtocol(t *testing.T) {
 					t.Fatal("incorrect actor or trip")
 				}
 				if service.input.Revision != submitted.Revision ||
-					!reflect.DeepEqual(service.input.Confirmed, submitted.ConfirmedAssumptions) ||
-					!reflect.DeepEqual(contractDraft(service.input.Plan), submitted.Plan) {
+					!reflect.DeepEqual(service.input.Confirmed, submitted.ConfirmedTodos) ||
+					!reflect.DeepEqual(contractDraft(service.input.Plan, nil), submitted.Plan) {
 					t.Fatal("request conversion lost or changed plan data")
 				}
 			}
@@ -367,7 +367,7 @@ func TestSaveSharedPlanProtocol(t *testing.T) {
 				if result.TripId != "trip" ||
 					result.Revision != 9 ||
 					result.EditorId != "owner" ||
-					!reflect.DeepEqual(result.Plan, submitted.Plan) {
+					!reflect.DeepEqual(result.Plan, contractDraft(service.input.Plan, service.input.Confirmed)) {
 					t.Fatal("incorrect saved-plan response")
 				}
 			} else {

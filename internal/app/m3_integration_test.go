@@ -61,7 +61,7 @@ func (g *m3Generator) AssistPlan(
 	candidate := input.Plan
 	candidate.Title = "AI 整理的杭州一日游"
 	return negotiation.PlanAssistantOutput{
-		Plan: candidate, ConfirmedAssumptions: append([]string{}, input.ConfirmedAssumptions...),
+		Plan: candidate, ConfirmedTodos: append([]string{}, input.ConfirmedTodos...),
 	}, nil
 }
 
@@ -168,8 +168,8 @@ func TestM3NegotiationIntegration(t *testing.T) {
 	request("POST", base+"/messages", owner.Token, encode(map[string]any{
 		"revision": project.Revision, "message": "预算 400 元",
 	}), 200, &state)
-	request("PUT", base+"/assumptions", owner.Token, encode(map[string]any{
-		"revision": state.Revision, "assumption_ids": []string{"budget"},
+	request("PUT", base+"/todos/confirmations", owner.Token, encode(map[string]any{
+		"revision": state.Revision, "todo_ids": []string{"budget"},
 	}), 200, &state)
 	request("POST", base+"/plan", owner.Token, encode(map[string]any{
 		"revision": state.Revision,
@@ -209,7 +209,7 @@ func TestM3NegotiationIntegration(t *testing.T) {
 	}
 	request("PUT", base+"/shared-plan", owner.Token, encode(map[string]any{
 		"revision": initial.Revision, "plan": initial.Plan,
-		"confirmed_assumptions": initial.ConfirmedAssumptions,
+		"confirmed_todos": initial.ConfirmedTodos,
 	}), 409, nil)
 
 	var candidate generated.PlaceCandidate
@@ -294,7 +294,7 @@ func TestM3NegotiationIntegration(t *testing.T) {
 	lowerCost.Budget.Items[1].AmountMinor = 20000
 	var proposal generated.PlanProposal
 	request("POST", base+"/plan-proposals", member.Token, encode(map[string]any{
-		"plan": lowerCost, "confirmed_assumptions": initial.ConfirmedAssumptions,
+		"plan": lowerCost, "confirmed_todos": initial.ConfirmedTodos,
 	}), 201, &proposal)
 	request("POST", base+"/plan-proposals/"+proposal.Id+"/confirm", owner.Token, `{}`, 409, nil)
 	request("POST", base+"/plan-proposals/"+proposal.Id+"/confirm", member.Token, `{}`, 200, &proposal)

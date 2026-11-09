@@ -230,7 +230,7 @@ func mapProposal(row sqlc.TripPlanProposal) (negotiation.PlanProposal, error) {
 	proposal := negotiation.PlanProposal{
 		ID: row.ID, AuthorID: row.AuthorID, Status: negotiation.ProposalStatus(row.Status),
 		Source: negotiation.ProposalSource(row.Source), Plan: stored.Draft,
-		ConfirmedAssumptions: stored.Confirmed, Problems: problems,
+		ConfirmedTodos: stored.Confirmed, Problems: problems,
 		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
 	}
 	if row.AppliedRevision.Valid {
@@ -616,7 +616,7 @@ func (s *Store) CreateProposal(
 
 func encodeProposal(proposal negotiation.PlanProposal) ([]byte, []byte, error) {
 	payload, err := json.Marshal(storedVersion{
-		Draft: proposal.Plan, Confirmed: proposal.ConfirmedAssumptions,
+		Draft: proposal.Plan, Confirmed: proposal.ConfirmedTodos,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("encode plan proposal: %w", err)
@@ -724,7 +724,7 @@ func (s *Store) ApplyProposal(
 	}
 
 	current.Plan = proposal.Plan
-	current.Confirmed = append([]string{}, proposal.ConfirmedAssumptions...)
+	current.Confirmed = append([]string{}, proposal.ConfirmedTodos...)
 	payload, err := json.Marshal(storedVersion{Draft: current.Plan, Confirmed: current.Confirmed})
 	if err != nil {
 		return negotiation.PlanProposal{}, fmt.Errorf("encode shared plan proposal: %w", err)

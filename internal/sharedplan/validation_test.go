@@ -36,12 +36,12 @@ func TestValidatePlan(t *testing.T) {
 			want:      fault.Invalid,
 		},
 		{
-			name: "unresolved issue",
+			name: "pending information todo",
 			change: func(d *plan.Draft) {
-				d.Unresolved = []string{"交通安排尚未确定"}
+				d.Todos = append(d.Todos, plan.Todo{ID: "transport", Kind: plan.InformationTodo, Subject: plan.TransportSubject, Title: "补充交通安排", Status: plan.TodoPending, BlocksPublish: true})
 			},
 			confirmed: []string{"budget"},
-			want:      fault.Invalid,
+			want:      fault.Conflict,
 		},
 		{
 			name: "missing confirmation",
@@ -58,20 +58,20 @@ func TestValidatePlan(t *testing.T) {
 			want:      fault.Invalid,
 		},
 		{
-			name: "new assumption needs confirmation",
+			name: "new decision needs confirmation",
 			change: func(d *plan.Draft) {
-				d.Assumptions = append(d.Assumptions, plan.Assumption{
-					ID:   "transport",
-					Text: "同行者都可以乘坐公共交通",
+				d.Todos = append(d.Todos, plan.Todo{
+					ID:    "transport",
+					Title: "确认公共交通", Description: "同行者都可以乘坐公共交通", Kind: plan.ConfirmationTodo, Subject: plan.TransportSubject, Status: plan.TodoPending, BlocksPublish: true,
 				})
 			},
 			confirmed: []string{"budget"},
 			want:      fault.Conflict,
 		},
 		{
-			name: "no assumptions need no confirmation",
+			name: "no confirmation todos need no approval",
 			change: func(d *plan.Draft) {
-				d.Assumptions = nil
+				d.Todos = nil
 			},
 		},
 	}
