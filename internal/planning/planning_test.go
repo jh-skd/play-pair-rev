@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -249,5 +250,100 @@ func TestInvalidProofRejectedBeforeQuotaAndInput(t *testing.T) {
 	_, state, _ := r.GetPlanning(t.Context(), "owner", "trip")
 	if state.Revision != 1 || len(state.Messages) != 0 {
 		t.Fatalf("input changed: %+v", state)
+	}
+}
+
+func TestTodoCompletionAndPublication(t *testing.T) {
+	initial := draft(t)
+	initial.Todos = append(initial.Todos, plan.Todo{ID: "departure", Kind: plan.InformationTodo, Subject: plan.TransportSubject, Title: "补充出发站", Status: plan.TodoPending, BlocksPublish: true})
+	r := &memoryRepo{state: State{Revision: 1, Draft: initial}}
+	s := New(r, generatorFunc(func(_ context.Context, in Input) (Output, error) {
+		next := *in.Draft
+		next.Todos = append([]plan.Todo{}, in.Draft.Todos...)
+		next.Todos[0].Status = plan.TodoResolved // Must not grant approval.
+		next.Todos[1].Status = plan.TodoResolved
+		next.Activities[0].Transport = "从龙华站乘坐地铁出发"
+		return Output{Reply: "已更新交通安排，请确认预算", Draft: &next}, nil
+	}), time.Second)
+	state, err := s.Get(t.Context(), "owner", "trip")
+	if err != nil || state.CanPublish || len(state.Problems) != 0 {
+		t.Fatalf("%+v %v", state, err)
+	}
+	if _, err := s.Confirm(t.Context(), "owner", "trip", 1, []string{"departure"}); !errors.Is(err, fault.Invalid) {
+		t.Fatalf("information checkbox accepted: %v", err)
+	}
+	state, err = s.Confirm(t.Context(), "owner", "trip", 1, []string{"budget"})
+	if err != nil || state.CanPublish || state.Draft.Todos[0].Status != plan.TodoResolved {
+		t.Fatalf("%+v %v", state, err)
+	}
+	if _, err := s.Publish(t.Context(), "owner", "trip", state.Revision); !errors.Is(err, fault.Conflict) {
+		t.Fatalf("published unresolved information: %v", err)
+	}
+	state, err = s.Discuss(t.Context(), "owner", "trip", state.Revision, "从龙华站出发", nil)
+	if err != nil || state.CanPublish || state.Draft.Todos[0].Status != plan.TodoPending || state.Draft.Todos[1].Status != plan.TodoResolved {
+		t.Fatalf("%+v %v", state, err)
+	}
+	state, err = s.Confirm(t.Context(), "owner", "trip", state.Revision, []string{"budget"})
+	if err != nil || !state.CanPublish {
+		t.Fatalf("%+v %v", state, err)
+	}
+	state, err = s.Publish(t.Context(), "owner", "trip", state.Revision)
+	if err != nil || state.Published == nil || state.CanPublish {
+		t.Fatalf("%+v %v", state, err)
+	}
+}
+
+func TestDiscussionRejectsNullDraftWithoutLosingTodos(t *testing.T) {
+	initial := draft(t)
+	for _, status := range []plan.TodoStatus{plan.TodoPending, plan.TodoResolved, plan.TodoCancelled} {
+		initial.Todos = append(initial.Todos, plan.Todo{ID: string(status), Kind: plan.InformationTodo, Subject: plan.TransportSubject, Title: "补充交通信息", Status: status, BlocksPublish: true})
+	}
+	r := &memoryRepo{state: State{Revision: 1, Draft: initial, Confirmed: []string{"budget"}}}
+	calls := 0
+	s := New(r, generatorFunc(func(_ context.Context, in Input) (Output, error) {
+		calls++
+		if calls == 1 {
+			return Output{Reply: "请补充出发站"}, nil
+		}
+		if in.Draft == nil || !reflect.DeepEqual(in.Draft.Todos, initial.Todos) {
+			t.Fatal("next discussion lost previous todos")
+		}
+		next := draft(t)
+		next.Todos = []plan.Todo{}
+		return Output{Reply: "已更新计划", Draft: next}, nil
+	}), time.Second)
+	state, err := s.Discuss(t.Context(), "owner", "trip", 1, "调整交通", nil)
+	if !errors.Is(err, fault.Unavailable) || state.Draft == nil || !reflect.DeepEqual(state.Draft.Todos, initial.Todos) {
+		t.Fatalf("null response lost draft or succeeded: %+v %v", state, err)
+	}
+	if state.CanPublish || len(state.Confirmed) != 0 || !awaiting(state) {
+		t.Fatalf("failed response accepted latest input: %+v", state)
+	}
+	if _, err := s.Publish(t.Context(), "owner", "trip", state.Revision); !errors.Is(err, fault.Conflict) {
+		t.Fatalf("published after null response: %v", err)
+	}
+	state, err = s.Discuss(t.Context(), "owner", "trip", state.Revision, "从龙华站出发", nil)
+	if err != nil || state.Draft == nil || !reflect.DeepEqual(state.Draft.Todos, initial.Todos) || state.CanPublish {
+		t.Fatalf("subsequent draft lost omitted todos: %+v %v", state, err)
+	}
+}
+
+func TestOptionalTodosDoNotBypassIntegrityChecks(t *testing.T) {
+	for _, invalid := range []bool{false, true} {
+		d := draft(t)
+		d.Todos[0].BlocksPublish = false
+		if invalid {
+			d.Budget.TotalMinor++
+		}
+		r := &memoryRepo{state: State{Revision: 1, Draft: d}}
+		s := New(r, nil, time.Second)
+		state, err := s.Get(t.Context(), "owner", "trip")
+		if err != nil || state.CanPublish == invalid {
+			t.Fatalf("invalid=%v state=%+v err=%v", invalid, state, err)
+		}
+		_, err = s.Publish(t.Context(), "owner", "trip", 1)
+		if invalid && !errors.Is(err, fault.Invalid) || !invalid && err != nil {
+			t.Fatalf("invalid=%v err=%v", invalid, err)
+		}
 	}
 }

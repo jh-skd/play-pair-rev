@@ -43,10 +43,11 @@ func contractPlanning(value planning.State) generated.PlanningState {
 		})
 	}
 	return generated.PlanningState{
-		Revision: value.Revision, Messages: messages, Draft: contractDraftPtr(value.Draft),
-		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
-		Problems:             append([]string{}, value.Problems...),
-		Published:            contractVersion(value.Published),
+		CanPublish: value.CanPublish,
+		Revision:   value.Revision, Messages: messages, Draft: contractDraftPtr(value.Draft, value.Confirmed),
+		ConfirmedTodos: append([]string{}, value.Confirmed...),
+		Problems:       append([]string{}, value.Problems...),
+		Published:      contractVersion(value.Published),
 	}
 }
 
@@ -55,23 +56,24 @@ func contractVersion(value *planning.Version) *generated.PublishedPlan {
 		return nil
 	}
 	return &generated.PublishedPlan{
-		Number:               generated.PublishedPlanNumber(value.Number),
-		Plan:                 contractDraft(value.Draft),
-		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
-		PublisherId:          value.PublisherID,
-		PublishedAt:          value.PublishedAt,
+		Number:         generated.PublishedPlanNumber(value.Number),
+		Plan:           contractDraft(value.Draft, value.Confirmed),
+		ConfirmedTodos: append([]string{}, value.Confirmed...),
+		PublisherId:    value.PublisherID,
+		PublishedAt:    value.PublishedAt,
 	}
 }
 
-func contractDraftPtr(value *plan.Draft) *generated.PlanDraft {
+func contractDraftPtr(value *plan.Draft, confirmed []string) *generated.PlanDraft {
 	if value == nil {
 		return nil
 	}
-	result := contractDraft(*value)
+	result := contractDraft(*value, confirmed)
 	return &result
 }
 
-func contractDraft(value plan.Draft) generated.PlanDraft {
+func contractDraft(value plan.Draft, confirmed []string) generated.PlanDraft {
+	value = value.WithTodoStatuses(confirmed)
 	activities := make([]generated.PlanActivity, 0, len(value.Activities))
 	for _, activity := range value.Activities {
 		activities = append(activities, generated.PlanActivity{
@@ -87,9 +89,9 @@ func contractDraft(value plan.Draft) generated.PlanDraft {
 	for _, stay := range value.Lodging {
 		stays = append(stays, generated.PlanStay{Place: stay.Place, CheckIn: stay.CheckIn, CheckOut: stay.CheckOut})
 	}
-	assumptions := make([]generated.PlanAssumption, 0, len(value.Assumptions))
-	for _, assumption := range value.Assumptions {
-		assumptions = append(assumptions, generated.PlanAssumption{Id: assumption.ID, Text: assumption.Text})
+	todos := make([]generated.PlanTodo, 0, len(value.Todos))
+	for _, todo := range value.Todos {
+		todos = append(todos, generated.PlanTodo{Id: todo.ID, Kind: generated.PlanTodoKind(todo.Kind), Subject: generated.PlanTodoSubject(todo.Subject), Title: todo.Title, Description: todo.Description, Status: generated.PlanTodoStatus(todo.Status), BlocksPublish: todo.BlocksPublish})
 	}
 	facts := make([]generated.PlanFact, 0, len(value.Facts))
 	for _, fact := range value.Facts {
@@ -113,9 +115,9 @@ func contractDraft(value plan.Draft) generated.PlanDraft {
 			MaxBudgetMinor:       value.Constraints.MaxBudgetMinor,
 			RequiredDestinations: append([]string{}, value.Constraints.RequiredDestinations...),
 		},
-		Unresolved: append([]string{}, value.Unresolved...), Activities: activities,
+		Activities:    activities,
 		Budget:        generated.PlanBudget{Currency: value.Budget.Currency, TotalMinor: value.Budget.TotalMinor, Items: costs},
-		LodgingNeeded: value.LodgingNeeded, Lodging: stays, Assumptions: assumptions, Facts: facts, Sources: sources,
+		LodgingNeeded: value.LodgingNeeded, Lodging: stays, Todos: todos, Facts: facts, Sources: sources,
 	}
 }
 func contractCreatedInvitation(
@@ -140,12 +142,12 @@ func contractInvitationPreview(
 }
 func contractSharedPlan(value sharedplan.State) generated.SharedPlan {
 	return generated.SharedPlan{
-		TripId:               value.TripID,
-		Revision:             value.Revision,
-		Plan:                 contractDraft(value.Plan),
-		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
-		EditorId:             value.EditorID,
-		UpdatedAt:            value.UpdatedAt,
+		TripId:         value.TripID,
+		Revision:       value.Revision,
+		Plan:           contractDraft(value.Plan, value.Confirmed),
+		ConfirmedTodos: append([]string{}, value.Confirmed...),
+		EditorId:       value.EditorID,
+		UpdatedAt:      value.UpdatedAt,
 	}
 }
 
@@ -246,10 +248,10 @@ func contractProposal(value negotiation.PlanProposal) generated.PlanProposal {
 	proposal := generated.PlanProposal{
 		Id: value.ID, AuthorId: value.AuthorID,
 		Status: generated.PlanProposalStatus(value.Status),
-		Source: generated.PlanProposalSource(value.Source), Plan: contractDraft(value.Plan),
-		ConfirmedAssumptions: append([]string{}, value.ConfirmedAssumptions...),
-		Problems:             append([]string{}, value.Problems...),
-		CreatedAt:            value.CreatedAt, UpdatedAt: value.UpdatedAt,
+		Source: generated.PlanProposalSource(value.Source), Plan: contractDraft(value.Plan, value.ConfirmedTodos),
+		ConfirmedTodos: append([]string{}, value.ConfirmedTodos...),
+		Problems:       append([]string{}, value.Problems...),
+		CreatedAt:      value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 	if value.AppliedRevision > 0 {
 		revision := value.AppliedRevision
@@ -269,7 +271,7 @@ func contractPosition(value negotiation.MemberPosition) generated.MemberPosition
 func contractNegotiationSnapshot(value negotiation.Snapshot) generated.NegotiationSnapshot {
 	snapshot := generated.NegotiationSnapshot{
 		TripId: value.TripID, Cursor: value.Cursor, CurrentRevision: value.CurrentRevision,
-		CurrentPlan: contractDraft(value.CurrentPlan),
+		CurrentPlan: contractDraft(value.CurrentPlan, value.CurrentConfirmed),
 		PlanBlocked: value.PlanBlocked, Problems: append([]string{}, value.Problems...),
 		Members:  make([]generated.MemberSummary, 0, len(value.Members)),
 		Messages: make([]generated.DiscussionMessage, 0, len(value.Messages)),

@@ -58,7 +58,7 @@ func TestModelSearchProvenance(t *testing.T) {
 		if req.Messages[len(req.Messages)-1].Role != "tool" || req.Messages[len(req.Messages)-1].ToolCallID != "search-1" {
 			t.Error("missing tool response")
 		}
-		completion(w, sdk.Message{Role: "assistant", Content: `{"reply":"已找到依据，票务仍需核实","draft":{"sources":[{"url":"https://fabricated.example"}],"facts":[{"claim":"开放时间","source_urls":["https://official.example/hours"],"pending":false,"note":""},{"claim":"余票","source_urls":["https://fabricated.example"],"pending":false,"note":""}]}}`}, "stop")
+		completion(w, sdk.Message{Role: "assistant", Content: `{"reply":"已找到依据，票务仍需核实","draft":{"todos":[],"sources":[{"url":"https://fabricated.example"}],"facts":[{"claim":"开放时间","source_urls":["https://official.example/hours"],"pending":false,"note":""},{"claim":"余票","source_urls":["https://fabricated.example"],"pending":false,"note":""}]}}`}, "stop")
 	}, searchFunc(func(_ context.Context, q string) ([]plan.Source, error) {
 		searches++
 		if q != "杭州开放时间" {
@@ -156,10 +156,10 @@ func TestSearchFailureIsVisibleToModel(t *testing.T) {
 		if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "search unavailable") {
 			t.Error("hidden search failure")
 		}
-		completion(w, sdk.Message{Content: `{"reply":"收到","draft":{"title":"x"}}`}, "stop")
+		completion(w, sdk.Message{Content: `{"reply":"收到","draft":{"title":"x","todos":[]}}`}, "stop")
 	}, searchFunc(func(context.Context, string) ([]plan.Source, error) { return nil, fault.Unavailable }))
 	out, err := p.Generate(t.Context(), planning.Input{Idea: "x"})
-	if err != nil || out.Draft == nil || !strings.Contains(out.Reply, "搜索失败") || !containsProblem(out.Draft.Problems(), "unresolved: 联网依据尚未完整取得") {
+	if err != nil || out.Draft == nil || !strings.Contains(out.Reply, "搜索失败") || !out.Draft.HasBlockingTodos(nil) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
@@ -306,5 +306,27 @@ func TestConfiguredModelAndSearchLimits(t *testing.T) {
 	ctx := usage.WithLimits(t.Context(), 1, 0)
 	if _, err := p.Generate(ctx, planning.Input{Idea: "x"}); err != nil || calls != 1 {
 		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+}
+
+func TestPlanningRejectsMalformedTodos(t *testing.T) {
+	for _, draft := range []string{
+		`{"todos":[{"id":"x","kind":"unknown","subject":"budget","title":"确认预算","description":"","status":"pending","blocks_publish":true}]}`,
+		`{"todos":[{"id":"x","kind":"information","subject":"budget","title":"补充预算","description":"","status":"pending"}]}`,
+		`{"todos":[{"id":"x","kind":"information","subject":"budget","title":"补充预算","description":"","status":"pending","blocks_publish":null}]}`,
+		`{"todos":null}`,
+		`{"title":"missing todos"}`,
+	} {
+		t.Run(draft, func(t *testing.T) {
+			p := modelServer(t, func(w http.ResponseWriter, r *http.Request) {
+				completion(w, sdk.Message{Content: `{"reply":"收到","draft":` + draft + `}`}, "stop")
+			}, nil)
+			previous := &plan.Draft{Todos: []plan.Todo{{ID: "budget", Kind: plan.ConfirmationTodo, Subject: plan.BudgetSubject, Title: "确认预算", Status: plan.TodoPending, BlocksPublish: true}}}
+			for _, prior := range []*plan.Draft{nil, previous} {
+				if _, err := p.Generate(t.Context(), planning.Input{Idea: "出行", Draft: prior}); !errors.Is(err, fault.Unavailable) {
+					t.Fatalf("malformed TODO accepted (previous draft=%v): %v", prior != nil, err)
+				}
+			}
+		})
 	}
 }

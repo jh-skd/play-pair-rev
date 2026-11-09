@@ -348,24 +348,24 @@ func (s *Service) CreateProposal(
 	if userID == "" {
 		return PlanProposal{}, fault.Unauthenticated
 	}
-	if tripID == "" || !proposalSizeOK(input.Plan, input.ConfirmedAssumptions) {
+	if tripID == "" || !proposalSizeOK(input.Plan, input.ConfirmedTodos) || input.Plan.ValidateTodos() != nil || input.Plan.ValidateConfirmations(input.ConfirmedTodos) != nil {
 		return PlanProposal{}, fault.Invalid
 	}
 	return s.repo.CreateProposal(ctx, userID, tripID, PlanProposal{
 		ID: rand.Text(), AuthorID: userID, Status: ProposalAwaitingConfirmation,
 		Source: MemberProposal, Plan: input.Plan,
-		ConfirmedAssumptions: append([]string{}, input.ConfirmedAssumptions...),
-		Problems:             []string{},
+		ConfirmedTodos: append([]string{}, input.ConfirmedTodos...),
+		Problems:       []string{},
 	})
 }
 
 func proposalSizeOK(candidate plan.Draft, confirmed []string) bool {
-	if len(confirmed) > 100 {
+	if len(confirmed) > 200 {
 		return false
 	}
 	encoded, err := json.Marshal(struct {
 		Plan      plan.Draft `json:"plan"`
-		Confirmed []string   `json:"confirmed_assumptions"`
+		Confirmed []string   `json:"confirmed_todos"`
 	}{candidate, confirmed})
 	return err == nil && len(encoded) <= 128<<10 && planSizeWithinLimits(candidate)
 }
@@ -373,11 +373,10 @@ func proposalSizeOK(candidate plan.Draft, confirmed []string) bool {
 func planSizeWithinLimits(candidate plan.Draft) bool {
 	return len(candidate.Destinations) <= 100 &&
 		len(candidate.Requirements) <= 100 &&
-		len(candidate.Unresolved) <= 100 &&
 		len(candidate.Activities) <= 200 &&
 		len(candidate.Budget.Items) <= 200 &&
 		len(candidate.Lodging) <= 64 &&
-		len(candidate.Assumptions) <= 100 &&
+		len(candidate.Todos) <= 200 &&
 		len(candidate.Facts) <= 100 &&
 		len(candidate.Sources) <= 30
 }
@@ -425,7 +424,7 @@ func (s *Service) ApplyProposal(
 	return s.repo.ApplyProposal(
 		ctx, userID, tripID, proposalID, revision,
 		func(current plan.Draft, proposal PlanProposal, requirements []plan.MemberRequirement) error {
-			if err := sharedplan.ValidateCandidatePlan(proposal.Plan, proposal.ConfirmedAssumptions); err != nil {
+			if err := sharedplan.ValidateCandidatePlan(proposal.Plan, proposal.ConfirmedTodos); err != nil {
 				return fault.Conflict
 			}
 			if err := sharedplan.ValidateExistingConstraints(current, proposal.Plan); err != nil {
@@ -441,8 +440,8 @@ func (s *Service) ApplyProposal(
 
 func proposalProblems(current plan.Draft, proposal PlanProposal, requirements []Requirement) []string {
 	problems := []string{}
-	if err := sharedplan.ValidateCandidatePlan(proposal.Plan, proposal.ConfirmedAssumptions); err != nil {
-		problems = append(problems, "plan is incomplete or assumptions are not confirmed")
+	if err := sharedplan.ValidateCandidatePlan(proposal.Plan, proposal.ConfirmedTodos); err != nil {
+		problems = append(problems, "plan is incomplete or blocking todos remain")
 	}
 	if err := sharedplan.ValidateExistingConstraints(current, proposal.Plan); err != nil {
 		problems = append(problems, "plan weakens a current shared-plan constraint")
@@ -609,22 +608,29 @@ func (s *Service) AssistPlan(
 	}
 	output, err := s.generator.AssistPlan(ctx, PlanAssistantInput{
 		Instruction: instruction, Plan: snapshot.CurrentPlan,
-		ConfirmedAssumptions: append([]string{}, snapshot.CurrentConfirmed...),
-		Members:              snapshot.Members, Messages: chronologicalMessages(snapshot.Messages),
+		ConfirmedTodos: append([]string{}, snapshot.CurrentConfirmed...),
+		Members:        snapshot.Members, Messages: chronologicalMessages(snapshot.Messages),
 		Requirements: snapshot.Requirements, Candidates: snapshot.Candidates,
 	})
 	if err != nil {
 		return PlanProposal{}, err
 	}
-	if !proposalSizeOK(output.Plan, output.ConfirmedAssumptions) {
+	output.Plan.RetainTodos(&snapshot.CurrentPlan)
+	if output.Plan.ValidateTodos() != nil {
+		return PlanProposal{}, fmt.Errorf("invalid AI todos: %w", fault.Unavailable)
+	}
+	approved := output.Plan.RetainedConfirmations(snapshot.CurrentPlan, snapshot.CurrentConfirmed)
+	output.ConfirmedTodos = approved
+	output.Plan = output.Plan.WithTodoStatuses(approved)
+	if !proposalSizeOK(output.Plan, output.ConfirmedTodos) {
 		return PlanProposal{}, fmt.Errorf("AI proposal exceeds limits: %w", fault.Unavailable)
 	}
 	return s.repo.CreateProposal(ctx, userID, tripID, PlanProposal{
 		ID: rand.Text(), AuthorID: userID, Status: ProposalAwaitingConfirmation,
 		Source: AIProposal, Plan: output.Plan,
-		ConfirmedAssumptions: append([]string{}, output.ConfirmedAssumptions...),
+		ConfirmedTodos: append([]string{}, output.ConfirmedTodos...),
 		Problems: proposalProblems(snapshot.CurrentPlan, PlanProposal{
-			Plan: output.Plan, ConfirmedAssumptions: output.ConfirmedAssumptions,
+			Plan: output.Plan, ConfirmedTodos: output.ConfirmedTodos,
 		}, snapshot.Requirements),
 	})
 }

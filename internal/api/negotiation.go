@@ -15,6 +15,7 @@ func registerNegotiation(private *gin.RouterGroup, deps Dependencies) {
 	if deps.Negotiation == nil {
 		return
 	}
+	proposalSchema := planRequestSchema("CreatePlanProposalRequest")
 	private.GET("/trips/:id/negotiation", func(c *gin.Context) {
 		after, err := strconv.ParseInt(c.DefaultQuery("after_cursor", "0"), 10, 64)
 		if err != nil {
@@ -192,14 +193,14 @@ func registerNegotiation(private *gin.RouterGroup, deps Dependencies) {
 		c.JSON(200, contractProposal(proposal))
 	})
 	private.POST("/trips/:id/plan-proposals", func(c *gin.Context) {
-		var input generated.CreatePlanProposalRequest
-		if !decode(c, &input) {
+		input, ok := decodePlanRequest[generated.CreatePlanProposalRequest](c, deps, proposalSchema)
+		if !ok {
 			return
 		}
 		proposal, err := deps.Negotiation.CreateProposal(
 			c.Request.Context(), owner(c), c.Param("id"),
 			negotiation.CreateProposalInput{
-				Plan: planDraftInput(input.Plan), ConfirmedAssumptions: input.ConfirmedAssumptions,
+				Plan: planDraftInput(input.Plan), ConfirmedTodos: input.ConfirmedTodos,
 			},
 		)
 		if err != nil {
@@ -239,7 +240,7 @@ func registerNegotiation(private *gin.RouterGroup, deps Dependencies) {
 		}
 		c.JSON(200, contractSharedPlan(sharedplan.State{
 			TripID: c.Param("id"), Revision: applied.AppliedRevision,
-			Plan: applied.Plan, Confirmed: applied.ConfirmedAssumptions,
+			Plan: applied.Plan, Confirmed: applied.ConfirmedTodos,
 			EditorID: applied.AuthorID, UpdatedAt: applied.UpdatedAt,
 		}))
 	})

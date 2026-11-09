@@ -167,7 +167,7 @@ func negotiationFixture(t *testing.T) (*testNegotiation, plan.Draft, time.Time) 
 		proposal: negotiation.PlanProposal{
 			ID: "proposal", AuthorID: "owner", Status: negotiation.ProposalPending,
 			Source: negotiation.MemberProposal, Plan: draft,
-			ConfirmedAssumptions: []string{}, Problems: []string{},
+			ConfirmedTodos: []string{}, Problems: []string{},
 			CreatedAt: now, UpdatedAt: now,
 		},
 	}
@@ -250,7 +250,7 @@ func TestNegotiationMemberWritesProtocol(t *testing.T) {
 		{http.MethodPost, "/trips/trip/candidates", "/trips/{id}/candidates", `{"name":"西湖","source_message_ids":["message"]}`, 201},
 		{http.MethodPut, "/trips/trip/candidates/candidate", "/trips/{id}/candidates/{candidate_id}", `{"outcome":"rejected","reason":"不是这个西湖"}`, 200},
 		{http.MethodPost, "/trips/trip/plan-proposals", "/trips/{id}/plan-proposals", encode(map[string]any{
-			"plan": draft, "confirmed_assumptions": []string{},
+			"plan": draft, "confirmed_todos": []string{},
 		}), 201},
 		{http.MethodPost, "/trips/trip/plan-proposals/proposal/confirm", "/trips/{id}/plan-proposals/{proposal_id}/confirm", `{}`, 200},
 		{http.MethodPost, "/trips/trip/plan-proposals/proposal/apply", "/trips/{id}/plan-proposals/{proposal_id}/apply", `{"revision":2}`, 200},
@@ -355,5 +355,31 @@ func decodeResponse(t *testing.T, response *httptest.ResponseRecorder, target an
 	t.Helper()
 	if err := json.Unmarshal(response.Body.Bytes(), target); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestPlanProposalRejectsIncompleteTodoContract(t *testing.T) {
+	data, err := os.ReadFile("../plan/testdata/daytrip.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"kind", "subject", "status", "blocks_publish"} {
+		t.Run(field, func(t *testing.T) {
+			var draft map[string]any
+			if err := json.Unmarshal(data, &draft); err != nil {
+				t.Fatal(err)
+			}
+			delete(draft["todos"].([]any)[0].(map[string]any), field)
+			body := mustJSON(t)(map[string]any{"plan": draft, "confirmed_todos": []string{}})
+			handler := negotiationHandler(&testNegotiation{}, nil)
+			request := httptest.NewRequest(http.MethodPost, "/trips/trip/plan-proposals", strings.NewReader(body))
+			request.Header.Set("Authorization", "Bearer valid")
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != 422 {
+				t.Fatalf("missing %s accepted: %d %s", field, response.Code, response.Body)
+			}
+		})
 	}
 }

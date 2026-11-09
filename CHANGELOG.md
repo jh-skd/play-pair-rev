@@ -41,8 +41,9 @@
 4. 用户通过 `POST /sessions` 登录，后续私有请求携带 `Authorization: Bearer <token>`。
    用 `POST /trips` 提交点子，再读取 `GET /trips/{id}/planning`，携带当前 `revision`
    向 `POST /trips/{id}/messages` 发送消息。私有业务与邀请预览响应禁止缓存。
-5. 草稿完整后，审阅计划与假设，调用 `PUT /trips/{id}/assumptions` 确认全部假设，
-   用响应的新修订号调用 `POST /trips/{id}/plan` 发布不可变 V1。发布后 M1 点子、讨论与草稿只读。
+5. 读取草稿中的 `todos`，通过讨论补充信息、解决冲突；确认建议时调用
+   `PUT /trips/{id}/todos/confirmations`。当 `can_publish` 为 `true` 时，用响应的新修订号调用
+   `POST /trips/{id}/plan` 发布不可变 V1。发布后 M1 点子、讨论与草稿只读。
 6. 发起人在 V1 发布后创建邀请。好友可不登录预览，登录并明确接受后加入；发起人与成员
    通过共享计划接口读取、编辑和查询历史。详见 [M2 邀请与共同编辑](#0917cd9--m2-邀请与共同编辑)
    和 [共享计划历史查询](#5f748f1--共享计划历史查询)。私人 M1 讨论与草稿仍仅向发起人开放。
@@ -54,6 +55,45 @@
 注册和登录按客户端 IP 共享每分钟 10 次持久化限额，重启不会清零；转发头只有来自可信代理时才参与识别。
 管理员通过 `GET/PUT /admin/ai-config` 管理 AI 开关、配额、调用上限和 PoW 策略。
 默认每日每账号 5 次、全站 50 次 AI 讨论，每次最多 4 次模型和 3 次搜索；配额按上海自然日计算。
+
+### 结构化规划待办
+
+前端读取 `draft.todos` 展示尚需决定的事项，使用 `id` 跟踪同一项待办。
+每项包含 `kind`、`subject`、`title`、`description`、`status` 和 `blocks_publish`：
+
+- `information`：用户需要补充信息；`confirmation`：用户需要确认建议；`conflict`：用户需要解决冲突。
+- `status` 为 `pending`、`resolved` 或 `cancelled`。取消表示计划变化后该事项不再适用。
+- `subject` 表示日期、人数、目的地、集合点、活动、预算、交通、餐食、住宿或资料等主题；
+  `general` 用于无法进一步分类的事项，包括迁移的历史记录。
+- `blocks_publish: true` 的待办未解决时不能发布；可选待办可以保留为 `pending`。
+
+确认建议使用 `PUT /trips/{id}/todos/confirmations`，请求示例：
+
+```json
+{"revision": 3, "todo_ids": ["budget"]}
+```
+
+该请求替换全部已确认的 TODO ID；传空数组撤销全部确认。只能确认仍适用的 `confirmation` 项，
+不能通过勾选跳过信息补充或冲突解决。用响应的新 `revision` 进行后续写入。
+用户发起新一轮讨论后，原有确认会清空，需要审阅更新后的计划并重新确认。
+补充信息、解决冲突通过 `POST /trips/{id}/messages` 提交，返回更新后的计划与 TODO。
+AI 漏掉的旧待办会保留；明确解决或取消后仍保留该项。AI 对自然语言答案的判断仍需用户审阅。
+已有草稿时，AI 未返回草稿会使本次讨论失败，原草稿与待办仍保留；补充发送消息后可重试。
+失败期间最新输入保持待处理，不能发布。AI 草稿缺失 `todos` 或将其设为 `null` 时同样报错。
+
+`can_publish` 是当前 M1 草稿是否可发布的状态；待办全部处理完仍需通过时间安排、预算加总、
+硬约束等校验。`problems` 保留程序校验和处理状态信息，不再承载 `unresolved` 决策警告。
+前端按枚举和布尔值决定交互，不解析警告文案。发布接口会重新检查版本与发布条件。
+
+此变更需要前后端同步更新：`PlanDraft.todos` 替代 `unresolved` 和 `assumptions`，
+`confirmed_todos` 替代所有计划响应和请求中的 `confirmed_assumptions`；旧确认路径不再提供。
+待办最多 200 项，确认 ID 最多 200 个。新前端应同步 OpenAPI 后重新生成类型。
+
+部署前执行 goose 迁移 `00011_plan_todos.sql`；旧草稿、V1、共享版本和协商建议中的问题与假设
+会转换为待办，原有确认关系保留，历史记录中相同文案的事项仍有不同 ID。
+迁移只转换存储表示，不新增计划版本。客户端应重新读取计划，避免继续提交迁移前的 ID。
+回滚到旧协议会丢失已解决或取消的信息类待办历史，并把待处理的可选事项按旧规则视为阻塞；
+需要完整恢复时使用升级前备份。此后端仓库不包含前端 TODO 界面的实现。
 
 ### 已知限制与验收边界
 

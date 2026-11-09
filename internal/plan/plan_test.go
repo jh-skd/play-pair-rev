@@ -33,7 +33,7 @@ func TestPlanContradictions(t *testing.T) {
 		{"hard budget", func(d *Draft) { cap := int64(39999); d.Constraints.MaxBudgetMinor = &cap }},
 		{"hard availability", func(d *Draft) { d.Constraints.LatestDate = "2027-01-01" }},
 		{"hard destination", func(d *Draft) { d.Constraints.RequiredDestinations = []string{"东京"} }},
-		{"unresolved contradiction", func(d *Draft) { d.Unresolved = []string{"用户预算与交通费用冲突"} }},
+
 		{"overlap", func(d *Draft) { d.Activities[1].Start = d.Activities[0].Start }},
 		{"outside range", func(d *Draft) { d.Activities[1].End = d.Activities[1].End.Add(48 * time.Hour) }},
 		{"missing transport", func(d *Draft) { d.Activities[0].Transport = "" }},
@@ -43,7 +43,7 @@ func TestPlanContradictions(t *testing.T) {
 		{"currency digits", func(d *Draft) { d.Budget.Currency = "123" }},
 		{"missing overnight", func(d *Draft) { d.EndDate = "2027-01-03"; yes := true; d.LodgingNeeded = &yes }},
 		{"missing lodging decision", func(d *Draft) { d.LodgingNeeded = nil }},
-		{"duplicate assumptions", func(d *Draft) { d.Assumptions = append(d.Assumptions, d.Assumptions[0]) }},
+		{"duplicate todos", func(d *Draft) { d.Todos = append(d.Todos, d.Todos[0]) }},
 		{"fabricated reference", func(d *Draft) { d.Facts[0].Pending = false; d.Facts[0].SourceURLs = []string{"https://fake.example"} }},
 		{"unexplained pending", func(d *Draft) { d.Facts[0].Note = "" }},
 	} {

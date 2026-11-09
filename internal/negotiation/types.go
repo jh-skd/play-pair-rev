@@ -98,16 +98,16 @@ const (
 )
 
 type PlanProposal struct {
-	ID                   string
-	AuthorID             string
-	Status               ProposalStatus
-	Source               ProposalSource
-	Plan                 plan.Draft
-	ConfirmedAssumptions []string
-	Problems             []string
-	AppliedRevision      int64
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
+	ID              string
+	AuthorID        string
+	Status          ProposalStatus
+	Source          ProposalSource
+	Plan            plan.Draft
+	ConfirmedTodos  []string
+	Problems        []string
+	AppliedRevision int64
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type AITask string
@@ -181,8 +181,8 @@ type ResolveCandidateInput struct {
 }
 
 type CreateProposalInput struct {
-	Plan                 plan.Draft
-	ConfirmedAssumptions []string
+	Plan           plan.Draft
+	ConfirmedTodos []string
 }
 
 type AIRequest struct {
@@ -206,16 +206,16 @@ type DiscussionOutput struct {
 }
 
 type PlanAssistantInput struct {
-	Instruction          string              `json:"instruction"`
-	Plan                 plan.Draft          `json:"plan"`
-	ConfirmedAssumptions []string            `json:"confirmed_assumptions"`
-	Members              []Member            `json:"members"`
-	Messages             []DiscussionMessage `json:"messages"`
-	Requirements         []Requirement       `json:"requirements"`
-	Candidates           []Candidate         `json:"candidates"`
+	Instruction    string              `json:"instruction"`
+	Plan           plan.Draft          `json:"plan"`
+	ConfirmedTodos []string            `json:"confirmed_todos"`
+	Members        []Member            `json:"members"`
+	Messages       []DiscussionMessage `json:"messages"`
+	Requirements   []Requirement       `json:"requirements"`
+	Candidates     []Candidate         `json:"candidates"`
 }
 
 type PlanAssistantOutput struct {
-	Plan                 plan.Draft `json:"plan"`
-	ConfirmedAssumptions []string   `json:"confirmed_assumptions"`
+	Plan           plan.Draft `json:"plan"`
+	ConfirmedTodos []string   `json:"confirmed_todos"`
 }

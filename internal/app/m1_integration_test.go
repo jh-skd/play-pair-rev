@@ -168,20 +168,23 @@ func TestM1APIIntegration(t *testing.T) {
 	request("GET", base, "", "", 401, nil)
 	var state planning.State
 	request("GET", base+"/planning", token, "", 200, &state)
-	if state.Revision != 1 || state.Draft != nil {
+	if state.Revision != 1 || state.Draft != nil || state.CanPublish {
 		t.Fatal(state)
 	}
 	request("GET", base+"/plan", token, "", 404, nil)
 	request("POST", base+"/messages", token, `{"revision":1,"message":"两人去杭州，预算400元"}`, 200, &state)
-	if state.Revision != 3 || state.Draft == nil || len(state.Messages) != 2 {
+	if state.Revision != 3 || state.Draft == nil || len(state.Messages) != 2 || state.CanPublish {
 		t.Fatal(state)
 	}
 	request("POST", base+"/plan", token, `{"revision":3}`, 409, nil)
-	request("PUT", base+"/assumptions", token, `{"revision":2,"assumption_ids":["budget"]}`, 409, nil)
-	request("PUT", base+"/assumptions", token, `{"revision":3,"assumption_ids":["budget"]}`, 200, &state)
+	request("PUT", base+"/todos/confirmations", token, `{"revision":2,"todo_ids":["budget"]}`, 409, nil)
+	request("PUT", base+"/todos/confirmations", token, `{"revision":3,"todo_ids":["budget"]}`, 200, &state)
+	if !state.CanPublish || state.Draft.Todos[0].Status != plan.TodoResolved {
+		t.Fatalf("confirmation not reflected in response: %+v", state)
+	}
 	var version planning.Version
 	request("POST", base+"/plan", token, fmt.Sprintf(`{"revision":%d}`, state.Revision), 200, &version)
-	if version.Number != 1 || version.Draft.Title != "杭州一日游" || len(version.Confirmed) != 1 {
+	if version.Number != 1 || version.Draft.Title != "杭州一日游" || len(version.Confirmed) != 1 || version.Draft.Todos[0].Status != plan.TodoResolved {
 		t.Fatal(version)
 	}
 	var repeat planning.Version
@@ -193,7 +196,7 @@ func TestM1APIIntegration(t *testing.T) {
 	revision := state.Revision
 	request("PUT", base+"/idea", token, fmt.Sprintf(`{"revision":%d,"idea":"change"}`, revision), 409, nil)
 	request("POST", base+"/messages", token, fmt.Sprintf(`{"revision":%d,"message":"change"}`, revision), 409, nil)
-	request("PUT", base+"/assumptions", token, fmt.Sprintf(`{"revision":%d,"assumption_ids":[]}`, revision), 409, nil)
+	request("PUT", base+"/todos/confirmations", token, fmt.Sprintf(`{"revision":%d,"todo_ids":[]}`, revision), 409, nil)
 	// Another authenticated account cannot discover the project or any planning data.
 	otherProof := powProof(t, proofs, pow.PurposeRegistration, "", time.Now())
 	other := fmt.Sprintf(`{"email":"other@example.com","password":"long-test-password","registration_code":%q,"pow":{"nonce":%q,"solution":%q}}`, secondCode.Plaintext, otherProof.Nonce, otherProof.Solution)

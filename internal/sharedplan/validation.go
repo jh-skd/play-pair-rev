@@ -17,27 +17,11 @@ func ValidateCandidatePlan(draft plan.Draft, confirmed []string) error {
 	if len(draft.Problems()) != 0 {
 		return fault.Invalid
 	}
-	if len(confirmed) > 100 {
-		return fault.Invalid
+	if err := draft.ValidateConfirmations(confirmed); err != nil {
+		return err
 	}
-
-	available := make(map[string]bool, len(draft.Assumptions))
-	for _, assumption := range draft.Assumptions {
-		available[assumption.ID] = true
-	}
-
-	seen := make(map[string]bool, len(confirmed))
-	for _, id := range confirmed {
-		if !available[id] || seen[id] {
-			return fault.Invalid
-		}
-		seen[id] = true
-	}
-
-	for _, assumption := range draft.Assumptions {
-		if !seen[assumption.ID] {
-			return fault.Conflict
-		}
+	if draft.HasBlockingTodos(confirmed) {
+		return fault.Conflict
 	}
 	return nil
 }
