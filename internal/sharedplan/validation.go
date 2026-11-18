@@ -13,15 +13,28 @@ type SaveInput struct {
 	Confirmed []string
 }
 
+// ValidateCandidatePlan only requires structural validity. Assumptions that are
+// not yet confirmed stay provisional, matching the V1 publication rule; the
+// confirmed list must still reference assumptions supplied by the plan.
 func ValidateCandidatePlan(draft plan.Draft, confirmed []string) error {
 	if len(draft.Problems()) != 0 {
 		return fault.Invalid
 	}
-	if err := draft.ValidateConfirmations(confirmed); err != nil {
-		return err
+	if len(confirmed) > 100 {
+		return fault.Invalid
 	}
-	if draft.HasBlockingTodos(confirmed) {
-		return fault.Conflict
+
+	available := make(map[string]bool, len(draft.Assumptions))
+	for _, assumption := range draft.Assumptions {
+		available[assumption.ID] = true
+	}
+
+	seen := make(map[string]bool, len(confirmed))
+	for _, id := range confirmed {
+		if !available[id] || seen[id] {
+			return fault.Invalid
+		}
+		seen[id] = true
 	}
 	return nil
 }

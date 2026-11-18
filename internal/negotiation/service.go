@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -348,24 +349,24 @@ func (s *Service) CreateProposal(
 	if userID == "" {
 		return PlanProposal{}, fault.Unauthenticated
 	}
-	if tripID == "" || !proposalSizeOK(input.Plan, input.ConfirmedTodos) || input.Plan.ValidateTodos() != nil || input.Plan.ValidateConfirmations(input.ConfirmedTodos) != nil {
+	if tripID == "" || !proposalSizeOK(input.Plan, input.ConfirmedAssumptions) {
 		return PlanProposal{}, fault.Invalid
 	}
 	return s.repo.CreateProposal(ctx, userID, tripID, PlanProposal{
 		ID: rand.Text(), AuthorID: userID, Status: ProposalAwaitingConfirmation,
 		Source: MemberProposal, Plan: input.Plan,
-		ConfirmedTodos: append([]string{}, input.ConfirmedTodos...),
-		Problems:       []string{},
+		ConfirmedAssumptions: append([]string{}, input.ConfirmedAssumptions...),
+		Problems:             []string{},
 	})
 }
 
 func proposalSizeOK(candidate plan.Draft, confirmed []string) bool {
-	if len(confirmed) > 200 {
+	if len(confirmed) > 100 {
 		return false
 	}
 	encoded, err := json.Marshal(struct {
 		Plan      plan.Draft `json:"plan"`
-		Confirmed []string   `json:"confirmed_todos"`
+		Confirmed []string   `json:"confirmed_assumptions"`
 	}{candidate, confirmed})
 	return err == nil && len(encoded) <= 128<<10 && planSizeWithinLimits(candidate)
 }
@@ -373,10 +374,11 @@ func proposalSizeOK(candidate plan.Draft, confirmed []string) bool {
 func planSizeWithinLimits(candidate plan.Draft) bool {
 	return len(candidate.Destinations) <= 100 &&
 		len(candidate.Requirements) <= 100 &&
+		len(candidate.Unresolved) <= 100 &&
 		len(candidate.Activities) <= 200 &&
 		len(candidate.Budget.Items) <= 200 &&
 		len(candidate.Lodging) <= 64 &&
-		len(candidate.Todos) <= 200 &&
+		len(candidate.Assumptions) <= 100 &&
 		len(candidate.Facts) <= 100 &&
 		len(candidate.Sources) <= 30
 }
@@ -408,8 +410,35 @@ func (s *Service) ConfirmProposal(
 	if proposal == nil || proposal.Status != ProposalAwaitingConfirmation {
 		return PlanProposal{}, fault.Conflict
 	}
+	if proposal.AuthorID != userID {
+		return PlanProposal{}, fault.Forbidden
+	}
+	if !proposalHasChanges(snapshot.CurrentPlan, snapshot.CurrentConfirmed, *proposal) {
+		return PlanProposal{}, fault.Conflict
+	}
 	problems := proposalProblems(snapshot.CurrentPlan, *proposal, snapshot.Requirements)
 	return s.repo.ConfirmProposal(ctx, userID, tripID, proposalID, problems)
+}
+
+// A suggestion that equals the shared plan has nothing to publish. Confirmed
+// assumptions count as a real change because they travel with the proposal.
+func proposalHasChanges(current plan.Draft, currentConfirmed []string, proposal PlanProposal) bool {
+	if planChanged(current, proposal.Plan) {
+		return true
+	}
+	if len(currentConfirmed) != len(proposal.ConfirmedAssumptions) {
+		return true
+	}
+	left := append([]string{}, currentConfirmed...)
+	right := append([]string{}, proposal.ConfirmedAssumptions...)
+	sort.Strings(left)
+	sort.Strings(right)
+	for index := range left {
+		if left[index] != right[index] {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) ApplyProposal(
@@ -424,8 +453,8 @@ func (s *Service) ApplyProposal(
 	return s.repo.ApplyProposal(
 		ctx, userID, tripID, proposalID, revision,
 		func(current plan.Draft, proposal PlanProposal, requirements []plan.MemberRequirement) error {
-			if err := sharedplan.ValidateCandidatePlan(proposal.Plan, proposal.ConfirmedTodos); err != nil {
-				return fault.Conflict
+			if err := sharedplan.ValidateCandidatePlan(proposal.Plan, proposal.ConfirmedAssumptions); err != nil {
+				return fault.Invalid
 			}
 			if err := sharedplan.ValidateExistingConstraints(current, proposal.Plan); err != nil {
 				return fault.Conflict
@@ -440,8 +469,8 @@ func (s *Service) ApplyProposal(
 
 func proposalProblems(current plan.Draft, proposal PlanProposal, requirements []Requirement) []string {
 	problems := []string{}
-	if err := sharedplan.ValidateCandidatePlan(proposal.Plan, proposal.ConfirmedTodos); err != nil {
-		problems = append(problems, "plan is incomplete or blocking todos remain")
+	if err := sharedplan.ValidateCandidatePlan(proposal.Plan, proposal.ConfirmedAssumptions); err != nil {
+		problems = append(problems, "plan is structurally incomplete or its confirmed assumptions are invalid")
 	}
 	if err := sharedplan.ValidateExistingConstraints(current, proposal.Plan); err != nil {
 		problems = append(problems, "plan weakens a current shared-plan constraint")
@@ -579,13 +608,14 @@ func (s *Service) extractedCandidates(
 }
 
 func (s *Service) AssistPlan(
-	ctx context.Context, userID, tripID, instruction string, proof *pow.Proof,
+	ctx context.Context, userID, tripID, instruction, baseProposalID string, proof *pow.Proof,
 ) (PlanProposal, error) {
 	instruction = strings.TrimSpace(instruction)
+	baseProposalID = strings.TrimSpace(baseProposalID)
 	if userID == "" {
 		return PlanProposal{}, fault.Unauthenticated
 	}
-	if tripID == "" || instruction == "" || utf8.RuneCountInString(instruction) > 4000 {
+	if tripID == "" || instruction == "" || utf8.RuneCountInString(instruction) > 4000 || utf8.RuneCountInString(baseProposalID) > 64 {
 		return PlanProposal{}, fault.Invalid
 	}
 	finish, err := s.acquireAI()
@@ -606,33 +636,76 @@ func (s *Service) AssistPlan(
 		}
 		return PlanProposal{}, fault.NotFound
 	}
-	output, err := s.generator.AssistPlan(ctx, PlanAssistantInput{
-		Instruction: instruction, Plan: snapshot.CurrentPlan,
-		ConfirmedTodos: append([]string{}, snapshot.CurrentConfirmed...),
-		Members:        snapshot.Members, Messages: chronologicalMessages(snapshot.Messages),
+	basePlan := snapshot.CurrentPlan
+	baseConfirmed := append([]string{}, snapshot.CurrentConfirmed...)
+	if baseProposalID != "" {
+		var base *PlanProposal
+		for index := range snapshot.Proposals {
+			proposal := &snapshot.Proposals[index]
+			if proposal.ID == baseProposalID {
+				base = proposal
+				break
+			}
+		}
+		// A member can only refine their own private draft; another member's
+		// draft must not become an input oracle.
+		if base == nil || base.AuthorID != userID || base.Status != ProposalAwaitingConfirmation {
+			s.release(ctx, reservation)
+			return PlanProposal{}, fault.NotFound
+		}
+		basePlan = base.Plan
+		baseConfirmed = append([]string{}, base.ConfirmedAssumptions...)
+	}
+	output, err := s.assistPlanOutput(ctx, PlanAssistantInput{
+		Instruction: instruction, Plan: basePlan,
+		ConfirmedAssumptions: baseConfirmed,
+		Members:              snapshot.Members, Messages: chronologicalMessages(snapshot.Messages),
 		Requirements: snapshot.Requirements, Candidates: snapshot.Candidates,
 	})
 	if err != nil {
 		return PlanProposal{}, err
 	}
-	output.Plan.RetainTodos(&snapshot.CurrentPlan)
-	if output.Plan.ValidateTodos() != nil {
-		return PlanProposal{}, fmt.Errorf("invalid AI todos: %w", fault.Unavailable)
-	}
-	approved := output.Plan.RetainedConfirmations(snapshot.CurrentPlan, snapshot.CurrentConfirmed)
-	output.ConfirmedTodos = approved
-	output.Plan = output.Plan.WithTodoStatuses(approved)
-	if !proposalSizeOK(output.Plan, output.ConfirmedTodos) {
+	if !proposalSizeOK(output.Plan, output.ConfirmedAssumptions) {
 		return PlanProposal{}, fmt.Errorf("AI proposal exceeds limits: %w", fault.Unavailable)
 	}
 	return s.repo.CreateProposal(ctx, userID, tripID, PlanProposal{
 		ID: rand.Text(), AuthorID: userID, Status: ProposalAwaitingConfirmation,
 		Source: AIProposal, Plan: output.Plan,
-		ConfirmedTodos: append([]string{}, output.ConfirmedTodos...),
+		ConfirmedAssumptions: append([]string{}, output.ConfirmedAssumptions...),
 		Problems: proposalProblems(snapshot.CurrentPlan, PlanProposal{
-			Plan: output.Plan, ConfirmedTodos: output.ConfirmedTodos,
+			Plan: output.Plan, ConfirmedAssumptions: output.ConfirmedAssumptions,
 		}, snapshot.Requirements),
 	})
+}
+
+const unchangedPlanCorrection = "\n\n上一次输出与基准计划完全相同。请重新检查这次请求，必须实际修改指定的那一处安排。若请求是替换，保留原来的日期和时段，换成一个附近的其他景点；不要原样返回基准计划。"
+
+// A model that echoes the base plan would produce an unpublishable draft, so it
+// gets one corrective attempt before the request is reported as unanswered.
+func (s *Service) assistPlanOutput(
+	ctx context.Context, input PlanAssistantInput,
+) (PlanAssistantOutput, error) {
+	output, err := s.generator.AssistPlan(ctx, input)
+	if err != nil {
+		return PlanAssistantOutput{}, err
+	}
+	if planChanged(input.Plan, output.Plan) {
+		return output, nil
+	}
+	retry := input
+	retry.Instruction = strings.TrimSpace(input.Instruction + unchangedPlanCorrection)
+	output, err = s.generator.AssistPlan(ctx, retry)
+	if err != nil {
+		return PlanAssistantOutput{}, err
+	}
+	if !planChanged(input.Plan, output.Plan) {
+		return PlanAssistantOutput{}, fault.Conflict
+	}
+	return output, nil
+}
+
+func planChanged(base, next plan.Draft) bool {
+	return len(sharedplan.CompareDrafts(base, next)) != 0
 }
 
 func chronologicalMessages(messages []DiscussionMessage) []DiscussionMessage {
