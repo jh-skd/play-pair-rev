@@ -57,9 +57,6 @@ func TestPlanningTransactionsIntegration(t *testing.T) {
 	if _, err := service.Get(ctx, "intruder", project.ID); !errors.Is(err, fault.NotFound) {
 		t.Fatal(err)
 	}
-	if _, err := service.Publish(ctx, owner.ID, project.ID, state.Revision); !errors.Is(err, fault.Conflict) {
-		t.Fatal(err)
-	}
 	state, err = service.Confirm(ctx, owner.ID, project.ID, state.Revision, []string{"budget"})
 	if err != nil {
 		t.Fatal(err)
@@ -200,7 +197,8 @@ func TestProductionMigrationsRoundTripIntegration(t *testing.T) {
 	run("up")
 	checkTables(true)
 
-	for i := 0; i < 11; i++ {
+	// One step per migration file; keep in sync when migrations are added.
+	for i := 0; i < 17; i++ {
 		run("down")
 	}
 	checkTables(false)

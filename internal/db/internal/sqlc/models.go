@@ -72,6 +72,19 @@ type TripAiCall struct {
 	CompletedAt     pgtype.Timestamptz
 }
 
+type TripCover struct {
+	TripID      string
+	PublicID    string
+	Image       []byte
+	ContentType string
+	SourceType  string
+	SourceName  string
+	SourceUrl   string
+	Author      string
+	UpdatedBy   string
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type TripDiscussionMessage struct {
 	ID            string
 	Sequence      pgtype.Int8
@@ -82,6 +95,34 @@ type TripDiscussionMessage struct {
 	ReferenceType pgtype.Text
 	ReferenceID   pgtype.Text
 	CreatedAt     pgtype.Timestamptz
+}
+
+type TripImage struct {
+	TripID        string
+	SubjectKey    string
+	PublicID      string
+	Kind          string
+	Fingerprint   string
+	Provider      string
+	Image         []byte
+	ContentType   string
+	UpstreamUrl   string
+	DirectUrl     string
+	SourcePageUrl string
+	Author        string
+	License       string
+	LicenseUrl    string
+	Title         string
+	Width         int32
+	Height        int32
+	Verified      bool
+	MatchKind     string
+	QueryText     string
+	QueryCity     string
+	CreatedBy     pgtype.Text
+	InvalidatedAt pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
 }
 
 type TripInvitation struct {
@@ -114,6 +155,27 @@ type TripNegotiationEvent struct {
 	Kind      string
 	ObjectID  string
 	CreatedAt pgtype.Timestamptz
+}
+
+type TripPlace struct {
+	TripID      string
+	SubjectKey  string
+	Label       string
+	Kind        string
+	Fingerprint string
+	City        string
+	CountryCode string
+	PlaceID     string
+	Name        string
+	Address     string
+	Longitude   pgtype.Float8
+	Latitude    pgtype.Float8
+	Source      string
+	Precision   string
+	ConfirmedBy pgtype.Text
+	ResolvedAt  pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type TripPlaceCandidate struct {

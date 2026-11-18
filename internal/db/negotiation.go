@@ -230,7 +230,7 @@ func mapProposal(row sqlc.TripPlanProposal) (negotiation.PlanProposal, error) {
 	proposal := negotiation.PlanProposal{
 		ID: row.ID, AuthorID: row.AuthorID, Status: negotiation.ProposalStatus(row.Status),
 		Source: negotiation.ProposalSource(row.Source), Plan: stored.Draft,
-		ConfirmedTodos: stored.Confirmed, Problems: problems,
+		ConfirmedAssumptions: stored.Confirmed, Problems: problems,
 		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
 	}
 	if row.AppliedRevision.Valid {
@@ -616,7 +616,7 @@ func (s *Store) CreateProposal(
 
 func encodeProposal(proposal negotiation.PlanProposal) ([]byte, []byte, error) {
 	payload, err := json.Marshal(storedVersion{
-		Draft: proposal.Plan, Confirmed: proposal.ConfirmedTodos,
+		Draft: proposal.Plan, Confirmed: proposal.ConfirmedAssumptions,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("encode plan proposal: %w", err)
@@ -689,7 +689,10 @@ func (s *Store) ApplyProposal(
 	if err != nil {
 		return negotiation.PlanProposal{}, err
 	}
-	if proposal.AuthorID != userID || proposal.Status != negotiation.ProposalPending {
+	if proposal.AuthorID != userID {
+		return negotiation.PlanProposal{}, fault.Forbidden
+	}
+	if proposal.Status != negotiation.ProposalPending {
 		return negotiation.PlanProposal{}, fault.Conflict
 	}
 	requirementRows, err := q.ListActiveMemberRequirements(ctx, tripID)
@@ -705,7 +708,11 @@ func (s *Store) ApplyProposal(
 		return negotiation.PlanProposal{}, err
 	}
 	if err := validate(current.Plan, proposal, requirements); err != nil {
-		problems, _ := json.Marshal([]string{"current plan or member requirements block this proposal"})
+		message := "current plan or member requirements block this proposal"
+		if errors.Is(err, fault.Invalid) {
+			message = "proposal plan is structurally invalid"
+		}
+		problems, _ := json.Marshal([]string{message})
 		_, updateErr := q.UpdatePlanProposalProblems(ctx, sqlc.UpdatePlanProposalProblemsParams{
 			Problems: problems, ID: proposalID, TripID: tripID,
 		})
@@ -724,7 +731,7 @@ func (s *Store) ApplyProposal(
 	}
 
 	current.Plan = proposal.Plan
-	current.Confirmed = append([]string{}, proposal.ConfirmedTodos...)
+	current.Confirmed = append([]string{}, proposal.ConfirmedAssumptions...)
 	payload, err := json.Marshal(storedVersion{Draft: current.Plan, Confirmed: current.Confirmed})
 	if err != nil {
 		return negotiation.PlanProposal{}, fmt.Errorf("encode shared plan proposal: %w", err)

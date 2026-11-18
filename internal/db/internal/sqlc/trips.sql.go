@@ -7,7 +7,41 @@ package sqlc
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const coverEditAccess = `-- name: CoverEditAccess :one
+SELECT
+    (t.owner_id = $1)::boolean AS is_owner,
+    EXISTS (SELECT 1 FROM plan_versions AS v WHERE v.trip_id = t.id)::boolean AS published
+FROM trips AS t
+WHERE t.id = $2
+  AND (
+      t.owner_id = $1
+      OR EXISTS (
+          SELECT 1 FROM trip_members AS m
+          WHERE m.trip_id = t.id AND m.user_id = $1
+      )
+  )
+`
+
+type CoverEditAccessParams struct {
+	UserID string
+	ID     string
+}
+
+type CoverEditAccessRow struct {
+	IsOwner   bool
+	Published bool
+}
+
+func (q *Queries) CoverEditAccess(ctx context.Context, arg CoverEditAccessParams) (CoverEditAccessRow, error) {
+	row := q.db.QueryRow(ctx, coverEditAccess, arg.UserID, arg.ID)
+	var i CoverEditAccessRow
+	err := row.Scan(&i.IsOwner, &i.Published)
+	return i, err
+}
 
 const createTrip = `-- name: CreateTrip :one
 INSERT INTO trips (id, owner_id, idea) VALUES ($1, $2, $3) RETURNING id, owner_id, idea, revision, created_at, updated_at, planning_state
@@ -32,6 +66,74 @@ func (q *Queries) CreateTrip(ctx context.Context, arg CreateTripParams) (Trip, e
 		&i.PlanningState,
 	)
 	return i, err
+}
+
+const deleteTrip = `-- name: DeleteTrip :execrows
+WITH target AS (
+    SELECT t.id FROM trips AS t WHERE t.id = $1 AND t.owner_id = $2
+),
+deleted_proposals AS (
+    DELETE FROM trip_plan_proposals WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_revisions AS (
+    DELETE FROM trip_plan_revisions WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_versions AS (
+    DELETE FROM plan_versions WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_ai_calls AS (
+    DELETE FROM trip_ai_calls WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_messages AS (
+    DELETE FROM trip_discussion_messages WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_requirements AS (
+    DELETE FROM trip_member_requirements WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_positions AS (
+    DELETE FROM trip_position_events WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_candidates AS (
+    DELETE FROM trip_place_candidates WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_events AS (
+    DELETE FROM trip_negotiation_events WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_invitations AS (
+    DELETE FROM trip_invitations WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_members AS (
+    DELETE FROM trip_members WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_pins AS (
+    DELETE FROM trip_pins WHERE trip_id IN (SELECT id FROM target)
+),
+deleted_trip AS (
+    DELETE FROM trips WHERE id IN (SELECT id FROM target) RETURNING id
+)
+SELECT count(*) FROM deleted_trip
+`
+
+type DeleteTripParams struct {
+	ID      string
+	OwnerID string
+}
+
+func (q *Queries) DeleteTrip(ctx context.Context, arg DeleteTripParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTrip, arg.ID, arg.OwnerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteTripCover = `-- name: DeleteTripCover :exec
+DELETE FROM trip_covers WHERE trip_id = $1
+`
+
+func (q *Queries) DeleteTripCover(ctx context.Context, tripID string) error {
+	_, err := q.db.Exec(ctx, deleteTripCover, tripID)
+	return err
 }
 
 const getAccessibleTrip = `-- name: GetAccessibleTrip :one
@@ -93,9 +195,109 @@ func (q *Queries) GetTrip(ctx context.Context, arg GetTripParams) (Trip, error) 
 	return i, err
 }
 
+const getTripCover = `-- name: GetTripCover :one
+SELECT trip_id, public_id, image, content_type, source_type, source_name, source_url, author, updated_by, updated_at FROM trip_covers WHERE trip_id = $1
+`
+
+func (q *Queries) GetTripCover(ctx context.Context, tripID string) (TripCover, error) {
+	row := q.db.QueryRow(ctx, getTripCover, tripID)
+	var i TripCover
+	err := row.Scan(
+		&i.TripID,
+		&i.PublicID,
+		&i.Image,
+		&i.ContentType,
+		&i.SourceType,
+		&i.SourceName,
+		&i.SourceUrl,
+		&i.Author,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getTripCoverByPublicID = `-- name: GetTripCoverByPublicID :one
+SELECT trip_id, public_id, image, content_type, source_type, source_name, source_url, author, updated_by, updated_at FROM trip_covers WHERE public_id = $1
+`
+
+func (q *Queries) GetTripCoverByPublicID(ctx context.Context, publicID string) (TripCover, error) {
+	row := q.db.QueryRow(ctx, getTripCoverByPublicID, publicID)
+	var i TripCover
+	err := row.Scan(
+		&i.TripID,
+		&i.PublicID,
+		&i.Image,
+		&i.ContentType,
+		&i.SourceType,
+		&i.SourceName,
+		&i.SourceUrl,
+		&i.Author,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const leaveTrip = `-- name: LeaveTrip :execrows
+DELETE FROM trip_members WHERE trip_id = $1 AND user_id = $2
+`
+
+type LeaveTripParams struct {
+	TripID string
+	UserID string
+}
+
+func (q *Queries) LeaveTrip(ctx context.Context, arg LeaveTripParams) (int64, error) {
+	result, err := q.db.Exec(ctx, leaveTrip, arg.TripID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listTrips = `-- name: ListTrips :many
-SELECT t.id, t.owner_id, t.idea, t.revision, t.created_at, t.updated_at, t.planning_state
+SELECT t.id, t.owner_id, t.idea, t.revision, t.created_at, t.updated_at, t.planning_state,
+       c.public_id AS cover_public_id,
+       c.source_type AS cover_source_type,
+       c.source_name AS cover_source_name,
+       c.source_url AS cover_source_url,
+       c.author AS cover_author,
+       ti.public_id AS auto_cover_public_id,
+       ti.source_page_url AS auto_cover_source_page,
+       ti.author AS auto_cover_author,
+       ti.license AS auto_cover_license,
+       ti.provider AS auto_cover_provider,
+       (p.user_id IS NOT NULL)::boolean AS pinned,
+       CASE
+           WHEN EXISTS (SELECT 1 FROM plan_versions AS v WHERE v.trip_id = t.id) THEN 'published'
+           WHEN t.planning_state->'draft' IS NOT NULL THEN 'draft'
+           ELSE 'empty'
+       END AS status,
+       COALESCE(
+           (SELECT v.payload->'plan'->>'title' FROM plan_versions AS v WHERE v.trip_id = t.id),
+           t.planning_state->'draft'->>'title',
+           ''
+       )::text AS title,
+       COALESCE(
+           (SELECT v.payload->'plan'->'destinations' FROM plan_versions AS v WHERE v.trip_id = t.id),
+           t.planning_state->'draft'->'destinations',
+           '[]'::jsonb
+       )::jsonb AS destinations,
+       COALESCE(
+           (SELECT v.payload->'plan'->>'start_date' FROM plan_versions AS v WHERE v.trip_id = t.id),
+           t.planning_state->'draft'->>'start_date',
+           ''
+       )::text AS start_date,
+       COALESCE(
+           (SELECT v.payload->'plan'->>'end_date' FROM plan_versions AS v WHERE v.trip_id = t.id),
+           t.planning_state->'draft'->>'end_date',
+           ''
+       )::text AS end_date
 FROM trips AS t
+LEFT JOIN trip_pins AS p ON p.trip_id = t.id AND p.user_id = $1
+LEFT JOIN trip_covers AS c ON c.trip_id = t.id
+LEFT JOIN trip_images AS ti ON ti.trip_id = t.id AND ti.subject_key = 'cover' AND ti.invalidated_at IS NULL
 WHERE t.owner_id = $1
    OR EXISTS (
        SELECT 1
@@ -103,7 +305,7 @@ WHERE t.owner_id = $1
        WHERE m.trip_id = t.id
          AND m.user_id = $1
    )
-ORDER BY t.created_at DESC, t.id DESC
+ORDER BY (p.user_id IS NOT NULL) DESC, t.updated_at DESC, t.id DESC
 LIMIT $3::integer
 OFFSET $2::integer
 `
@@ -114,15 +316,41 @@ type ListTripsParams struct {
 	PageLimit  int32
 }
 
-func (q *Queries) ListTrips(ctx context.Context, arg ListTripsParams) ([]Trip, error) {
+type ListTripsRow struct {
+	ID                  string
+	OwnerID             string
+	Idea                string
+	Revision            int64
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	PlanningState       []byte
+	CoverPublicID       pgtype.Text
+	CoverSourceType     pgtype.Text
+	CoverSourceName     pgtype.Text
+	CoverSourceUrl      pgtype.Text
+	CoverAuthor         pgtype.Text
+	AutoCoverPublicID   pgtype.Text
+	AutoCoverSourcePage pgtype.Text
+	AutoCoverAuthor     pgtype.Text
+	AutoCoverLicense    pgtype.Text
+	AutoCoverProvider   pgtype.Text
+	Pinned              bool
+	Status              string
+	Title               string
+	Destinations        []byte
+	StartDate           string
+	EndDate             string
+}
+
+func (q *Queries) ListTrips(ctx context.Context, arg ListTripsParams) ([]ListTripsRow, error) {
 	rows, err := q.db.Query(ctx, listTrips, arg.UserID, arg.PageOffset, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Trip
+	var items []ListTripsRow
 	for rows.Next() {
-		var i Trip
+		var i ListTripsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OwnerID,
@@ -131,6 +359,22 @@ func (q *Queries) ListTrips(ctx context.Context, arg ListTripsParams) ([]Trip, e
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.PlanningState,
+			&i.CoverPublicID,
+			&i.CoverSourceType,
+			&i.CoverSourceName,
+			&i.CoverSourceUrl,
+			&i.CoverAuthor,
+			&i.AutoCoverPublicID,
+			&i.AutoCoverSourcePage,
+			&i.AutoCoverAuthor,
+			&i.AutoCoverLicense,
+			&i.AutoCoverProvider,
+			&i.Pinned,
+			&i.Status,
+			&i.Title,
+			&i.Destinations,
+			&i.StartDate,
+			&i.EndDate,
 		); err != nil {
 			return nil, err
 		}
@@ -140,6 +384,35 @@ func (q *Queries) ListTrips(ctx context.Context, arg ListTripsParams) ([]Trip, e
 		return nil, err
 	}
 	return items, nil
+}
+
+const pinTrip = `-- name: PinTrip :exec
+INSERT INTO trip_pins (user_id, trip_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type PinTripParams struct {
+	UserID string
+	TripID string
+}
+
+func (q *Queries) PinTrip(ctx context.Context, arg PinTripParams) error {
+	_, err := q.db.Exec(ctx, pinTrip, arg.UserID, arg.TripID)
+	return err
+}
+
+const unpinTrip = `-- name: UnpinTrip :exec
+DELETE FROM trip_pins WHERE user_id = $1 AND trip_id = $2
+`
+
+type UnpinTripParams struct {
+	UserID string
+	TripID string
+}
+
+func (q *Queries) UnpinTrip(ctx context.Context, arg UnpinTripParams) error {
+	_, err := q.db.Exec(ctx, unpinTrip, arg.UserID, arg.TripID)
+	return err
 }
 
 const updateIdea = `-- name: UpdateIdea :one
@@ -172,6 +445,62 @@ func (q *Queries) UpdateIdea(ctx context.Context, arg UpdateIdeaParams) (Trip, e
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PlanningState,
+	)
+	return i, err
+}
+
+const upsertTripCover = `-- name: UpsertTripCover :one
+INSERT INTO trip_covers (trip_id, public_id, image, content_type, source_type, source_name, source_url, author, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (trip_id) DO UPDATE SET
+    public_id = EXCLUDED.public_id,
+    image = EXCLUDED.image,
+    content_type = EXCLUDED.content_type,
+    source_type = EXCLUDED.source_type,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url,
+    author = EXCLUDED.author,
+    updated_by = EXCLUDED.updated_by,
+    updated_at = now()
+RETURNING trip_id, public_id, image, content_type, source_type, source_name, source_url, author, updated_by, updated_at
+`
+
+type UpsertTripCoverParams struct {
+	TripID      string
+	PublicID    string
+	Image       []byte
+	ContentType string
+	SourceType  string
+	SourceName  string
+	SourceUrl   string
+	Author      string
+	UpdatedBy   string
+}
+
+func (q *Queries) UpsertTripCover(ctx context.Context, arg UpsertTripCoverParams) (TripCover, error) {
+	row := q.db.QueryRow(ctx, upsertTripCover,
+		arg.TripID,
+		arg.PublicID,
+		arg.Image,
+		arg.ContentType,
+		arg.SourceType,
+		arg.SourceName,
+		arg.SourceUrl,
+		arg.Author,
+		arg.UpdatedBy,
+	)
+	var i TripCover
+	err := row.Scan(
+		&i.TripID,
+		&i.PublicID,
+		&i.Image,
+		&i.ContentType,
+		&i.SourceType,
+		&i.SourceName,
+		&i.SourceUrl,
+		&i.Author,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
