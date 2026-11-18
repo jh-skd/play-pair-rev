@@ -3,10 +3,24 @@ package providers
 
 import (
 	"bytes"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net/http"
 )
+
+// tunedTransport keeps the standard proxy environment but avoids the hybrid
+// post-quantum curve. Some local proxies and middleboxes reset the TLS
+// handshake when Go offers it, which otherwise looks like a dead provider.
+func tunedTransport() *http.Transport {
+	base, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil
+	}
+	clone := base.Clone()
+	clone.TLSClientConfig = &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}
+	return clone
+}
 
 type httpDoer interface {
 	Do(*http.Request) (*http.Response, error)

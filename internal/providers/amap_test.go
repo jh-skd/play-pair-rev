@@ -28,8 +28,9 @@ func TestAmapSearchAndWalk(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{"status":"1","pois":[{"id":"poi-1","name":"West Lake","address":"Hangzhou","location":"120.100000,30.200000"},{"id":"bad","name":"wrong","location":"oops"}]}`))
 		case "/v3/direction/walking":
-			if r.URL.Query().Get("origin") != "120.100000,30.200000" {
-				t.Error("incorrect origin")
+			want := "120.100000,30.200000"
+			if got := r.URL.Query().Get("origin"); got != want {
+				t.Errorf("origin = %q; want %q", got, want)
 			}
 			_, _ = w.Write([]byte(`{"status":"1","route":{"paths":[{"distance":"350","duration":"290"}]}}`))
 		default:
@@ -42,6 +43,9 @@ func TestAmapSearchAndWalk(t *testing.T) {
 	places, err := provider.Search(context.Background(), "West Lake", "Hangzhou")
 	if err != nil || len(places) != 1 || places[0].ID != "poi-1" || places[0].Source != "amap" {
 		t.Fatalf("places = %+v, %v", places, err)
+	}
+	if places[0].Coordinate.Longitude >= 120.1 || places[0].Coordinate.Longitude < 120.09 {
+		t.Fatalf("Amap coordinates must be converted out of GCJ-02: %+v", places[0].Coordinate)
 	}
 	route, err := provider.Walk(context.Background(), places[0].Coordinate, geo.Coordinate{Longitude: 120.11, Latitude: 30.21})
 	if err != nil || route.DistanceMeters != 350 || route.DurationSeconds != 290 || route.Mode != "walking" {
@@ -103,11 +107,12 @@ func TestAmapStaticMapReturnsPNG(t *testing.T) {
 		}
 		for name, want := range map[string]string{
 			"key":      "secret",
-			"location": "120.100000,30.200000",
+			"location": location(geo.WGS84ToGCJ02(geo.Coordinate{Longitude: 120.1, Latitude: 30.2})),
 			"zoom":     "13",
 			"size":     "640*360",
 			"scale":    "1",
-			"markers":  "mid,,1:120.100000,30.200000|mid,,2:120.300000,30.400000",
+			"markers": "mid,,1:" + location(geo.WGS84ToGCJ02(geo.Coordinate{Longitude: 120.1, Latitude: 30.2})) +
+				"|mid,,2:" + location(geo.WGS84ToGCJ02(geo.Coordinate{Longitude: 120.3, Latitude: 30.4})),
 		} {
 			if got := r.URL.Query().Get(name); got != want {
 				t.Errorf("%s = %q; want %q", name, got, want)
@@ -242,5 +247,32 @@ func TestAmapStaticMapPropagatesCancellation(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("cancelled map request did not return")
+	}
+}
+
+func TestAmapPlacesAdapterStaysInChina(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v3/place/text" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"1","pois":[{"id":"poi-gz","name":"广州塔","address":"阅江西路222号","location":"113.324520,23.106414"}]}`))
+	}))
+	defer server.Close()
+	provider := NewAmapPlaces("secret", server.Client())
+	if provider == nil {
+		t.Fatal("provider should be configured")
+	}
+	provider.(*AmapPlaces).amap.endpoint = server.URL
+	found, err := provider.Search(context.Background(), "广州塔", "广州", "CN", 1)
+	if err != nil || len(found) != 1 || found[0].CountryCode != "CN" || found[0].Source != "amap" || found[0].Name != "广州塔" {
+		t.Fatalf("found = %+v, %v", found, err)
+	}
+	overseas, err := provider.Search(context.Background(), "东京塔", "东京", "JP", 1)
+	if err != nil || len(overseas) != 0 {
+		t.Fatalf("overseas = %+v, %v", overseas, err)
+	}
+	if NewAmapPlaces("", server.Client()) != nil {
+		t.Fatal("an empty key must disable the provider")
 	}
 }

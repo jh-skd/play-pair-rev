@@ -90,7 +90,7 @@ func coordinates(raw string) (geo.Coordinate, error) {
 	if first != nil || second != nil || !point.Valid() {
 		return geo.Coordinate{}, fault.Unavailable
 	}
-	return point, nil
+	return geo.GCJ02ToWGS84(point), nil
 }
 
 func (provider *Amap) Search(ctx context.Context, query, city string) ([]geo.Place, error) {
@@ -101,6 +101,9 @@ func (provider *Amap) Search(ctx context.Context, query, city string) ([]geo.Pla
 			Name     string          `json:"name"`
 			Address  json.RawMessage `json:"address"`
 			Location string          `json:"location"`
+			Pname    string          `json:"pname"`
+			CityName string          `json:"cityname"`
+			AdName   string          `json:"adname"`
 		} `json:"pois"`
 	}
 	if err := provider.request(ctx, "/v3/place/text", params, &result); err != nil {
@@ -112,11 +115,38 @@ func (provider *Amap) Search(ctx context.Context, query, city string) ([]geo.Pla
 		if err != nil || candidate.ID == "" || candidate.Name == "" {
 			continue
 		}
-		var address string
-		_ = json.Unmarshal(candidate.Address, &address)
-		places = append(places, geo.Place{ID: candidate.ID, Name: candidate.Name, Address: address, Coordinate: point, Source: "amap"})
+		places = append(places, geo.Place{
+			ID: candidate.ID, Name: candidate.Name,
+			Address:    amapAddress(candidate.Address, candidate.Pname, candidate.CityName, candidate.AdName),
+			Coordinate: point, Source: "amap",
+		})
 	}
 	return places, nil
+}
+
+// amapAddress keeps the street address when present and always appends the
+// administrative hierarchy so callers can reject a same-name POI in another
+// province instead of trusting the first keyword hit.
+func amapAddress(raw json.RawMessage, pname, cityname, adname string) string {
+	var street string
+	_ = json.Unmarshal(raw, &street)
+	parts := []string{strings.TrimSpace(street)}
+	for _, value := range []string{strings.TrimSpace(adname), strings.TrimSpace(cityname), strings.TrimSpace(pname)} {
+		if value == "" || value == "[]" {
+			continue
+		}
+		duplicate := false
+		for _, existing := range parts {
+			if existing == value {
+				duplicate = true
+				break
+			}
+		}
+		if !duplicate {
+			parts = append(parts, value)
+		}
+	}
+	return strings.Join(nonEmpty(parts...), " · ")
 }
 
 func (provider *Amap) Place(ctx context.Context, id string) (geo.Place, error) {
@@ -131,6 +161,9 @@ func (provider *Amap) Place(ctx context.Context, id string) (geo.Place, error) {
 			Name     string          `json:"name"`
 			Address  json.RawMessage `json:"address"`
 			Location string          `json:"location"`
+			Pname    string          `json:"pname"`
+			CityName string          `json:"cityname"`
+			AdName   string          `json:"adname"`
 		} `json:"pois"`
 	}
 	if err := provider.request(ctx, "/v3/place/detail", params, &result); err != nil {
@@ -144,10 +177,10 @@ func (provider *Amap) Place(ctx context.Context, id string) (geo.Place, error) {
 	if err != nil || candidate.ID != id || candidate.Name == "" {
 		return geo.Place{}, fault.Unavailable
 	}
-	var address string
-	_ = json.Unmarshal(candidate.Address, &address)
 	return geo.Place{
-		ID: candidate.ID, Name: candidate.Name, Address: address, Coordinate: point, Source: "amap",
+		ID: candidate.ID, Name: candidate.Name,
+		Address:    amapAddress(candidate.Address, candidate.Pname, candidate.CityName, candidate.AdName),
+		Coordinate: point, Source: "amap",
 	}, nil
 }
 
@@ -156,7 +189,10 @@ func location(point geo.Coordinate) string {
 }
 
 func (provider *Amap) Walk(ctx context.Context, origin, destination geo.Coordinate) (geo.Route, error) {
-	params := url.Values{"origin": {location(origin)}, "destination": {location(destination)}}
+	params := url.Values{
+		"origin":      {location(geo.WGS84ToGCJ02(origin))},
+		"destination": {location(geo.WGS84ToGCJ02(destination))},
+	}
 	var result struct {
 		Route struct {
 			Paths []struct {
@@ -182,7 +218,7 @@ func (provider *Amap) Walk(ctx context.Context, origin, destination geo.Coordina
 func staticMapMarkers(markers []geo.MapMarker) string {
 	styles := make([]string, 0, len(markers))
 	for _, marker := range markers {
-		styles = append(styles, "mid,,"+marker.Label+":"+location(marker.Coordinate))
+		styles = append(styles, "mid,,"+marker.Label+":"+location(geo.WGS84ToGCJ02(marker.Coordinate)))
 	}
 	return strings.Join(styles, "|")
 }
@@ -193,7 +229,7 @@ func (provider *Amap) StaticMap(ctx context.Context, request geo.MapRequest) (ge
 	}
 	params := url.Values{
 		"key":      {provider.key},
-		"location": {location(request.Center)},
+		"location": {location(geo.WGS84ToGCJ02(request.Center))},
 		"zoom":     {strconv.Itoa(request.Zoom)},
 		"size":     {strconv.Itoa(request.Width) + "*" + strconv.Itoa(request.Height)},
 		"scale":    {"1"},
