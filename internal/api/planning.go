@@ -11,7 +11,6 @@ func registerPlanning(private *gin.RouterGroup, deps Dependencies) {
 	if deps.Planning == nil {
 		return
 	}
-	confirmationSchema := planRequestSchema("ConfirmTodosRequest")
 	private.GET("/trips/:id/planning", func(c *gin.Context) {
 		state, err := deps.Planning.Get(c.Request.Context(), owner(c), c.Param("id"))
 		if err != nil {
@@ -36,12 +35,12 @@ func registerPlanning(private *gin.RouterGroup, deps Dependencies) {
 		}
 		c.JSON(200, contractPlanning(state))
 	})
-	private.PUT("/trips/:id/todos/confirmations", func(c *gin.Context) {
-		input, ok := decodePlanRequest[generated.ConfirmTodosRequest](c, deps, confirmationSchema)
-		if !ok {
+	private.PUT("/trips/:id/assumptions", func(c *gin.Context) {
+		var input generated.ConfirmAssumptionsRequest
+		if !decode(c, &input) {
 			return
 		}
-		state, err := deps.Planning.Confirm(c.Request.Context(), owner(c), c.Param("id"), input.Revision, input.TodoIds)
+		state, err := deps.Planning.Confirm(c.Request.Context(), owner(c), c.Param("id"), input.Revision, input.AssumptionIds)
 		if err != nil {
 			respondError(c, deps, err)
 			return

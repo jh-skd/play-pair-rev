@@ -10,6 +10,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/sharedplan"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
+	"github.com/Jason-skd/play-pair-rev/internal/weather"
 )
 
 func contractUser(value user.User) generated.User {
@@ -27,10 +28,53 @@ func contractTrip(value trip.Trip) generated.Trip {
 	}
 }
 
-func contractTripList(values []trip.Trip) generated.TripList {
+func contractTripSummary(value trip.Summary) generated.Trip {
+	result := contractTrip(value.Trip)
+	pinned, status, title := value.Pinned, generated.TripStatus(value.Status), value.Title
+	destinations, startDate, endDate := value.Destinations, value.StartDate, value.EndDate
+	result.Pinned, result.Status, result.Title = &pinned, &status, &title
+	result.Destinations, result.StartDate, result.EndDate = &destinations, &startDate, &endDate
+	if value.CoverPublicID != "" {
+		url, sourceName, sourceURL, author := "/covers/"+value.CoverPublicID, value.CoverName, value.CoverURL, value.CoverAuthor
+		sourceType := generated.TripCoverSource(value.CoverSource)
+		result.CoverUrl, result.CoverSourceName, result.CoverSourceUrl, result.CoverAuthor = &url, &sourceName, &sourceURL, &author
+		result.CoverSourceType = &sourceType
+	}
+	if value.AutoCoverPublicID != "" {
+		url, pageURL, author, license, source := "/trip-images/"+value.AutoCoverPublicID, value.AutoCoverPageURL, value.AutoCoverAuthor, value.AutoCoverLicense, value.AutoCoverProvider
+		result.AutoCoverUrl, result.AutoCoverSourcePageUrl, result.AutoCoverAuthor = &url, &pageURL, &author
+		result.AutoCoverLicense, result.AutoCoverSource = &license, &source
+	}
+	return result
+}
+
+func contractWeather(value weather.Forecast) generated.WeatherForecast {
+	days := make([]generated.WeatherDay, 0, len(value.Days))
+	for _, day := range value.Days {
+		days = append(days, generated.WeatherDay{
+			Date: day.Date, TextDay: day.TextDay, TextNight: day.TextNight,
+			TempMax: day.TempMax, TempMin: day.TempMin, Icon: day.Icon, PrecipMm: day.Precip,
+			PrecipitationProbability: day.Probability, ProbabilityKnown: day.ProbabilityKnown,
+		})
+	}
+	return generated.WeatherForecast{Location: value.Location, Reference: &value.Reference, Days: days}
+}
+
+func contractCover(value trip.Cover) generated.TripCover {
+	return generated.TripCover{
+		ImageUrl:   "/covers/" + value.PublicID,
+		SourceType: generated.TripCoverSource(value.SourceType),
+		SourceName: value.SourceName,
+		SourceUrl:  value.SourceURL,
+		Author:     value.Author,
+		UpdatedAt:  value.UpdatedAt,
+	}
+}
+
+func contractTripList(values []trip.Summary) generated.TripList {
 	result := make([]generated.Trip, 0, len(values))
 	for _, value := range values {
-		result = append(result, contractTrip(value))
+		result = append(result, contractTripSummary(value))
 	}
 	return generated.TripList{Trips: result}
 }
@@ -40,14 +84,14 @@ func contractPlanning(value planning.State) generated.PlanningState {
 	for _, message := range value.Messages {
 		messages = append(messages, generated.PlanningMessage{
 			Role: generated.PlanningMessageRole(message.Role), Content: message.Content,
+			Question: contractQuestion(message.Question),
 		})
 	}
 	return generated.PlanningState{
-		CanPublish: value.CanPublish,
-		Revision:   value.Revision, Messages: messages, Draft: contractDraftPtr(value.Draft, value.Confirmed),
-		ConfirmedTodos: append([]string{}, value.Confirmed...),
-		Problems:       append([]string{}, value.Problems...),
-		Published:      contractVersion(value.Published),
+		Revision: value.Revision, Messages: messages, Draft: contractDraftPtr(value.Draft),
+		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
+		Problems:             append([]string{}, value.Problems...),
+		Published:            contractVersion(value.Published),
 	}
 }
 
@@ -56,24 +100,23 @@ func contractVersion(value *planning.Version) *generated.PublishedPlan {
 		return nil
 	}
 	return &generated.PublishedPlan{
-		Number:         generated.PublishedPlanNumber(value.Number),
-		Plan:           contractDraft(value.Draft, value.Confirmed),
-		ConfirmedTodos: append([]string{}, value.Confirmed...),
-		PublisherId:    value.PublisherID,
-		PublishedAt:    value.PublishedAt,
+		Number:               generated.PublishedPlanNumber(value.Number),
+		Plan:                 contractDraft(value.Draft),
+		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
+		PublisherId:          value.PublisherID,
+		PublishedAt:          value.PublishedAt,
 	}
 }
 
-func contractDraftPtr(value *plan.Draft, confirmed []string) *generated.PlanDraft {
+func contractDraftPtr(value *plan.Draft) *generated.PlanDraft {
 	if value == nil {
 		return nil
 	}
-	result := contractDraft(*value, confirmed)
+	result := contractDraft(*value)
 	return &result
 }
 
-func contractDraft(value plan.Draft, confirmed []string) generated.PlanDraft {
-	value = value.WithTodoStatuses(confirmed)
+func contractDraft(value plan.Draft) generated.PlanDraft {
 	activities := make([]generated.PlanActivity, 0, len(value.Activities))
 	for _, activity := range value.Activities {
 		activities = append(activities, generated.PlanActivity{
@@ -89,9 +132,9 @@ func contractDraft(value plan.Draft, confirmed []string) generated.PlanDraft {
 	for _, stay := range value.Lodging {
 		stays = append(stays, generated.PlanStay{Place: stay.Place, CheckIn: stay.CheckIn, CheckOut: stay.CheckOut})
 	}
-	todos := make([]generated.PlanTodo, 0, len(value.Todos))
-	for _, todo := range value.Todos {
-		todos = append(todos, generated.PlanTodo{Id: todo.ID, Kind: generated.PlanTodoKind(todo.Kind), Subject: generated.PlanTodoSubject(todo.Subject), Title: todo.Title, Description: todo.Description, Status: generated.PlanTodoStatus(todo.Status), BlocksPublish: todo.BlocksPublish})
+	assumptions := make([]generated.PlanAssumption, 0, len(value.Assumptions))
+	for _, assumption := range value.Assumptions {
+		assumptions = append(assumptions, generated.PlanAssumption{Id: assumption.ID, Text: assumption.Text})
 	}
 	facts := make([]generated.PlanFact, 0, len(value.Facts))
 	for _, fact := range value.Facts {
@@ -115,9 +158,9 @@ func contractDraft(value plan.Draft, confirmed []string) generated.PlanDraft {
 			MaxBudgetMinor:       value.Constraints.MaxBudgetMinor,
 			RequiredDestinations: append([]string{}, value.Constraints.RequiredDestinations...),
 		},
-		Activities:    activities,
+		Unresolved: append([]string{}, value.Unresolved...), Activities: activities,
 		Budget:        generated.PlanBudget{Currency: value.Budget.Currency, TotalMinor: value.Budget.TotalMinor, Items: costs},
-		LodgingNeeded: value.LodgingNeeded, Lodging: stays, Todos: todos, Facts: facts, Sources: sources,
+		LodgingNeeded: value.LodgingNeeded, Lodging: stays, Assumptions: assumptions, Facts: facts, Sources: sources,
 	}
 }
 func contractCreatedInvitation(
@@ -142,12 +185,12 @@ func contractInvitationPreview(
 }
 func contractSharedPlan(value sharedplan.State) generated.SharedPlan {
 	return generated.SharedPlan{
-		TripId:         value.TripID,
-		Revision:       value.Revision,
-		Plan:           contractDraft(value.Plan, value.Confirmed),
-		ConfirmedTodos: append([]string{}, value.Confirmed...),
-		EditorId:       value.EditorID,
-		UpdatedAt:      value.UpdatedAt,
+		TripId:               value.TripID,
+		Revision:             value.Revision,
+		Plan:                 contractDraft(value.Plan),
+		ConfirmedAssumptions: append([]string{}, value.Confirmed...),
+		EditorId:             value.EditorID,
+		UpdatedAt:            value.UpdatedAt,
 	}
 }
 
@@ -248,10 +291,10 @@ func contractProposal(value negotiation.PlanProposal) generated.PlanProposal {
 	proposal := generated.PlanProposal{
 		Id: value.ID, AuthorId: value.AuthorID,
 		Status: generated.PlanProposalStatus(value.Status),
-		Source: generated.PlanProposalSource(value.Source), Plan: contractDraft(value.Plan, value.ConfirmedTodos),
-		ConfirmedTodos: append([]string{}, value.ConfirmedTodos...),
-		Problems:       append([]string{}, value.Problems...),
-		CreatedAt:      value.CreatedAt, UpdatedAt: value.UpdatedAt,
+		Source: generated.PlanProposalSource(value.Source), Plan: contractDraft(value.Plan),
+		ConfirmedAssumptions: append([]string{}, value.ConfirmedAssumptions...),
+		Problems:             append([]string{}, value.Problems...),
+		CreatedAt:            value.CreatedAt, UpdatedAt: value.UpdatedAt,
 	}
 	if value.AppliedRevision > 0 {
 		revision := value.AppliedRevision
@@ -271,7 +314,7 @@ func contractPosition(value negotiation.MemberPosition) generated.MemberPosition
 func contractNegotiationSnapshot(value negotiation.Snapshot) generated.NegotiationSnapshot {
 	snapshot := generated.NegotiationSnapshot{
 		TripId: value.TripID, Cursor: value.Cursor, CurrentRevision: value.CurrentRevision,
-		CurrentPlan: contractDraft(value.CurrentPlan, value.CurrentConfirmed),
+		CurrentPlan: contractDraft(value.CurrentPlan),
 		PlanBlocked: value.PlanBlocked, Problems: append([]string{}, value.Problems...),
 		Members:  make([]generated.MemberSummary, 0, len(value.Members)),
 		Messages: make([]generated.DiscussionMessage, 0, len(value.Messages)),
@@ -334,4 +377,15 @@ func contractComparison(value sharedplan.Comparison) generated.VersionComparison
 		TripId: value.TripID, FromRevision: value.FromRevision,
 		ToRevision: value.ToRevision, Differences: differences,
 	}
+}
+
+func contractQuestion(q *planning.Question) *generated.PlanningQuestion {
+	if q == nil {
+		return nil
+	}
+	options := make([]generated.PlanningOption, 0, len(q.Options))
+	for _, option := range q.Options {
+		options = append(options, generated.PlanningOption{Label: option.Label, Value: option.Value})
+	}
+	return &generated.PlanningQuestion{Kind: generated.PlanningQuestionKind(q.Kind), Field: generated.PlanningQuestionField(q.Field), Title: q.Title, Options: options}
 }

@@ -149,9 +149,9 @@ func TestM2APIIntegration(t *testing.T) {
 		"revision": project.Revision,
 		"message":  "两人去杭州，预算400元",
 	}), 200, &state)
-	request("PUT", base+"/todos/confirmations", owner.Token, encode(map[string]any{
-		"revision": state.Revision,
-		"todo_ids": []string{"budget"},
+	request("PUT", base+"/assumptions", owner.Token, encode(map[string]any{
+		"revision":       state.Revision,
+		"assumption_ids": []string{"budget"},
 	}), 200, &state)
 
 	var originalV1 generated.PublishedPlan
@@ -189,7 +189,11 @@ func TestM2APIIntegration(t *testing.T) {
 	}
 	var memberTrip generated.Trip
 	request("GET", base, member.Token, "", 200, &memberTrip)
-	if !reflect.DeepEqual(memberTrip, listed.Trips[0]) {
+	// List responses add pinned/status/summary fields; shared fields must agree.
+	summary := listed.Trips[0]
+	if summary.Id != memberTrip.Id || summary.Idea != memberTrip.Idea ||
+		summary.OwnerId != memberTrip.OwnerId || summary.Revision != memberTrip.Revision ||
+		!summary.CreatedAt.Equal(memberTrip.CreatedAt) || summary.Pinned == nil {
 		t.Fatal("member trip detail differs from listed metadata")
 	}
 	request("GET", base+"/planning", member.Token, "", 404, nil)
@@ -208,9 +212,9 @@ func TestM2APIIntegration(t *testing.T) {
 
 	// The member edits; the owner sees the same saved plan.
 	input := generated.SaveSharedPlanRequest{
-		Revision:       current.Revision,
-		Plan:           current.Plan,
-		ConfirmedTodos: current.ConfirmedTodos,
+		Revision:             current.Revision,
+		Plan:                 current.Plan,
+		ConfirmedAssumptions: current.ConfirmedAssumptions,
 	}
 	input.Plan.Title = "成员共同编辑后的杭州一日游"
 	saveBody := encode(input)

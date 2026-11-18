@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
+	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
 	"github.com/Jason-skd/play-pair-rev/internal/plan"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
@@ -32,14 +33,16 @@ type testNegotiation struct {
 	candidate negotiation.Candidate
 	proposal  negotiation.PlanProposal
 
-	messageInput    *negotiation.Reference
-	requirementIn   negotiation.CreateRequirementInput
-	positionInput   negotiation.SetPositionInput
-	candidateInput  negotiation.CreateCandidateInput
-	resolveInput    negotiation.ResolveCandidateInput
-	proposalInput   negotiation.CreateProposalInput
-	afterCursor     int64
-	appliedRevision int64
+	messageInput      *negotiation.Reference
+	requirementIn     negotiation.CreateRequirementInput
+	positionInput     negotiation.SetPositionInput
+	candidateInput    negotiation.CreateCandidateInput
+	resolveInput      negotiation.ResolveCandidateInput
+	proposalInput     negotiation.CreateProposalInput
+	assistInstruction string
+	assistBase        string
+	afterCursor       int64
+	appliedRevision   int64
 }
 
 func (n *testNegotiation) Snapshot(
@@ -115,8 +118,10 @@ func (n *testNegotiation) DiscussAI(
 	return n.call, n.err
 }
 func (n *testNegotiation) AssistPlan(
-	context.Context, string, string, string, *pow.Proof,
+	_ context.Context, _, _, instruction, base string, _ *pow.Proof,
 ) (negotiation.PlanProposal, error) {
+	n.assistInstruction = instruction
+	n.assistBase = base
 	return n.proposal, n.err
 }
 
@@ -167,7 +172,7 @@ func negotiationFixture(t *testing.T) (*testNegotiation, plan.Draft, time.Time) 
 		proposal: negotiation.PlanProposal{
 			ID: "proposal", AuthorID: "owner", Status: negotiation.ProposalPending,
 			Source: negotiation.MemberProposal, Plan: draft,
-			ConfirmedTodos: []string{}, Problems: []string{},
+			ConfirmedAssumptions: []string{}, Problems: []string{},
 			CreatedAt: now, UpdatedAt: now,
 		},
 	}
@@ -250,7 +255,7 @@ func TestNegotiationMemberWritesProtocol(t *testing.T) {
 		{http.MethodPost, "/trips/trip/candidates", "/trips/{id}/candidates", `{"name":"西湖","source_message_ids":["message"]}`, 201},
 		{http.MethodPut, "/trips/trip/candidates/candidate", "/trips/{id}/candidates/{candidate_id}", `{"outcome":"rejected","reason":"不是这个西湖"}`, 200},
 		{http.MethodPost, "/trips/trip/plan-proposals", "/trips/{id}/plan-proposals", encode(map[string]any{
-			"plan": draft, "confirmed_todos": []string{},
+			"plan": draft, "confirmed_assumptions": []string{},
 		}), 201},
 		{http.MethodPost, "/trips/trip/plan-proposals/proposal/confirm", "/trips/{id}/plan-proposals/{proposal_id}/confirm", `{}`, 200},
 		{http.MethodPost, "/trips/trip/plan-proposals/proposal/apply", "/trips/{id}/plan-proposals/{proposal_id}/apply", `{"revision":2}`, 200},
@@ -305,6 +310,38 @@ func TestNegotiationAIProtocol(t *testing.T) {
 		}
 		validateOpenAPIResponse(t, document, tc.spec, request, response)
 	}
+
+	request := httptest.NewRequest(http.MethodPost, "/trips/trip/assistant/plan", strings.NewReader(`{"instruction":"把市场挪到中午","base_proposal_id":"draft-1"}`))
+	request.Header.Set("Authorization", "Bearer valid")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("assistant with base draft = %d %s", response.Code, response.Body)
+	}
+	if service.assistBase != "draft-1" || service.assistInstruction != "把市场挪到中午" {
+		t.Fatalf("assist input = %q base=%q", service.assistInstruction, service.assistBase)
+	}
+}
+
+func TestAssistantPlanReportsNoChangeAsConflict(t *testing.T) {
+	service, _, _ := negotiationFixture(t)
+	service.err = fault.Conflict
+	handler := negotiationHandler(service, &testSharedPlans{})
+	request := httptest.NewRequest(
+		http.MethodPost, "/trips/trip/assistant/plan",
+		strings.NewReader(`{"instruction":"把白色恋人公园换成附近别的景点"}`),
+	)
+	request.Header.Set("Authorization", "Bearer valid")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("assistant no-change = %d %s", response.Code, response.Body)
+	}
+	if !strings.Contains(response.Body.String(), `"conflict"`) {
+		t.Fatal(response.Body.String())
+	}
 }
 
 func TestNegotiationRejectsIncompleteReferenceBeforeService(t *testing.T) {
@@ -355,31 +392,5 @@ func decodeResponse(t *testing.T, response *httptest.ResponseRecorder, target an
 	t.Helper()
 	if err := json.Unmarshal(response.Body.Bytes(), target); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestPlanProposalRejectsIncompleteTodoContract(t *testing.T) {
-	data, err := os.ReadFile("../plan/testdata/daytrip.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, field := range []string{"kind", "subject", "status", "blocks_publish"} {
-		t.Run(field, func(t *testing.T) {
-			var draft map[string]any
-			if err := json.Unmarshal(data, &draft); err != nil {
-				t.Fatal(err)
-			}
-			delete(draft["todos"].([]any)[0].(map[string]any), field)
-			body := mustJSON(t)(map[string]any{"plan": draft, "confirmed_todos": []string{}})
-			handler := negotiationHandler(&testNegotiation{}, nil)
-			request := httptest.NewRequest(http.MethodPost, "/trips/trip/plan-proposals", strings.NewReader(body))
-			request.Header.Set("Authorization", "Bearer valid")
-			request.Header.Set("Content-Type", "application/json")
-			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, request)
-			if response.Code != 422 {
-				t.Fatalf("missing %s accepted: %d %s", field, response.Code, response.Body)
-			}
-		})
 	}
 }

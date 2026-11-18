@@ -15,6 +15,7 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
+	"github.com/Jason-skd/play-pair-rev/internal/trip"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
 	"github.com/gin-gonic/gin"
 )
@@ -282,6 +283,76 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 		}
 		c.JSON(200, contractTrip(result))
 	})
+	private.PUT("/trips/:id/pin", func(c *gin.Context) {
+		if err := deps.Trips.Pin(c.Request.Context(), owner(c), c.Param("id")); err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.Status(204)
+	})
+	private.DELETE("/trips/:id/pin", func(c *gin.Context) {
+		if err := deps.Trips.Unpin(c.Request.Context(), owner(c), c.Param("id")); err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.Status(204)
+	})
+	private.DELETE("/trips/:id", func(c *gin.Context) {
+		removed, err := deps.Trips.Remove(c.Request.Context(), owner(c), c.Param("id"))
+		if err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.JSON(200, gin.H{"removed": string(removed)})
+	})
+	private.GET("/trips/:id/cover", func(c *gin.Context) {
+		cover, err := deps.Trips.Cover(c.Request.Context(), owner(c), c.Param("id"))
+		if err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.JSON(200, contractCover(cover))
+	})
+	private.PUT("/trips/:id/cover", func(c *gin.Context) {
+		var input generated.SaveTripCoverRequest
+		if !decode(c, &input) {
+			return
+		}
+		sourceURL, author := "", ""
+		if input.SourceUrl != nil {
+			sourceURL = *input.SourceUrl
+		}
+		if input.Author != nil {
+			author = *input.Author
+		}
+		cover, err := deps.Trips.SaveCover(c.Request.Context(), owner(c), c.Param("id"), trip.CoverInput{
+			ImageData: input.ImageData, ContentType: string(input.ContentType),
+			SourceType: trip.CoverSource(input.SourceType), SourceName: input.SourceName,
+			SourceURL: sourceURL, Author: author,
+		})
+		if err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.JSON(200, contractCover(cover))
+	})
+	private.DELETE("/trips/:id/cover", func(c *gin.Context) {
+		if err := deps.Trips.DeleteCover(c.Request.Context(), owner(c), c.Param("id")); err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.Status(204)
+	})
+	router.GET("/covers/:public_id", func(c *gin.Context) {
+		cover, err := deps.Trips.CoverContent(c.Request.Context(), c.Param("public_id"))
+		if err != nil {
+			respondError(c, deps, err)
+			return
+		}
+		c.Header("Cache-Control", "public, max-age=300")
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Data(200, cover.ContentType, cover.Image)
+	})
 	private.PUT("/trips/:id/idea", func(c *gin.Context) {
 		var input generated.UpdateTripIdeaRequest
 		if !decode(c, &input) {
@@ -296,6 +367,11 @@ func registerBusiness(router *gin.Engine, deps Dependencies) {
 	})
 	registerPlanning(private, deps)
 	registerGeo(private, deps)
+	registerMedia(router, private, deps)
+	registerWeather(private, deps)
+	registerGlobalPlaces(private, deps)
+	registerTripPlaces(private, deps)
+	registerTripImages(private, router, deps)
 	registerCollaboration(private, deps)
 	registerSharedPlans(private, deps)
 	registerNegotiation(private, deps)
