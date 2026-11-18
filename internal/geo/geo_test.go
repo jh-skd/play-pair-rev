@@ -9,6 +9,34 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 )
 
+func TestGlobalCoordinatesAreNotLimitedToChina(t *testing.T) {
+	tokyo := Coordinate{Longitude: 139.7454, Latitude: 35.6586}
+	if tokyo.Valid() || !tokyo.ValidGlobal() {
+		t.Fatalf("Tokyo must be global-valid but outside the Amap bounds: valid=%v global=%v", tokyo.Valid(), tokyo.ValidGlobal())
+	}
+	for _, point := range []Coordinate{{Longitude: math.NaN(), Latitude: 35}, {Longitude: 181, Latitude: 35}, {Longitude: 120, Latitude: -91}} {
+		if point.ValidGlobal() {
+			t.Fatalf("point %+v accepted", point)
+		}
+	}
+}
+
+func TestChinaDatumConversionRoundTrips(t *testing.T) {
+	gps := Coordinate{Longitude: 113.2498286, Latitude: 22.8383866}
+	gcj := WGS84ToGCJ02(gps)
+	if math.Abs(gcj.Longitude-gps.Longitude) < 0.0001 || math.Abs(gcj.Latitude-gps.Latitude) < 0.0001 {
+		t.Fatalf("expected a China datum offset: gps=%+v gcj=%+v", gps, gcj)
+	}
+	back := GCJ02ToWGS84(gcj)
+	if math.Abs(back.Longitude-gps.Longitude) > 0.000001 || math.Abs(back.Latitude-gps.Latitude) > 0.000001 {
+		t.Fatalf("round trip drifted: want %+v, got %+v", gps, back)
+	}
+	tokyo := Coordinate{Longitude: 139.7454, Latitude: 35.6586}
+	if got := WGS84ToGCJ02(tokyo); got != tokyo || GCJ02ToWGS84(tokyo) != tokyo {
+		t.Fatalf("coordinates outside China must pass through: %+v", got)
+	}
+}
+
 func TestValidationBeforeProvider(t *testing.T) {
 	service := New(nil)
 	for _, input := range [][2]string{{"", "??"}, {"??", ""}} {
