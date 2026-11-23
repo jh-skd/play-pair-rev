@@ -3,6 +3,13 @@
 当前最近已发布 tag 为 `v0.3.0`；M3 后端尚未通过产品验收。当前操作见下方使用说明；历史变更按提交倒序索引，
 历史章节中的配置、权限和验证结果仅描述对应提交。HTTP 请求与响应以 [OpenAPI 契约](api/openapi.yaml) 为准。
 
+## `v0.3.3` — 地点核验、行程图片与引导提问（PR #33）
+
+- 新增认证接口 `GET/PUT /trips/{id}/places` 与 `GET/PUT /trips/{id}/images`，按行程持久化地点解析结果和图片绑定；刷新、重开与后端重启后不再重新选择，地点或目的地变化时才重新解析。
+- 新增 `GET /media/images`、`GET /places/global`、`GET /weather`、`GET /weather/history`、行程封面与静态地图接口的前端契约同步；图片下载使用同源 `/media/images/{id}`、`/trip-images/{id}`。
+- 计划草案增加引导式提问字段，可在信息不足时继续对话；未确认假设不再阻止发布，迁移 `00017` 将结构化待办转换回暂定假设，`PUT /trips/{id}/assumptions` 取代待办确认接口。
+- 生产发布 workflow 继续以 tag 触发，API 镜像写入 GHCR；部署仍由后端仓库的 production 环境执行。
+
 ## 当前使用说明
 
 ### 运行配置
