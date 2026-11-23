@@ -15,7 +15,6 @@ func registerNegotiation(private *gin.RouterGroup, deps Dependencies) {
 	if deps.Negotiation == nil {
 		return
 	}
-	proposalSchema := planRequestSchema("CreatePlanProposalRequest")
 	private.GET("/trips/:id/negotiation", func(c *gin.Context) {
 		after, err := strconv.ParseInt(c.DefaultQuery("after_cursor", "0"), 10, 64)
 		if err != nil {
@@ -183,8 +182,12 @@ func registerNegotiation(private *gin.RouterGroup, deps Dependencies) {
 		if !decode(c, &input) {
 			return
 		}
+		baseProposalID := ""
+		if input.BaseProposalId != nil {
+			baseProposalID = *input.BaseProposalId
+		}
 		proposal, err := deps.Negotiation.AssistPlan(
-			c.Request.Context(), owner(c), c.Param("id"), input.Instruction, proofInput(input.Pow),
+			c.Request.Context(), owner(c), c.Param("id"), input.Instruction, baseProposalID, proofInput(input.Pow),
 		)
 		if err != nil {
 			respondError(c, deps, err)
@@ -193,14 +196,14 @@ func registerNegotiation(private *gin.RouterGroup, deps Dependencies) {
 		c.JSON(200, contractProposal(proposal))
 	})
 	private.POST("/trips/:id/plan-proposals", func(c *gin.Context) {
-		input, ok := decodePlanRequest[generated.CreatePlanProposalRequest](c, deps, proposalSchema)
-		if !ok {
+		var input generated.CreatePlanProposalRequest
+		if !decode(c, &input) {
 			return
 		}
 		proposal, err := deps.Negotiation.CreateProposal(
 			c.Request.Context(), owner(c), c.Param("id"),
 			negotiation.CreateProposalInput{
-				Plan: planDraftInput(input.Plan), ConfirmedTodos: input.ConfirmedTodos,
+				Plan: planDraftInput(input.Plan), ConfirmedAssumptions: input.ConfirmedAssumptions,
 			},
 		)
 		if err != nil {
@@ -240,7 +243,7 @@ func registerNegotiation(private *gin.RouterGroup, deps Dependencies) {
 		}
 		c.JSON(200, contractSharedPlan(sharedplan.State{
 			TripID: c.Param("id"), Revision: applied.AppliedRevision,
-			Plan: applied.Plan, Confirmed: applied.ConfirmedTodos,
+			Plan: applied.Plan, Confirmed: applied.ConfirmedAssumptions,
 			EditorID: applied.AuthorID, UpdatedAt: applied.UpdatedAt,
 		}))
 	})

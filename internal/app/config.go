@@ -19,6 +19,8 @@ type config struct {
 	planningTimeout time.Duration
 	deepseekKey     string
 	amapKey         string
+	pexelsKey       string
+	pixabayKey      string
 	trustedProxies  []string
 }
 
@@ -29,6 +31,8 @@ func loadConfig() (config, error) {
 	}
 	cfg.deepseekKey = os.Getenv("DEEPSEEK_API_KEY")
 	cfg.amapKey = os.Getenv("AMAP_API_KEY")
+	cfg.pexelsKey = os.Getenv("PEXELS_API_KEY")
+	cfg.pixabayKey = os.Getenv("PIXABAY_API_KEY")
 	if cfg.deepseekKey == "" {
 		return config{}, errors.New("DEEPSEEK_API_KEY is required")
 	}

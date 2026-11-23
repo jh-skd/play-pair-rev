@@ -17,12 +17,17 @@ import (
 
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
+	"github.com/Jason-skd/play-pair-rev/internal/media"
 	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
+	"github.com/Jason-skd/play-pair-rev/internal/places"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/tripimages"
+	"github.com/Jason-skd/play-pair-rev/internal/tripplaces"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
+	"github.com/Jason-skd/play-pair-rev/internal/weather"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
@@ -68,6 +73,11 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 		PoW:           &testPoW{},
 		Trips:         testTrips{},
 		Geo:           geo.New(nil),
+		Media:         testMedia{},
+		Weather:       testWeather{},
+		Places:        testPlaces{},
+		TripPlaces:    testTripPlaces{},
+		TripImages:    testTripImages{},
 		Planning:      planningService,
 		Collaboration: &testCollaboration{},
 		SharedPlans:   &testSharedPlans{},
@@ -75,14 +85,73 @@ func openAPIHandler(planningService Planning, ready ReadinessChecker) http.Handl
 	})
 }
 
+type testMedia struct{}
+
+func (testMedia) Search(context.Context, media.Query) ([]media.Candidate, error) {
+	return nil, nil
+}
+func (testMedia) Content(context.Context, string) ([]byte, string, error) {
+	return nil, "", fault.NotFound
+}
+
+type testWeather struct{}
+
+func (testWeather) Forecast(context.Context, string, int) (weather.Forecast, error) {
+	return weather.Forecast{}, fault.NotFound
+}
+func (testWeather) History(context.Context, string, string, string) (weather.Forecast, error) {
+	return weather.Forecast{}, fault.NotFound
+}
+
+type testPlaces struct{}
+
+func (testPlaces) Search(context.Context, string, string, string, int) ([]places.Place, error) {
+	return nil, nil
+}
+
+type testTripPlaces struct{}
+
+func (testTripPlaces) List(context.Context, string) ([]tripplaces.Place, error) { return nil, nil }
+func (testTripPlaces) Resolve(context.Context, string, string, tripplaces.Input) (tripplaces.Place, error) {
+	return tripplaces.Place{}, fault.NotFound
+}
+
+type testTripImages struct{}
+
+func (testTripImages) List(context.Context, string) ([]tripimages.Image, error) { return nil, nil }
+func (testTripImages) Get(context.Context, string, string) (tripimages.Image, error) {
+	return tripimages.Image{}, fault.NotFound
+}
+func (testTripImages) Resolve(context.Context, string, string, tripimages.Input) (tripimages.Image, error) {
+	return tripimages.Image{}, fault.NotFound
+}
+func (testTripImages) Content(context.Context, string) ([]byte, string, string, error) {
+	return nil, "", "", fault.NotFound
+}
+
 type testTrips struct{}
 
-func (testTrips) Create(context.Context, string, string) (trip.Trip, error)       { return trip.Trip{}, nil }
-func (testTrips) Get(context.Context, string, string) (trip.Trip, error)          { return trip.Trip{}, nil }
-func (testTrips) List(context.Context, string, int32, int32) ([]trip.Trip, error) { return nil, nil }
+func (testTrips) Create(context.Context, string, string) (trip.Trip, error)          { return trip.Trip{}, nil }
+func (testTrips) Get(context.Context, string, string) (trip.Trip, error)             { return trip.Trip{}, nil }
+func (testTrips) List(context.Context, string, int32, int32) ([]trip.Summary, error) { return nil, nil }
 func (testTrips) UpdateIdea(context.Context, string, string, int64, string) (trip.Trip, error) {
 	return trip.Trip{}, nil
 }
+func (testTrips) Pin(context.Context, string, string) error   { return nil }
+func (testTrips) Unpin(context.Context, string, string) error { return nil }
+func (testTrips) Remove(context.Context, string, string) (trip.Removal, error) {
+	return trip.RemovalTrip, nil
+}
+func (testTrips) Cover(context.Context, string, string) (trip.Cover, error) {
+	return trip.Cover{}, fault.NotFound
+}
+func (testTrips) CoverContent(context.Context, string) (trip.Cover, error) {
+	return trip.Cover{}, fault.NotFound
+}
+func (testTrips) SaveCover(context.Context, string, string, trip.CoverInput) (trip.Cover, error) {
+	return trip.Cover{}, nil
+}
+func (testTrips) DeleteCover(context.Context, string, string) error { return nil }
 
 type testPlanning struct{ result planning.State }
 
@@ -194,6 +263,10 @@ func assertSecurityMatches(t *testing.T, document *openapi3.T) {
 		"POST /sessions":                        true,
 		"POST /pow/challenges":                  true,
 		"GET /invitations/{token}":              true,
+		"GET /media/images/{id}":                true,
+		"GET /covers/{public_id}":               true,
+		"GET /trip-images/{id}":                 true,
+		"GET /media/images":                     false,
 		"GET /users/me":                         false,
 		"GET /admin/audit":                      false,
 		"POST /admin/registration-codes":        false,

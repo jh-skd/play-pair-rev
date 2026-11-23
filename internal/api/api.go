@@ -15,14 +15,19 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/collaboration"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
+	"github.com/Jason-skd/play-pair-rev/internal/media"
 	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
+	"github.com/Jason-skd/play-pair-rev/internal/places"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/sharedplan"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/tripimages"
+	"github.com/Jason-skd/play-pair-rev/internal/tripplaces"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
+	"github.com/Jason-skd/play-pair-rev/internal/weather"
 	"github.com/gin-gonic/gin"
 )
 
@@ -48,6 +53,11 @@ type Dependencies struct {
 	Collaboration  Collaboration
 	SharedPlans    SharedPlans
 	Negotiation    Negotiation
+	Media          Media
+	Weather        Weather
+	Places         Places
+	TripPlaces     TripPlaces
+	TripImages     TripImages
 	RequestTimeout time.Duration
 }
 
@@ -69,6 +79,32 @@ type Geo interface {
 	Place(context.Context, string) (geo.Place, error)
 	Walk(context.Context, geo.Coordinate, geo.Coordinate) (geo.Route, error)
 	StaticMap(context.Context, geo.MapRequest) (geo.MapImage, error)
+}
+
+type Media interface {
+	Search(context.Context, media.Query) ([]media.Candidate, error)
+	Content(context.Context, string) ([]byte, string, error)
+}
+
+type Weather interface {
+	Forecast(context.Context, string, int) (weather.Forecast, error)
+	History(context.Context, string, string, string) (weather.Forecast, error)
+}
+
+type Places interface {
+	Search(context.Context, string, string, string, int) ([]places.Place, error)
+}
+
+type TripPlaces interface {
+	List(context.Context, string) ([]tripplaces.Place, error)
+	Resolve(context.Context, string, string, tripplaces.Input) (tripplaces.Place, error)
+}
+
+type TripImages interface {
+	List(context.Context, string) ([]tripimages.Image, error)
+	Get(context.Context, string, string) (tripimages.Image, error)
+	Resolve(context.Context, string, string, tripimages.Input) (tripimages.Image, error)
+	Content(context.Context, string) ([]byte, string, string, error)
 }
 
 type Users interface {
@@ -107,8 +143,15 @@ type Registration interface {
 type Trips interface {
 	Create(context.Context, string, string) (trip.Trip, error)
 	Get(context.Context, string, string) (trip.Trip, error)
-	List(context.Context, string, int32, int32) ([]trip.Trip, error)
+	List(context.Context, string, int32, int32) ([]trip.Summary, error)
 	UpdateIdea(context.Context, string, string, int64, string) (trip.Trip, error)
+	Pin(context.Context, string, string) error
+	Unpin(context.Context, string, string) error
+	Remove(context.Context, string, string) (trip.Removal, error)
+	Cover(context.Context, string, string) (trip.Cover, error)
+	CoverContent(context.Context, string) (trip.Cover, error)
+	SaveCover(context.Context, string, string, trip.CoverInput) (trip.Cover, error)
+	DeleteCover(context.Context, string, string) error
 }
 
 type SharedPlans interface {
@@ -146,7 +189,7 @@ type Negotiation interface {
 		context.Context, string, string, negotiation.AITask, string, *pow.Proof,
 	) (negotiation.AICall, error)
 	AssistPlan(
-		context.Context, string, string, string, *pow.Proof,
+		context.Context, string, string, string, string, *pow.Proof,
 	) (negotiation.PlanProposal, error)
 }
 
@@ -167,7 +210,13 @@ func New(deps Dependencies) http.Handler {
 		}
 		aiPath := strings.HasSuffix(c.Request.URL.Path, "/discussion/ai") ||
 			strings.HasSuffix(c.Request.URL.Path, "/assistant/plan")
-		if !strings.HasSuffix(c.Request.URL.Path, "/messages") && !aiPath {
+		// Public geocoders such as Nominatim allow one request per second and
+		// are shared process-wide, so a map-sized backfill legitimately needs
+		// a longer budget than an ordinary JSON request.
+		placeResolve := c.Request.Method == http.MethodPut && strings.Contains(c.Request.URL.Path, "/places/")
+		if placeResolve {
+			timeout = min(timeout, 65*time.Second)
+		} else if !strings.HasSuffix(c.Request.URL.Path, "/messages") && !aiPath {
 			timeout = min(timeout, 15*time.Second)
 		}
 		ctx, cancel := context.WithTimeout(c.Request.Context(), timeout)

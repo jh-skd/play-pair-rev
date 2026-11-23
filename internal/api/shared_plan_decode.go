@@ -3,7 +3,6 @@ package api
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 
 	"github.com/Jason-skd/play-pair-rev/internal/api/generated"
 	"github.com/Jason-skd/play-pair-rev/internal/fault"
@@ -11,17 +10,17 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func decodePlanRequest[T any](
+func decodeSharedPlanRequest(
 	c *gin.Context,
 	deps Dependencies,
 	schema *openapi3.Schema,
-) (*T, bool) {
+) (*generated.SaveSharedPlanRequest, bool) {
 	var raw json.RawMessage
 	if !decode(c, &raw) {
 		return nil, false
 	}
 
-	var input *T
+	var input *generated.SaveSharedPlanRequest
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	err := decoder.Decode(&input)
@@ -42,16 +41,4 @@ func decodePlanRequest[T any](
 		return nil, false
 	}
 	return input, true
-}
-
-func planRequestSchema(name string) *openapi3.Schema {
-	document, err := generated.GetSwagger()
-	if err != nil {
-		panic(fmt.Errorf("load plan contract: %w", err))
-	}
-	ref := document.Components.Schemas[name]
-	if ref == nil || ref.Value == nil {
-		panic("missing " + name + " contract")
-	}
-	return ref.Value
 }

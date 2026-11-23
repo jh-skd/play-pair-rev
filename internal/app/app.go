@@ -17,15 +17,21 @@ import (
 	"github.com/Jason-skd/play-pair-rev/internal/collaboration"
 	"github.com/Jason-skd/play-pair-rev/internal/db"
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
+	"github.com/Jason-skd/play-pair-rev/internal/media"
 	"github.com/Jason-skd/play-pair-rev/internal/negotiation"
+	"github.com/Jason-skd/play-pair-rev/internal/placelookup"
+	"github.com/Jason-skd/play-pair-rev/internal/places"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 	"github.com/Jason-skd/play-pair-rev/internal/pow"
 	"github.com/Jason-skd/play-pair-rev/internal/providers"
 	"github.com/Jason-skd/play-pair-rev/internal/registration"
 	"github.com/Jason-skd/play-pair-rev/internal/sharedplan"
 	"github.com/Jason-skd/play-pair-rev/internal/trip"
+	"github.com/Jason-skd/play-pair-rev/internal/tripimages"
+	"github.com/Jason-skd/play-pair-rev/internal/tripplaces"
 	"github.com/Jason-skd/play-pair-rev/internal/usage"
 	"github.com/Jason-skd/play-pair-rev/internal/user"
+	"github.com/Jason-skd/play-pair-rev/internal/weather"
 )
 
 // Run loads configuration and serves until cancellation or a server failure.
@@ -68,6 +74,41 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 		return err
 	}
 	placeService := geo.New(providers.NewAmap(cfg.amapKey, client))
+	// Wikimedia/Wikidata verifies specific places; stock providers are only a
+	// destination-cover fallback and are never treated as place verification.
+	var stockProvider media.Provider
+	switch {
+	case cfg.pixabayKey != "":
+		stockProvider = providers.NewPixabay(cfg.pixabayKey, client)
+	case cfg.pexelsKey != "":
+		stockProvider = providers.NewPexels(cfg.pexelsKey, client)
+	}
+	mediaService, err := media.New(providers.NewWikimedia(client), stockProvider)
+	if err != nil {
+		return err
+	}
+	weatherService, err := weather.New(providers.NewMETNorway(client))
+	if err != nil {
+		return err
+	}
+	translator := providers.NewMyMemoryTranslator(client)
+	placeSearch, err := places.New(
+		providers.NewOpenMeteoGeocoder(client),
+		providers.NewAmapPlaces(cfg.amapKey, client),
+		providers.NewPhoton(client),
+		providers.NewWikipediaPlaces(client),
+	)
+	if err == nil {
+		placeSearch.SetTranslator(translator)
+	}
+	if err != nil {
+		return err
+	}
+	resolver := placelookup.New(placeSearch, translator)
+	resolver.SetFallbacks(providers.NewWikipediaPlaces(client), providers.NewNominatim(client))
+	tripPlaceService := tripplaces.New(store, resolver)
+	tripImageService := tripimages.New(store, mediaService)
+	tripImageService.SetLocalizer(placeSearch)
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.httpAddr)
 	if err != nil {
 		return fmt.Errorf("listen for HTTP: %w", err)
@@ -91,6 +132,11 @@ func Run(ctx context.Context, logger *slog.Logger) error {
 		Trips:          trip.New(store),
 		Planning:       planner,
 		Geo:            placeService,
+		Media:          mediaService,
+		Weather:        weatherService,
+		Places:         placeSearch,
+		TripPlaces:     tripPlaceService,
+		TripImages:     tripImageService,
 		Collaboration:  collaboration.New(store),
 		SharedPlans:    sharedplan.New(store),
 		Negotiation:    negotiator,

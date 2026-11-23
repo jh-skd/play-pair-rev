@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Jason-skd/play-pair-rev/internal/geo"
+	"github.com/Jason-skd/play-pair-rev/internal/media"
 	"github.com/Jason-skd/play-pair-rev/internal/planning"
 )
 
@@ -40,6 +41,38 @@ func TestLiveProviders(t *testing.T) {
 	}
 	if output.Reply == "" || output.Draft == nil || len(output.Draft.Sources) == 0 {
 		t.Fatal("live model did not complete the search and draft flow")
+	}
+}
+
+func TestLiveWikimediaPlaceResolution(t *testing.T) {
+	client := &http.Client{Timeout: 30 * time.Second}
+	defer client.CloseIdleConnections()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	provider := NewWikimedia(client)
+	for _, test := range []struct {
+		text, local, city, country string
+	}{
+		{"白色恋人公园", "Shiroi Koibito Park", "札幌", "JP"},
+		{"二条市场", "Nijo Market", "札幌", "JP"},
+		{"广州塔", "Canton Tower", "广州", "CN"},
+		{"清水寺", "Kiyomizu-dera", "京都", "JP"},
+	} {
+		images, err := provider.Search(ctx, media.Query{Text: test.text, LocalQuery: test.local, City: test.city, Country: test.country, Kind: media.KindPlace, Limit: 1})
+		if err != nil || len(images) != 1 || !images[0].Verified || images[0].SourcePageURL == "" {
+			t.Fatalf("live wikimedia %s: %+v %v", test.text, images, err)
+		}
+	}
+}
+
+func TestLivePhotonSearch(t *testing.T) {
+	client := &http.Client{Timeout: 20 * time.Second}
+	defer client.CloseIdleConnections()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	result, err := NewPhoton(client).Search(ctx, "大阪城", "大阪", "JP", 3)
+	if err != nil || len(result) == 0 || result[0].CountryCode != "JP" {
+		t.Fatalf("live photon search failed: %+v %v", result, err)
 	}
 }
 

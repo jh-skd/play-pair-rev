@@ -339,6 +339,58 @@ paths:
           $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
+  /places/global:
+    get:
+      operationId: searchGlobalPlaces
+      summary: Resolve a place with city and country context (worldwide)
+      description: Uses the keyless Photon/OpenStreetMap geocoder. Country filtering prevents same-name places in other countries. Results are cached by the backend; no key is required.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+        - name: city
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 80
+        - name: country
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Za-z]{2}$'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 5
+      responses:
+        '200':
+          description: Up to ten resolved places, or an empty list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlobalPlaceList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /routes/walking:
     post:
       operationId: getWalkingRoute
@@ -421,6 +473,223 @@ paths:
           $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
+  /media/images:
+    get:
+      operationId: searchMediaImages
+      summary: Search attributed destination and place images
+      description: Returns an attributed image for a specific place or destination. Places require a Wikidata/Wikipedia match; keyword stock images are only used for destination covers and are never treated as place verification. Results do not modify a trip. Unknown places may return an empty list.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [place, destination, activity, lodging]
+            default: place
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 5
+        - name: city
+          in: query
+          required: false
+          description: City context used to disambiguate same-name places.
+          schema:
+            type: string
+            maxLength: 80
+        - name: country
+          in: query
+          required: false
+          description: ISO 3166-1 alpha-2 country code.
+          schema:
+            type: string
+            pattern: '^[A-Za-z]{2}$'
+        - name: local_query
+          in: query
+          required: false
+          description: Local-language or English place name used for entity lookup.
+          schema:
+            type: string
+            maxLength: 80
+        - name: place_id
+          in: query
+          required: false
+          description: Previously resolved place identifier, when available.
+          schema:
+            type: string
+            maxLength: 120
+        - name: latitude
+          in: query
+          required: false
+          description: Resolved place latitude; provide together with longitude.
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: longitude
+          in: query
+          required: false
+          description: Resolved place longitude; provide together with latitude.
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+      responses:
+        '200':
+          description: Up to ten image candidates, or an empty list if none match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaImageList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /media/images/{id}:
+    get:
+      operationId: getMediaImage
+      summary: Read a resolved image by opaque handle
+      description: Public same-origin image content. Handles expire and are not guessable; the original source page is returned by searchMediaImages.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Image content
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum: [nosniff]
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /weather:
+    get:
+      operationId: getWeather
+      summary: Read a short destination forecast
+      description: Keyless clients call this backend endpoint; the server uses QWEATHER_API_HOST and QWEATHER_API_KEY. Supports global destinations including Japan. Returns up to ten daily forecasts with local dates.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+            default: 3
+      responses:
+        '200':
+          description: Forecast
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherForecast'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /weather/history:
+    get:
+      operationId: getWeatherHistory
+      summary: Read historical same-period climate reference
+      description: Used only when trip dates are outside the live forecast range. Values are historical same-period weather, not a forecast.
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 80
+        - name: start_date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: end_date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Historical climate reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherForecast'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /trips:
     post:
       operationId: createTrip
@@ -492,6 +761,316 @@ paths:
                 $ref: '#/components/schemas/Trip'
         '401':
           $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removeTrip
+      summary: Delete a trip as its owner or leave it as a member
+      description: The owner permanently removes the trip and its plan, discussion, invitations and shared revisions. A member only leaves the trip; other members' data is untouched.
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Removal result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripRemoval'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/pin:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    put:
+      operationId: pinTrip
+      summary: Pin a trip for the current user
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Pinned
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: unpinTrip
+      summary: Remove the current user's pin
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Unpinned
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/cover:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: getTripCover
+      summary: Read the trip cover metadata as owner or member
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Cover metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripCover'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: saveTripCover
+      summary: Save a trip cover as owner, or as a member after V1 publication
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveTripCoverRequest'
+      responses:
+        '200':
+          description: Saved cover metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripCover'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/RequestTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteTripCover
+      summary: Remove the trip cover
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /covers/{public_id}:
+    parameters:
+      - name: public_id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getTripCoverContent
+      summary: Read persisted cover content by opaque handle
+      responses:
+        '200':
+          description: Cover image content
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum: [nosniff]
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/places:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: listTripPlaces
+      summary: List persisted map points for a trip
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Persisted points; only unresolved entries have a null coordinate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPlaceList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/places/{key}:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 80
+    put:
+      operationId: resolveTripPlace
+      summary: Resolve and persist one stop's map point
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveTripPlaceRequest'
+      responses:
+        '200':
+          description: Persisted point; unresolved stays explicit instead of using a city centre
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPlace'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/images:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+    get:
+      operationId: listTripImages
+      summary: List persisted image bindings for a trip
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Image bindings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripImageList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /trips/{id}/images/{key}:
+    parameters:
+      - $ref: '#/components/parameters/TripID'
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 80
+    put:
+      operationId: resolveTripImage
+      summary: Select and persist the image bound to a trip subject
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolveTripImageRequest'
+      responses:
+        '200':
+          description: Bound image; refreshing or restarting returns the same identity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripImage'
+        '400':
+          $ref: '#/components/responses/InvalidJSON'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/Error'
+  /trip-images/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          maxLength: 64
+    get:
+      operationId: getTripImage
+      summary: Read a bound image by opaque persistent handle
+      responses:
+        '200':
+          description: Image content, or a redirect to the provider when direct delivery is licensed
+          headers:
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum: [nosniff]
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
         '404':
           $ref: '#/components/responses/Error'
         default:
@@ -597,12 +1176,12 @@ paths:
           $ref: '#/components/responses/PlanningError'
         default:
           $ref: '#/components/responses/Error'
-  /trips/{id}/todos/confirmations:
+  /trips/{id}/assumptions:
     parameters:
       - $ref: '#/components/parameters/TripID'
     put:
-      operationId: confirmTodos
-      summary: Replace the approved confirmation TODO IDs
+      operationId: confirmAssumptions
+      summary: Replace confirmed assumption IDs
       security:
         - BearerAuth: []
       requestBody:
@@ -610,7 +1189,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ConfirmTodosRequest'
+              $ref: '#/components/schemas/ConfirmAssumptionsRequest'
       responses:
         '200':
           description: Planning state after confirmation
@@ -951,7 +1530,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Stale revision or a pending blocking TODO
+          description: Stale revision or an unconfirmed plan assumption
           content:
             application/json:
               schema:
@@ -1743,6 +2322,120 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Place'
+    GlobalPlace:
+      type: object
+      additionalProperties: false
+      required: [id, name, address, coordinate, country_code, source]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        address:
+          type: string
+        coordinate:
+          $ref: '#/components/schemas/GeoCoordinate'
+        country_code:
+          type: string
+        source:
+          type: string
+          description: Provider identifier, for example photon, open-meteo or manual.
+    GlobalPlaceList:
+      type: object
+      additionalProperties: false
+      required: [places]
+      properties:
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/GlobalPlace'
+    MediaImage:
+      type: object
+      additionalProperties: false
+      required: [id, image_url, source_page_url, source, match_kind, author, license, license_url, title, width, height, verified]
+      properties:
+        id:
+          type: string
+        image_url:
+          type: string
+          description: Same-origin content path, or an absolute https URL from a verified Wikimedia image when the image CDN is not reachable from the server.
+        source_page_url:
+          type: string
+          format: uri
+          description: First-party source page for attribution and further reading.
+        source:
+          type: string
+          enum: [wikimedia, pexels, pixabay]
+        match_kind:
+          type: string
+          enum: [wikidata_entity, wikipedia_page_image, commons_search, pexels_search, pixabay_search]
+        author:
+          type: string
+        license:
+          type: string
+        license_url:
+          type: string
+        title:
+          type: string
+        width:
+          type: integer
+          minimum: 0
+        height:
+          type: integer
+          minimum: 0
+        verified:
+          type: boolean
+          description: True only when the provider matched a specific place record; keyword image results are not verified.
+    MediaImageList:
+      type: object
+      additionalProperties: false
+      required: [images]
+      properties:
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/MediaImage'
+    WeatherDay:
+      type: object
+      additionalProperties: false
+      required: [date, text_day, text_night, temp_max, temp_min, icon, precip_mm, precipitation_probability, probability_known]
+      properties:
+        date:
+          type: string
+        text_day:
+          type: string
+        text_night:
+          type: string
+        temp_max:
+          type: integer
+        temp_min:
+          type: integer
+        icon:
+          type: string
+        precip_mm:
+          type: number
+          format: double
+        precipitation_probability:
+          type: integer
+          minimum: 0
+          maximum: 100
+        probability_known:
+          type: boolean
+          description: False when the keyless provider does not expose a probability for that date.
+    WeatherForecast:
+      type: object
+      additionalProperties: false
+      required: [location, days]
+      properties:
+        location:
+          type: string
+        reference:
+          type: boolean
+          description: True for historical same-period climate reference, not a live forecast.
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeatherDay'
     WalkingRouteRequest:
       type: object
       additionalProperties: false
@@ -2002,7 +2695,7 @@ components:
     SharedPlan:
       type: object
       additionalProperties: false
-      required: [trip_id, revision, plan, confirmed_todos, editor_id, updated_at]
+      required: [trip_id, revision, plan, confirmed_assumptions, editor_id, updated_at]
       properties:
         trip_id:
           type: string
@@ -2012,7 +2705,7 @@ components:
           minimum: 1
         plan:
           $ref: '#/components/schemas/PlanDraft'
-        confirmed_todos:
+        confirmed_assumptions:
           type: array
           items:
             type: string
@@ -2025,7 +2718,7 @@ components:
     SaveSharedPlanRequest:
       type: object
       additionalProperties: false
-      required: [revision, plan, confirmed_todos]
+      required: [revision, plan, confirmed_assumptions]
       properties:
         revision:
           type: integer
@@ -2033,9 +2726,9 @@ components:
           minimum: 1
         plan:
           $ref: '#/components/schemas/PlanDraft'
-        confirmed_todos:
+        confirmed_assumptions:
           type: array
-          maxItems: 200
+          maxItems: 100
           items:
             type: string
 
@@ -2297,7 +2990,7 @@ components:
     PlanProposal:
       type: object
       additionalProperties: false
-      required: [id, author_id, status, source, plan, confirmed_todos, problems, created_at, updated_at]
+      required: [id, author_id, status, source, plan, confirmed_assumptions, problems, created_at, updated_at]
       properties:
         id:
           type: string
@@ -2309,7 +3002,7 @@ components:
           $ref: '#/components/schemas/PlanProposalSource'
         plan:
           $ref: '#/components/schemas/PlanDraft'
-        confirmed_todos:
+        confirmed_assumptions:
           type: array
           items:
             type: string
@@ -2330,13 +3023,13 @@ components:
     CreatePlanProposalRequest:
       type: object
       additionalProperties: false
-      required: [plan, confirmed_todos]
+      required: [plan, confirmed_assumptions]
       properties:
         plan:
           $ref: '#/components/schemas/PlanDraft'
-        confirmed_todos:
+        confirmed_assumptions:
           type: array
-          maxItems: 200
+          maxItems: 100
           items:
             type: string
     PlanAssistantRequest:
@@ -2348,6 +3041,10 @@ components:
           type: string
           minLength: 1
           maxLength: 4000
+        base_proposal_id:
+          type: string
+          maxLength: 64
+          description: The author's private draft to adjust; omit to start from the current shared plan.
         pow:
           $ref: '#/components/schemas/PoWProof'
     ApplyPlanProposalRequest:
@@ -2621,6 +3318,49 @@ components:
         updated_at:
           type: string
           format: date-time
+        pinned:
+          type: boolean
+          description: Present on list responses; pinned trips sort first for the current user.
+        status:
+          type: string
+          enum: [empty, draft, published]
+          description: Present on list responses.
+        title:
+          type: string
+          description: Plan title when a draft or published plan exists.
+        destinations:
+          type: array
+          description: Present on list responses.
+          items:
+            type: string
+        start_date:
+          type: string
+          description: Plan start date when available.
+        end_date:
+          type: string
+          description: Plan end date when available.
+        cover_url:
+          type: string
+          description: Same-origin cover content path when the trip has a persisted cover.
+        cover_source_type:
+          $ref: '#/components/schemas/TripCoverSource'
+        cover_source_name:
+          type: string
+        cover_source_url:
+          type: string
+        cover_author:
+          type: string
+        auto_cover_url:
+          type: string
+          description: Stable same-origin path for the persisted automatic cover, when one was already selected.
+        auto_cover_source_page_url:
+          type: string
+        auto_cover_author:
+          type: string
+        auto_cover_license:
+          type: string
+        auto_cover_source:
+          type: string
     TripList:
       type: object
       additionalProperties: false
@@ -2630,6 +3370,245 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Trip'
+    TripRemoval:
+      type: object
+      additionalProperties: false
+      required: [removed]
+      properties:
+        removed:
+          type: string
+          enum: [trip, left]
+          description: trip means the owner deleted it; left means the member only left it.
+    TripPlace:
+      type: object
+      additionalProperties: false
+      required: [subject_key, label, kind, place_id, name, address, source, country_code, coordinate, precision, confirmed, resolved_at]
+      properties:
+        subject_key:
+          type: string
+        label:
+          type: string
+        kind:
+          type: string
+          enum: [place, transit, generic]
+        place_id:
+          type: string
+        name:
+          type: string
+        address:
+          type: string
+        source:
+          type: string
+        country_code:
+          type: string
+        coordinate:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/GeoCoordinate'
+          description: Null when the stop is unresolved; a city centre is never substituted.
+        precision:
+          type: string
+          enum: [exact, entrance, area, city, unresolved, generic]
+        confirmed:
+          type: boolean
+          description: True when the user explicitly chose or corrected this point.
+        resolved_at:
+          type: string
+          format: date-time
+    TripPlaceList:
+      type: object
+      additionalProperties: false
+      required: [places]
+      properties:
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripPlace'
+    ResolveTripPlaceRequest:
+      type: object
+      additionalProperties: false
+      required: [label, kind, fingerprint]
+      properties:
+        label:
+          type: string
+          maxLength: 200
+        kind:
+          type: string
+          enum: [place, transit, generic]
+        city:
+          type: string
+          maxLength: 80
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+        fingerprint:
+          type: string
+          maxLength: 200
+          description: Changes when the label or its context changes; unchanged subjects are returned from storage.
+        destinations:
+          type: array
+          maxItems: 12
+          items:
+            type: string
+            maxLength: 80
+        anchors:
+          type: array
+          maxItems: 12
+          items:
+            $ref: '#/components/schemas/GeoCoordinate'
+        force:
+          type: boolean
+          description: Retry even when the stop was already resolved.
+        manual:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ManualPlaceInput'
+    ManualPlaceInput:
+      type: object
+      additionalProperties: false
+      required: [id, name, address, source, country_code, coordinate]
+      properties:
+        id:
+          type: string
+          maxLength: 200
+        name:
+          type: string
+          maxLength: 200
+        address:
+          type: string
+          maxLength: 500
+        source:
+          type: string
+          maxLength: 40
+        country_code:
+          type: string
+        coordinate:
+          $ref: '#/components/schemas/GeoCoordinate'
+    TripImage:
+      type: object
+      additionalProperties: false
+      required: [subject_key, kind, fingerprint, image_url, source_page_url, source, author, license, license_url, title, width, height, verified, query_text]
+      properties:
+        subject_key:
+          type: string
+        kind:
+          type: string
+          enum: [place, destination]
+        fingerprint:
+          type: string
+          description: The subject context this image was selected for; a mismatch means the place changed.
+        image_url:
+          type: string
+          description: Stable same-origin binding path; refreshing does not reselect.
+        source_page_url:
+          type: string
+        source:
+          type: string
+        author:
+          type: string
+        license:
+          type: string
+        license_url:
+          type: string
+        title:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        verified:
+          type: boolean
+        query_text:
+          type: string
+    TripImageList:
+      type: object
+      additionalProperties: false
+      required: [images]
+      properties:
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripImage'
+    ResolveTripImageRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, fingerprint, queries]
+      properties:
+        kind:
+          type: string
+          enum: [place, destination]
+        fingerprint:
+          type: string
+          maxLength: 200
+        country:
+          type: string
+          minLength: 2
+          maxLength: 2
+        queries:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/TripImageQuery'
+    TripImageQuery:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 80
+        local_query:
+          type: string
+          maxLength: 80
+        city:
+          type: string
+          maxLength: 80
+    TripCoverSource:
+      type: string
+      enum: [self, third_party]
+    TripCover:
+      type: object
+      additionalProperties: false
+      required: [image_url, source_type, source_name, source_url, author, updated_at]
+      properties:
+        image_url:
+          type: string
+          description: Same-origin cover content path.
+        source_type:
+          $ref: '#/components/schemas/TripCoverSource'
+        source_name:
+          type: string
+        source_url:
+          type: string
+        author:
+          type: string
+        updated_at:
+          type: string
+          format: date-time
+    SaveTripCoverRequest:
+      type: object
+      additionalProperties: false
+      required: [image_data, content_type, source_type, source_name]
+      properties:
+        image_data:
+          type: string
+          description: Base64 image bytes; at most 900000 decoded bytes.
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        source_type:
+          $ref: '#/components/schemas/TripCoverSource'
+        source_name:
+          type: string
+          maxLength: 80
+        source_url:
+          type: string
+          maxLength: 500
+        author:
+          type: string
+          maxLength: 80
     Health:
       type: object
       additionalProperties: false
@@ -2683,18 +3662,18 @@ components:
           maxLength: 4000
         pow:
           $ref: '#/components/schemas/PoWProof'
-    ConfirmTodosRequest:
+    ConfirmAssumptionsRequest:
       type: object
       additionalProperties: false
-      required: [revision, todo_ids]
+      required: [revision, assumption_ids]
       properties:
         revision:
           type: integer
           format: int64
           minimum: 1
-        todo_ids:
+        assumption_ids:
           type: array
-          maxItems: 200
+          maxItems: 100
           items:
             type: string
     PublishPlanRequest:
@@ -2709,11 +3688,8 @@ components:
     PlanningState:
       type: object
       additionalProperties: false
-      required: [revision, messages, draft, confirmed_todos, problems, published, can_publish]
+      required: [revision, messages, draft, confirmed_assumptions, problems, published]
       properties:
-        can_publish:
-          type: boolean
-          description: Whether the current unpublished draft passes integrity checks, has no pending blocking TODOs and has no unanswered user input. Publication rechecks the revision and conditions.
         revision:
           type: integer
           format: int64
@@ -2726,7 +3702,7 @@ components:
           nullable: true
           allOf:
             - $ref: '#/components/schemas/PlanDraft'
-        confirmed_todos:
+        confirmed_assumptions:
           type: array
           items:
             type: string
@@ -2748,10 +3724,43 @@ components:
           enum: [user, assistant]
         content:
           type: string
+        question:
+          $ref: '#/components/schemas/PlanningQuestion'
+    PlanningQuestion:
+      type: object
+      additionalProperties: false
+      required: [kind, field, title, options]
+      properties:
+        kind:
+          type: string
+          enum: [single, multiple, date_range, confirm]
+        field:
+          type: string
+          enum: [dates, duration, participants, destinations, origin, budget, interests, confirmation]
+        title:
+          type: string
+          maxLength: 200
+        options:
+          type: array
+          minItems: 2
+          maxItems: 9
+          items:
+            $ref: '#/components/schemas/PlanningOption'
+    PlanningOption:
+      type: object
+      additionalProperties: false
+      required: [label, value]
+      properties:
+        label:
+          type: string
+          maxLength: 120
+        value:
+          type: string
+          maxLength: 300
     PlanDraft:
       type: object
       additionalProperties: false
-      required: [title, timezone, start_date, end_date, participants, destinations, requirements, constraints, activities, budget, lodging_needed, lodging, todos, facts, sources]
+      required: [title, timezone, start_date, end_date, participants, destinations, requirements, constraints, unresolved, activities, budget, lodging_needed, lodging, assumptions, facts, sources]
       properties:
         title:
           type: string
@@ -2775,6 +3784,10 @@ components:
             type: string
         constraints:
           $ref: '#/components/schemas/PlanConstraints'
+        unresolved:
+          type: array
+          items:
+            type: string
         activities:
           type: array
           items:
@@ -2788,11 +3801,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PlanStay'
-        todos:
+        assumptions:
           type: array
-          maxItems: 200
           items:
-            $ref: '#/components/schemas/PlanTodo'
+            $ref: '#/components/schemas/PlanAssumption'
         facts:
           type: array
           items:
@@ -2870,32 +3882,15 @@ components:
           type: string
         check_out:
           type: string
-    PlanTodo:
+    PlanAssumption:
       type: object
       additionalProperties: false
-      description: User action required to complete a plan. Confirmation status is derived from confirmed_todos; model-generated status cannot grant user approval.
-      required: [id, kind, subject, title, description, status, blocks_publish]
+      required: [id, text]
       properties:
         id:
           type: string
-          minLength: 1
-        kind:
+        text:
           type: string
-          enum: [information, confirmation, conflict]
-        subject:
-          type: string
-          enum: [general, dates, participants, destination, meeting_point, activities, budget, transport, meal, lodging, sources]
-        title:
-          type: string
-          minLength: 1
-          maxLength: 200
-        description:
-          type: string
-        status:
-          type: string
-          enum: [pending, resolved, cancelled]
-        blocks_publish:
-          type: boolean
     PlanFact:
       type: object
       additionalProperties: false
@@ -2928,7 +3923,7 @@ components:
     PublishedPlan:
       type: object
       additionalProperties: false
-      required: [number, plan, confirmed_todos, publisher_id, published_at]
+      required: [number, plan, confirmed_assumptions, publisher_id, published_at]
       properties:
         number:
           type: integer
@@ -2936,7 +3931,7 @@ components:
           enum: [1]
         plan:
           $ref: '#/components/schemas/PlanDraft'
-        confirmed_todos:
+        confirmed_assumptions:
           type: array
           items:
             type: string

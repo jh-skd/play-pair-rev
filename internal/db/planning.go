@@ -18,11 +18,11 @@ import (
 type storedPlanning struct {
 	Messages  []planning.Message `json:"messages"`
 	Draft     *plan.Draft        `json:"draft"`
-	Confirmed []string           `json:"confirmed_todos"`
+	Confirmed []string           `json:"confirmed_assumptions"`
 }
 type storedVersion struct {
 	Draft     plan.Draft `json:"plan"`
-	Confirmed []string   `json:"confirmed_todos"`
+	Confirmed []string   `json:"confirmed_assumptions"`
 }
 
 func encodePlanning(state planning.State) ([]byte, error) {

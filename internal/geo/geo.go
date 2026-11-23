@@ -21,6 +21,14 @@ func (point Coordinate) Valid() bool {
 		point.Longitude >= 73 && point.Longitude <= 135 && point.Latitude >= 18 && point.Latitude <= 54
 }
 
+// ValidGlobal accepts any point on Earth. The China bounds in Valid belong to the
+// Amap route and static-map surface and must not filter worldwide place lookup.
+func (point Coordinate) ValidGlobal() bool {
+	return !math.IsNaN(point.Longitude) && !math.IsInf(point.Longitude, 0) &&
+		!math.IsNaN(point.Latitude) && !math.IsInf(point.Latitude, 0) &&
+		point.Longitude >= -180 && point.Longitude <= 180 && point.Latitude >= -90 && point.Latitude <= 90
+}
+
 type Place struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
