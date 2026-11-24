@@ -55,6 +55,17 @@ make run
 `.env.example` 只包含本地开发和测试默认值；`.env` 保存个人覆盖值，已被 Git 忽略。
 应用本身不会自动读取 `.env`，需要先按上面的命令显式加载。
 
+日常同时启动 Go API 与前端使用统一入口；它复用 `make db-up`、`make migrate` 与
+`scripts/dev-local.sh`，会先检查 Docker 和 `.env`：
+
+```sh
+make local
+```
+
+浏览器访问 `http://127.0.0.1:5173`，`Ctrl + C` 一起停止。Windows + WSL 环境准备、
+`DATABASE_URL` 与 `TEST_DATABASE_URL` 的区别、以及常见启动故障见
+[本地运行手册](docs/本地运行手册.md)。
+
 配置、探针契约、迁移操作与镜像下载来源见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 管理员初始化
@@ -134,6 +145,7 @@ chmod 600 .env.production
 `.env.production` 保存数据库密码、DeepSeek 密钥、可选的高德密钥和运行参数。高德密钥也可通过
 GitHub `production` environment 的 `AMAP_API_KEY` secret 注入。镜像发布状态由部署脚本写入
 `.env.release`。稳定 tag 构建、self-hosted runner 初始化、首次部署和回滚步骤见
+[部署交接](docs/部署交接.md)与
 [生产部署说明](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)。
 
 ```sh
@@ -165,6 +177,8 @@ HTTP 协议场景验证供应商 adapter。
 ## 文档索引
 
 - [CHANGELOG.md](CHANGELOG.md)：[当前使用说明](CHANGELOG.md#当前使用说明)、版本变化、配置与运行细节。
+- [部署交接](docs/部署交接.md)：生产环境、镜像、配置、迁移备份、反向代理与健康检查。
+- [本地运行手册](docs/本地运行手册.md)：Windows + WSL 本地安装与启动。
 - [ROADMAP.md](ROADMAP.md)：产品目标、里程碑与验收要求。
 - [迁移源说明](internal/db/migrations/README.md)：数据库结构与迁移源的维护方式。
 - [项目框架说明](<docs/Play Pair_1.0_模块化框架说明.docx>)：产品框架原始资料，旧模块编号与当前路线图的映射见 ROADMAP。

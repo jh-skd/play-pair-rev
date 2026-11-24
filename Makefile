@@ -1,10 +1,19 @@
 OAPI_CODEGEN := $(CURDIR)/.tools/bin/oapi-codegen
 OAPI_VERSION := v2.8.0
 
-.PHONY: run dev build fmt fmt-check vet test test-integration test-live test-scripts tools openapi-generate openapi-verify generate generate-check check check-local up db-up down migrate
+.PHONY: run dev local build fmt fmt-check vet test test-integration test-live test-scripts tools openapi-generate openapi-verify generate generate-check check check-local up db-up down migrate
 
 dev:
 	./scripts/dev-local.sh
+
+local:
+	@test -f .env || { echo '.env is required; copy .env.example to .env'; exit 1; }
+	@docker info >/dev/null 2>&1 || { echo 'Docker Desktop is not running; start it and wait for Engine running, then retry'; exit 1; }
+	@set -a; . ./.env; set +a; \
+		DATABASE_URL="$${DATABASE_URL:-$${TEST_DATABASE_URL:-}}"; \
+		test -n "$$DATABASE_URL" || { echo 'DATABASE_URL or TEST_DATABASE_URL is required in .env'; exit 1; }; \
+		export DATABASE_URL; \
+		$(MAKE) --no-print-directory db-up migrate dev
 
 run:
 	GIN_MODE=release go run ./cmd/server
