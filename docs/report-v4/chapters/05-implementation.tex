@@ -1,0 +1,248 @@
+\chapter{系统实现（Implementation）}
+\label{ch:implementation}
+
+承接第~\ref{ch:architecture}~章的模块化单体架构与受控隔离边界，本章阐述 Play Pair 的具体工程实现，依次涵盖技术栈与四层软件复用、配置管理与质量流水线、混合持久化与并发控制、零信任准入与配额治理、受控 AI 编排与协同算法、多源地名防退化及跨端图形界面实现。
+
+% ============================================================================
+\section{技术选型、模块结构与软件复用}
+\label{sec:impl-stack-reuse}
+% ============================================================================
+
+\subsection{核心技术栈与物理模块分层}
+
+系统围绕“服务端强静态类型并发安全”与“单产物跨端交互复用”选型，各层次组件分工如表~\ref{tab:tech-stack} 所示。物理布局上，服务端以单一 Go 模块组织多入口 CLI（\texttt{cmd/}）、契约源（\texttt{api/}）及隔离内部包（\texttt{internal/}）（表~\ref{tab:backend-modules}）；如图~\ref{fig:contract-di} 所示，Web 主服务与独立运维工具均汇入装配层 \texttt{internal/app} 共用同一领域内核。
+
+\begin{table}[H]
+\centering
+\caption{Play Pair 核心技术栈选型与工程职责}
+\label{tab:tech-stack}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{2.7cm} L{4.3cm} Y}
+\toprule
+\textbf{系统层次} & \textbf{核心技术选型} & \textbf{工程职责与选型依据} \\
+\midrule
+服务端运行时与接入 & Go 1.27 + Gin 1.12~\citep{go_doc,gin_doc} & 承载 HTTP API 与运维 CLI；强静态类型与轻量协程适配高并发鉴权与有界外部调用 \\
+持久化与迁移工具链 & PostgreSQL 17 + pgx 5.11 + goose 3.28 + sqlc 1.31~\citep{postgresql_locking} & 提供行锁、JSONB 与部分唯一索引；\texttt{goose} 管迁移，\texttt{sqlc} 生成类型安全查询 \\
+契约规范与代码生成 & OpenAPI 3.0.3 + oapi-codegen + openapi-typescript~\citep{openapi303} & 描述 56 路径、65 操作接口并生成双端静态类型，消除接口漂移 \\
+受控 AI 适配网关 & DeepSeek SDK + 受限联网检索网关 & 支持结构化 JSON 输出与有限轮次工具调用，服务引导问答与改版 \\
+Web 与桌面端界面 & React 19 + TS 6 + Vite 8 + React Router 7 + Leaflet 1.9 + Tauri 2~\citep{react_ts,tauri2} & 构建三栏工作台与交互地图；Tauri 2 直接封装同份 SPA 产物为桌面应用 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{后端物理包结构、模块分组与依赖边界}
+\label{tab:backend-modules}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{2.7cm} L{4.5cm} Y}
+\toprule
+\textbf{物理路径 / 分层} & \textbf{包含模块} & \textbf{核心职责与编译期边界约束} \\
+\midrule
+多入口与装配（\texttt{cmd/}、\texttt{internal/app}） & \texttt{server}、\texttt{migrate}、\texttt{seed-admin}、\texttt{admin}、\texttt{place-check} & 启动配置边界校验（含 AI 超时上限）、连接池装配、依赖注入与平滑退出 \\
+协议接入层（\texttt{internal/api}） & 路由、鉴权中间件、\texttt{generated/} DTO、错误映射 & 校验 \texttt{application/json}、$\le 1$~MB 载荷、禁未知字段；分级超时（15~s / 65~s / 2--5~min） \\
+核心领域层（\texttt{internal/}） & \texttt{user}、\texttt{registration}、\texttt{pow}、\texttt{usage}、\texttt{admin}、\texttt{trip}、\texttt{planning}、\texttt{plan}、\texttt{collaboration}、\texttt{sharedplan}、\texttt{negotiation}、\texttt{placelookup}、\texttt{places}、\texttt{tripplaces}、\texttt{tripimages}、\texttt{media}、\texttt{geo}、\texttt{weather}、\texttt{fault} & 维护业务不变量、单向约束、乐观修订与配额规则；零 HTTP、SQL 与供应商 SDK 耦合 \\
+基础设施适配器 & \texttt{internal/db}（\texttt{sqlc}+\texttt{goose}）；\texttt{internal/providers} & 实现领域端口；外发 HTTP 客户端统一关闭自动重定向防非预期跳转 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{diagrams/fig-5-1-contract-di.pdf}
+\caption{多进程入口共享领域内核与契约驱动依赖倒置图}
+\label{fig:contract-di}
+\end{figure}
+
+\subsection{端口契约、模型驱动架构与四级软件复用}
+
+核心领域包遵循依赖倒置原则声明最小抽象端口接口（Port）~\citep{sommerville2015,freeman2004}，如表~\ref{tab:port-contracts} 所示。基础设施适配器（\texttt{internal/db} 与 \texttt{internal/providers}）在编译期实现这些端口并在启动阶段由 \texttt{internal/app} 注入；适配器虽可引用领域值对象作传输载体，但领域层绝不反向引用 \texttt{pgx}、Gin 或供应商 SDK，从而使核心不变量在零外部依赖下可独立验证。系统实现集中践行两类工程复用范式~\citep{sommerville2015}：
+\begin{itemize}
+  \item \textbf{模型驱动架构（MDA, PIM $\rightarrow$ PSM）：} 以 \texttt{api/openapi.yaml}（56 路径、65 操作）为平台无关模型（PIM），通过 \texttt{oapi-codegen}（v2.8.0）生成服务端 Go 传输 DTO，并由 \texttt{openapi-typescript} 生成前端类型（PSM）~\citep{openapi303}，配合 \texttt{sqlc} 生成类型安全 SQL 绑定，根除双端手写重复定义引起的字段漂移。
+  \item \textbf{四层次软件复用与 COTS 集成：} （1）\textbf{抽象层}复用依赖倒置、适配器、策略与熔断器模式~\citep{freeman2004}；（2）\textbf{对象层}直接复用 \texttt{pgx}、\texttt{bcrypt} 与 Leaflet 等成熟基础库；（3）\textbf{组件层}基于 Gin 与 React 应用框架贯彻\textbf{控制反转（IoC / 好莱坞原则）}，由框架接管请求调度与界面重渲染并回调业务处理函数；（4）\textbf{系统与服务层}集成外部 COTS 服务（DeepSeek、高德、Open-Meteo/MET、Wikimedia）避免 NIH 重复造轮，统一收口于 \texttt{internal/providers} 服务包装层（Service Wrappers）对冲接口演进与可用性失控风险，并通过\textbf{平台特化}将单一 SPA 编译产物同时部署于 Web 浏览器与 Tauri 2 桌面端。
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{核心领域端口接口（Port）契约与依赖倒置语义}
+\label{tab:port-contracts}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{3.2cm} L{4.9cm} Y}
+\toprule
+\textbf{端口接口} & \textbf{关键方法签名} & \textbf{依赖倒置语义与边界职责} \\
+\midrule
+\texttt{planning.Generator} & \texttt{Generate(ctx, Input) -> (Output, error)} & 将大模型推理与受限检索抽象为无状态端口，隔离供应商 SDK 变更 \\
+\texttt{planning.Repository} & \texttt{GetPlanning(ctx, tripID, userID)}；\texttt{MutatePlanning(ctx, tripID, userID, baseRev, fn)} & 借回调 \texttt{fn(*State)} 将领域变更注入行锁事务内部，隐蔽 SQL 细节 \\
+\texttt{usage.Repository} & \texttt{Reserve(ctx, userID, now)}；\texttt{Release(ctx, id)}；\texttt{Config(ctx)}；\texttt{UpdateConfig(ctx, actorID, cfg)} & 封装双层日配额行锁预占、前置失败退还与配置审计原子落库 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{配置管理与质量保证流水线}
+\label{sec:impl-cm-qa}
+% ============================================================================
+
+依据 \citet{sommerville2015} 的配置管理（CM）框架，系统覆盖四项核心活动：（1）\textbf{版本管理}——基于 Git 分布式功能分支协作与不可变发布标签基线；（2）\textbf{系统构建与 CI}——以 \texttt{Makefile}（\texttt{make openapi-verify} 经 \texttt{scripts/check-openapi.sh} 重新生成并比对 \texttt{git diff}）与前端 \texttt{scripts/check-api-contract.mjs} 字节级对齐检查为核心，接入 GitHub Actions（\texttt{openapi.yml}）自动阻断未同步契约提交，并由 \texttt{openapi\_test.go} 借助 \texttt{kin-openapi} 在运行期核对 Gin 实际注册路由、方法、鉴权及响应均严格符合规范；（3）\textbf{变更管理}——以 \texttt{goose} 迁移脚本（\texttt{00001}--\texttt{00017}）作数据库结构权威源（SSoT）保障幂等演进，结合 \texttt{trip\_plan\_revisions} 与 \texttt{admin\_audit\_events} 留存完整衍生历史；（4）\textbf{发布管理}——通过锁定工具链版本的 Docker 容器镜像与独立 \texttt{cmd/migrate} 入口实现可重复后端交付，前端同份编译静态产物直出 Web 与 Tauri 2 安装包。
+
+质量保障同步结合两类标准~\citep{sommerville2015}：OpenAPI 3.0.3 严格模式与 Go/TS 静态类型检查（\textbf{产品标准}）在编译期消除了大量字段名与类型错配，显著收缩人工静态检查缺陷面；CI 契约门禁与“禁止破坏主干构建”规范（\textbf{过程标准}）确保主线随时可交付。针对两类典型\textbf{质量冲突}：虚拟 \texttt{bcrypt} 恒时比对、行锁与 PoW 会抬升延迟，系统通过分级超时与后台 Web Worker 异步求解调和安全性与响应性；全站样式表配置 \texttt{@media (prefers-reduced-motion: reduce)}，在富动效视觉反馈与前庭无障碍可用性间取得平衡。
+
+% ============================================================================
+\section{混合持久化与事务并发控制}
+\label{sec:impl-persistence}
+% ============================================================================
+
+PostgreSQL 17 持久化层经 17 个迁移脚本构建六组强约束物理表（图~\ref{fig:persistence-er}、表~\ref{tab:pg-tables}）。数据库仅承担主键、外键、唯一索引等结构完整性规则，JSONB 快照内部拓扑与业务校验全部保留在 Go 领域层完成~\citep{postgresql_locking}。
+
+\afterpage{%
+\clearpage
+\begin{landscape}
+\thispagestyle{plain}
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.98\linewidth,height=0.84\textwidth,keepaspectratio]{diagrams/fig-5-2-persistence-er.pdf}
+\caption{PostgreSQL 混合持久化实体关系与快照边界图}
+\label{fig:persistence-er}
+\end{figure}
+\end{landscape}
+}
+
+\begin{table}[H]
+\centering
+\caption{PostgreSQL 核心物理数据表与数据库级一致性约束}
+\label{tab:pg-tables}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{2.3cm} L{4.6cm} Y}
+\toprule
+\textbf{主题域} & \textbf{核心数据表} & \textbf{主键、外键与数据库级完整性约束} \\
+\midrule
+身份与准入 & \texttt{users}、\texttt{sessions}、\texttt{registration\_codes}、\texttt{pow\_challenges}、\texttt{rate\_windows} & \texttt{users.email} 全局唯一；令牌与注册码仅存 SHA-256 摘要；\texttt{pow\_challenges.consumed\_at} 防重放；\texttt{rate\_windows(scope, subject)} 复合主键 \\
+行程与版本链 & \texttt{trips}、\texttt{plan\_versions}、\texttt{trip\_plan\_revisions}、\texttt{trip\_pins} & \texttt{plan\_versions(trip\_id)} 限制至多冻结一份 V1；\texttt{trip\_plan\_revisions(trip\_id, revision)} 复合主键防并发同号写入 \\
+邀请与成员 & \texttt{trip\_members}、\texttt{trip\_invitations} & \texttt{trip\_members(trip\_id, user\_id)} 复合主键防重入；邀请表仅存 SHA-256 摘要及有效期/吊销时间戳 \\
+协同协商上下文 & \texttt{trip\_negotiation\_events}、\texttt{trip\_discussion\_messages}、\texttt{trip\_member\_requirements}、\texttt{trip\_position\_events}、\texttt{trip\_place\_candidates}、\texttt{trip\_plan\_proposals}、\texttt{trip\_ai\_calls} & 游标表提供单调自增序号；立场表建倒序复合索引；\texttt{trip\_plan\_proposals} 借复合外键 \texttt{FOREIGN KEY (trip\_id, applied\_revision)} 绑定修订快照表 \\
+配额与审计 & \texttt{ai\_config}、\texttt{ai\_usage}、\texttt{ai\_reservations}、\texttt{admin\_audit\_events} & \texttt{ai\_config} 单行约束；\texttt{ai\_usage} 双部分唯一索引隔离全局/单用户日计数；审计表存前后值 JSONB 快照 \\
+地理与媒体 & \texttt{trip\_places}、\texttt{trip\_covers}、\texttt{trip\_images} & 按 \texttt{trip\_id} 与指纹/主题键持久绑定坐标、自定义封面及实体图片元数据 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+针对第~\ref{ch:architecture}~章确立的并发竞态风险，所有写路径（规划写回、V1 发布、邀请签发、共享保存、建议应用）均在数据库事务内对根表 \texttt{trips} 执行 \texttt{SELECT ... FOR UPDATE} 排他行锁，将同一项目上的并发写请求严格串行化。持锁期间系统比对数据库当前修订号与请求基准修订号：一致且业务校验通过则递增修订号并原子追加快照；若基准已过期则立即回滚事务并返回 \texttt{409} 冲突提示，杜绝后写覆盖先提交变更~\citep{postgresql_locking}。协商区同步依托 \texttt{trip\_negotiation\_events} 单调自增游标实现增量短回路：服务端首先查询当前最大游标，若与客户端本地已见游标相同则立即返回轻量“无变化”响应；仅当游标前移时才汇总返回近期 100 条消息、20 次 AI 调用记录、活跃需求、候选地点、可见建议与最新立场视图，大幅降低轮询开销。
+
+% ============================================================================
+\section{零信任安全、准入控制与配额管理}
+\label{sec:impl-security-quota}
+% ============================================================================
+
+对照第~\ref{ch:requirements}~章安全基线（\req{NFR-4}），系统在入口鉴权、载荷解码、配额并发与后台治理边界落实纵深防御~\citep{nist800207,owasp_asvs}：
+\begin{itemize}
+  \item \textbf{口令卫生与不透明凭证：} 口令限定 12--72 字节 UTF-8 并以 \texttt{bcrypt} 加盐存储~\citep{go_doc}；服务启动预生成虚拟哈希，对不存在邮箱仍执行完整恒时比对以防御账号枚举。\texttt{sessions}、\texttt{registration\_codes} 与 \texttt{trip\_invitations} 均由 32 字节加密随机串生成，默认 7 天有效期，明文仅创建时返回一次，库内仅存 SHA-256 摘要。
+  \item \textbf{IP 限流与作用域绑定 PoW：} 认证入口接入基于 IP 的固定时间窗限流（10~req/min、并发 $\le 8$ 路，计数存 \texttt{rate\_windows}）。开启 PoW 时，\texttt{pow\_challenges} 签发绑定用途（\texttt{registration} 或 \texttt{all\_ai}）与用户身份的 5 分钟短时效 \texttt{nonce}，首次消费写入 \texttt{consumed\_at}；前端于独立 Web Worker（挂载 \texttt{AbortController}）完成 \texttt{SHA-256} 求解。
+  \item \textbf{契约过滤、注入防御与桌面沙箱：} 网关严格校验 \texttt{application/json}、$\le 1$~MB 体积并拒绝未知字段；服务端逐次重验实时会话与归属，未登录邀请预览脱敏仅透传标题/目的地/日期，错误映射隐藏内部堆栈。前端安全文本插值防 XSS，后端全量 \texttt{sqlc} 参数化查询防 SQLi；Tauri 导出 \texttt{.md} 前检验路径严格落于用户 \texttt{Documents} 目录内~\citep{tauri2}。
+  \item \textbf{双层 AI 配额预占与释放：} \texttt{ai\_config} 默认 \texttt{AccountDaily=5}、\texttt{GlobalDaily=50}（按 \texttt{Asia/Shanghai} 自然日重置），参数校验限制 \texttt{ModelCalls} $\in [0,4]$、\texttt{SearchCalls} $\in [0,3]$、\texttt{PoWDifficultyBits} $\in [0,64]$，且模式限 \texttt{off}/\texttt{registration\_only}/\texttt{all\_ai}。发起 AI 操作时，\texttt{usage.Repository.Reserve} 在事务内依次锁定配置行、账户及全局当日 \texttt{ai\_usage} 行确认未超限并写入 \texttt{ai\_reservations}，同时受限于单进程 8 路并发信号量；若在真正调用外部模型前因权限不足、修订冲突或校验异常中止，服务端立即调用 \texttt{Release} 回退预占额度以防误扣；一旦跨过外部推理调用边界，则保留扣减计数以如实计量接口损耗。
+  \item \textbf{独立 CLI 引导与原子审计：} 零管理员由 \texttt{cmd/seed-admin} 经 \texttt{stdin} 读入口令初始化，后续提权由 \texttt{cmd/admin} 执行；后台注册码操作与 \texttt{UpdateConfig} 均在同事务内写入含变更前后 JSONB 快照的 \texttt{admin\_audit\_events}。
+\end{itemize}
+
+% ============================================================================
+\section{受控 AI 编排、计划校验与协作算法}
+\label{sec:impl-ai-collab}
+% ============================================================================
+
+\subsection{两阶段输入保留、受限检索与结构校验}
+
+为抑制大语言模型输出波动，初版规划严格执行图~\ref{fig:seq-ai-gateway} 所示有界执行管线：
+\begin{enumerate}
+  \item \textbf{两阶段输入保留：} 发起推理前先在行锁事务内落库用户消息并清空旧暂定确认项；后续若外部模型超时或格式非法，错误响应连同最新修订号返回“输入已保存”标识以支持一键重试。
+  \item \textbf{数据标签提示与严格解码：} 提示词将用户输入及检索摘要标为只读数据防指令注入；响应经严格 JSON 解码（$\le 128$~KB，禁未知字段），强制验证单题类型（\texttt{single}/\texttt{multiple}/\texttt{date\_range}/\texttt{confirm}）与草案互斥，并自动附加“还没想好，让 AI 推荐”兜底项。
+  \item \textbf{受限检索与来源重绑定：} \texttt{search\_web} 查询上限 128 个 Unicode 字符（单次最多 4 轮推理、3 次搜索，会话内保留至多 30 条真实检索链接）；草案返回后服务端核对每条事实引用的 URL，未命中真实检索集者一律剥离并强标“待核实”。
+  \item \textbf{有限安全归一化与共享结构校验：} 校验前按非负预算分项求和覆盖总预算并规范三字母大写币种；同日活动若结束早于开始则跨午夜顺延一日，仅对顺延造成的相邻尾部重叠安全裁剪前项结束时间，刻意保留零时长或同起点冲突交由共享校验引擎拦截（核验 IANA 时区、$\le 61$ 天、1--1000 人、$\le 24$~h 非重叠活动、住宿区间、唯一假设 ID 与已核实出处）。V1 发布在无在途 AI 消息且零结构问题时幂等冻结基线。
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-5-3-seq-ai-gateway.pdf}
+\caption{受控 AI 规划讨论与工具网关两阶段执行时序图}
+\label{fig:seq-ai-gateway}
+\end{figure}
+
+\subsection{多人协商保护与版本演化算法}
+
+承接第~\ref{ch:architecture}~章的协商状态机设计，共享阶段实现五项确定性算法：（1）\textbf{单向硬约束保护}与\textbf{活跃硬需求核验}——保存计划或应用建议时比对新旧方案，严禁提前最早出发日、推迟最晚返程日、调高预算上限、变更币种或删减必去地，并遍历所有成员活跃 \texttt{hard} 需求核查日期、重算总预算与目的地覆盖；（2）\textbf{三态立场归约}——按 \texttt{trip\_position\_events} 单调事件 ID 取每位在组成员对候选或建议的最新有效表态，自动剔除已退出成员并单列未表态人员；（3）\textbf{四态隔离建议流转}——人工或 AI 建议始于作者私有 \texttt{awaiting\_confirmation} 态，作者确认实质变更并预计算冲突提示后转为 \texttt{pending}，行锁终审通过后绑定复合外键转为 \texttt{applied}（未应用前可随时 \texttt{withdrawn}）；（4）\textbf{AI 空改版自愈重试}——收到 AI 修改输出后立即执行结构比对，若路径差异为空则追加显式纠偏指令重调一次，仍无实质差异则直接返回冲突错误；（5）\textbf{JSON Pointer 差异与无损回溯}——将两版快照展开为含数组下标的扁平 JSON Pointer 键值映射，按字典序归类 \texttt{added}/\texttt{removed}/\texttt{changed} 前后值；回溯历史版本时将旧快照送入常规保存管线重验行锁与现行硬约束后追加为\textbf{全新修订}，在保护后续新增硬约束的同时绝不改写历史链。
+
+% ============================================================================
+\section{多源地名防退化与外部服务集成}
+\label{sec:impl-geo-media}
+% ============================================================================
+
+针对口语化地名极易误匹配城市中心或同名商户的问题，系统构建了多源覆盖检索与防退化评分管线（图~\ref{fig:placelookup}）。以\textbf{“郴州西站”}为例，管线执行四重保障：（1）\textbf{变体扩展与阈值拦截}——识别交通后缀（站/机场）与行政前缀（如“资兴东江镇”），构造“原名+城市”、去后缀（“郴州西”）与去前缀变体，顺次检索 Open-Meteo $\rightarrow$ 高德 $\rightarrow$ Photon $\rightarrow$ Wikimedia/Wikidata（海外补充翻译后查 Nominatim/百科），在命中 $\ge 70$ 分高置信非城市结果前绝不提前截断；（2）\textbf{交通加权与商业惩罚}——提升交通词根分值，对非商业查询命中同名酒店/餐厅候选施加重罚分；（3）\textbf{五级精度与中心拒收}——区分 \texttt{exact}、\texttt{entrance}、\texttt{area}、\texttt{city} 与 \texttt{unresolved}，交通站或景点若仅命中城市中心则强标 \texttt{unresolved}（“位置待确认”），严禁降级替代；（4）\textbf{指纹持久与人工优先}——结果与指纹落库 \texttt{trip\_places}，手动定位坐标永不被自动刷新覆盖。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{diagrams/fig-5-4-placelookup.pdf}
+\caption{多源地名防退化分级打分与持久绑定流程图}
+\label{fig:placelookup}
+\end{figure}
+
+其余外部服务在 \texttt{internal/providers} 内受控隔离，且外发客户端一律禁用自动重定向：（1）\textbf{高德静态图与步行估时}~\citep{amap_api}限定国内范围（东经 $73^\circ$--$135^\circ$、北纬 $18^\circ$--$54^\circ$）、缩放 1--17、尺寸 320--1024~px（$\le 3:1$）、$\le 10$ 个已核实点位与 $\le 4$~MB PNG，并计算两点步行距离与估时，未核实文本地点严禁入图；（2）\textbf{多源气象与缓存}~\citep{openmeteo_met}整合 Open-Meteo、MET Norway 与 wttr.in 提供 1--10 天短期预报，超窗自动切换 Open-Meteo 历史归档输出“历史气候参考”，配合 30 分钟/128 项有界内存缓存；（3）\textbf{三层版权媒体与熔断}~\citep{wikimedia_api}严禁以通用图库关键词冒充真实景点——具体景点（\texttt{place}）仅用 Wikimedia/Wikidata 实体图并保留作者/许可/来源链接，故障触发 2 分钟短时熔断并回退中性占位；目的地封面（\texttt{destination}）优选 Pixabay/Pexels 风景评分图（剔除美食/人像）后降级 Wikimedia；交通住宿采用本地语义插画，自定义上传封面限 $\le 900$~KB 且强制核验作者与出处元数据。
+
+% ============================================================================
+\section{跨端图形用户界面设计与核心界面展示}
+\label{sec:gui-impl}
+% ============================================================================
+
+前端基于 React 19、TypeScript 6 与 Vite 8 编译单一静态 SPA 产物~\citep{react_ts,tauri2}，经轻量平台适配层实现 Web 历史路由与 Tauri 2 桌面哈希路由零分叉共用，并将原生 HTTP 请求与受 \texttt{Documents} 沙箱校验的保存对话框收口于适配层内。界面支持英文（默认）与简中实时切换及本地化时区/币种展示（不改写用户或计划正文）；三栏工作台配备 WAI-ARIA \texttt{role="separator"} 拖拽与键盘微调分隔手柄，全站启用 \texttt{@media (prefers-reduced-motion: reduce)} 无障碍减弱动效。
+
+对照第~\ref{ch:usecases}~章核心用例，图~\ref{fig:ui-auth-guidance} 至图~\ref{fig:ui-diff-admin} 展示了关键业务域的英文交付界面（第~\ref{ch:testing}~章将围绕上述实现展开五层验证）。
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.49\textwidth}
+  \centering
+  \uiframe[width=\textwidth,height=5.6cm,keepaspectratio]{../screenshots/fig-5-3-auth-bilingual.png}
+  \caption{受控注册认证、注册码与实时双语切换}
+  \label{fig:ui-auth}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+  \centering
+  \uiframe[width=\textwidth,height=5.6cm,keepaspectratio]{../screenshots/fig-3-2-guidance-recovery.png}
+  \caption{单题引导问答、AI 推荐与失败输入保留}
+  \label{fig:ui-guidance}
+\end{subfigure}
+\caption{认证准入入口与冷启动单题引导交互界面}
+\label{fig:ui-auth-guidance}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.49\textwidth}
+  \centering
+  \uiframe[width=\textwidth,height=5.6cm,keepaspectratio]{../screenshots/fig-1-2-plan-map-walking.png}
+  \caption{结构化计划详情、地图联动与步行估时}
+  \label{fig:ui-plan-map}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+  \centering
+  \uiframe[width=\textwidth,height=5.6cm,keepaspectratio]{../screenshots/fig-3-3-negotiation-stances.png}
+  \caption{协同协商区、候选核验与三态显式立场}
+  \label{fig:ui-negotiation}
+\end{subfigure}
+\caption{结构化方案空间联动与团队协同协商界面}
+\label{fig:ui-plan-collab}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.57\textwidth}
+  \centering
+  \uiframe[width=\textwidth,height=6.6cm,keepaspectratio]{../screenshots/fig-3-4-diff-history.png}
+  \caption{修订历史链与 JSON Pointer 路径级比对}
+  \label{fig:ui-diff}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.40\textwidth}
+  \centering
+  \uiframe[width=\textwidth,height=6.6cm,keepaspectratio]{../screenshots/fig-5-4-admin-console.png}
+  \caption{系统管理控制台、策略边界与审计流}
+  \label{fig:ui-admin}
+\end{subfigure}
+\caption{版本追溯对比与高权限管理审计界面}
+\label{fig:ui-diff-admin}
+\end{figure}

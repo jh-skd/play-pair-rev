@@ -1,0 +1,57 @@
+flowchart TB
+    subgraph UntrustedClients["客户端输入边界（不可信来源）"]
+        direction LR
+        WebDesktop["Web 浏览器 / Tauri 桌面工作台"]
+        AdminUI["系统管理控制台"]
+    end
+
+    subgraph SystemBoundary["Play Pair 服务端应用边界（模块化单体）"]
+        direction TB
+        Gateway["协议接入、OpenAPI DTO 解码与错误映射层"]
+        AuthGate["会话鉴权、RBAC 仲裁、IP 限流与 PoW 策略门"]
+        Bootstrap["应用装配与生命周期管理<br/>(仅启动期连接)"]
+
+        subgraph CoreDomain["核心业务领域层（零框架与数据库驱动耦合）"]
+            UserMod["账号与会话<br/>(users/auth)"]
+            PlanningMod["项目初始化与引导<br/>(planning)"]
+            CollabMod["邀请与成员归属<br/>(collab)"]
+            SharedMod["共享计划与 Diff<br/>(shared)"]
+            NegMod["需求立场与建议<br/>(negotiation)"]
+            AuxMod["地名路线与气象<br/>(places/aux)"]
+            GovMod["配额与审计治理<br/>(governance)"]
+        end
+
+        AIGateway["受控 AI 编排与工具网关<br/>(四层信任隔离)"]
+        RepoPort["抽象持久化 Port 接口"]
+        ExtPort["抽象外部能力 Port 接口"]
+    end
+
+    subgraph DataBoundary["受控数据边界"]
+        DB[("PostgreSQL 17<br/>关系元数据 +<br/>JSONB 快照")]
+    end
+
+    subgraph UntrustedExternals["外部不可信服务边界"]
+        direction LR
+        LLM["DeepSeek 模型与搜索"]
+        Geo["高德 / OSM 地理服务"]
+        Weather["Open-Meteo / MET / wttr"]
+        Media["Wikimedia / 图库"]
+    end
+
+    WebDesktop --> Gateway
+    AdminUI --> Gateway
+    Gateway --> AuthGate
+    AuthGate --> CoreDomain
+
+    CoreDomain --> AIGateway
+    CoreDomain --> RepoPort
+    CoreDomain --> ExtPort
+
+    RepoPort --> DB
+    AIGateway --> ExtPort
+    ExtPort --> LLM
+    ExtPort --> Geo
+    ExtPort --> Weather
+    ExtPort --> Media
+
+    Bootstrap -. "启动期注入仓储与适配器" .-> CoreDomain

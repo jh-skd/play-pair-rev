@@ -1,0 +1,30 @@
+flowchart LR
+    subgraph Stage1["阶段一：缓存核验与多源检索"]
+        direction TB
+        Input(["输入地点文本、<br/>城市/国家与锚点"])
+        Cache{"同指纹已有持久化坐标?"}
+        Reuse(["复用已保存点位<br/>（防跨刷新漂移）"])
+        Expand["构造查询变体：<br/>原名+行政区 / 去后缀 / 去前缀"]
+        Chain["多源覆盖检索链：<br/>Open-Meteo → 高德 → Photon → 百科"]
+        StopCheck{"命中 ≥70 分强匹配?<br/>（且非纯城市中心）"}
+        Fallback["非国内：翻译当地语种<br/>检索百科与 Nominatim"]
+
+        Input --> Cache
+        Cache -- "[命中且非重查]" --> Reuse
+        Cache -- "[未命中]" --> Expand --> Chain --> StopCheck
+        StopCheck -- "[否，补全检索]" --> Fallback
+    end
+
+    subgraph Stage2["阶段二：防退化打分与持久落库"]
+        direction TB
+        Score["防退化综合打分：<br/>名称精度 + 行政区 + 锚点距离 - 商业惩罚"]
+        StationCheck{"站点或景点仅命中<br/>纯城市中心?"}
+        Unresolved["拒绝降级替代：标为位置待确认<br/>（支持重试或手动选点）"]
+        Persist(["持久化保存坐标、<br/>精度等级与指纹"])
+
+        Score --> StationCheck
+        StationCheck -- "[是：防冒充]" --> Unresolved --> Persist
+        StationCheck -- "[否：有效定位]" --> Persist
+    end
+
+    Stage1 -->|"未命中时输出候选结果集<br/>(≥70分截断或补全后)"| Stage2

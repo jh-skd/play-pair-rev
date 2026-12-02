@@ -1,0 +1,40 @@
+\input{preamble}
+
+\begin{document}
+
+% ==================== 前导页（不计入 40-60 页正文页数） ====================
+\pagenumbering{gobble}
+\input{chapters/00-frontmatter}
+
+% ==================== 正文（严格控制 40-45 页中文，为英文化预留安全区） ====================
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\label{body:start}
+
+\input{chapters/01-introduction}
+\input{chapters/02-requirements}
+\input{chapters/03-use-cases}
+\input{chapters/04-architecture}
+\input{chapters/05-implementation}
+\input{chapters/06-testing}
+\input{chapters/07-conclusion}
+
+\clearpage
+\label{body:end}
+
+% ==================== 参考文献与附录 A（不计入正文页数） ====================
+\bibliographystyle{apalike}
+\bibliography{references}
+\addcontentsline{toc}{chapter}{参考文献（References）}
+
+\appendix
+\renewcommand{\thechapter}{\Alph{chapter}}
+\titleformat{\chapter}[hang]
+  {\normalfont\Large\bfseries\sffamily}
+  {附录 \thechapter}
+  {1em}
+  {}
+\input{chapters/appendix-a}
+
+\end{document}

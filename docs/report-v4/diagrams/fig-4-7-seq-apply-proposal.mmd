@@ -1,0 +1,38 @@
+sequenceDiagram
+    actor Author as "建议作者"
+    actor Member as "协同成员"
+    participant Client as "客户端工作台"
+    participant Boundary as "接入与鉴权边界"
+    participant Core as "协商与共享核心"
+    participant Store as "持久化存储"
+
+    Author->>+Client: 审阅私有建议并确认公开
+    Client->>+Boundary: POST /proposals/{id}/confirm
+    Boundary->>+Core: 校验成员会话及作者归属
+    Core->>+Store: 读取共享计划与活跃需求
+    Store-->>Core: 返回基线快照与需求列表
+    Core->>Core: 检验实质变更并计算约束冲突
+    Core->>Store: 保存问题清单并转为 pending 公开态
+    Store-->>Core: 返回更新后建议状态
+    Core-->>Boundary: 返回公开待议建议
+    Boundary-->>-Client: 200 OK (全员增量同步可见)
+    deactivate Core
+    deactivate Client
+
+    Member->>+Client: 基于最新修订号请求应用建议
+    Client->>+Boundary: POST /proposals/{id}/apply (baseRevision)
+    Boundary->>+Core: 校验成员权限
+    Core->>Store: 事务加排他行锁读取最新计划与硬需求
+    Store-->>Core: 交付锁定状态
+    Core->>Core: 终审修订号、结构自洽与单向硬约束
+    alt 修订过期或违背任一约束
+        Core-->>Boundary: 回滚并阻断应用 (409 / 422)
+        Boundary-->>Client: 返回冲突原因并引导刷新对比
+    else 终审全部通过
+        Core->>Store: 原子追加新修订快照并标 applied
+        Store-->>Core: 提交事务成功
+        Core-->>-Boundary: 返回新修订版本号
+        Boundary-->>-Client: 200 OK (刷新至最新计划)
+    end
+    deactivate Store
+    deactivate Client

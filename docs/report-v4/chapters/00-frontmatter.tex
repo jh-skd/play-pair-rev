@@ -1,0 +1,67 @@
+\begin{titlepage}
+\centering
+\vspace*{0.4cm}
+{\large\sffamily\bfseries University of Aberdeen \par}
+\vspace{0.2cm}
+{\normalsize\sffamily JC2001: Introduction to Software Engineering (2026--27) \par}
+\vspace{0.8cm}
+\rule{\textwidth}{1.2pt}\\[0.4cm]
+{\LARGE\sffamily\bfseries Play Pair：面向多人休闲出行的受控 AI 规划与协作系统 \par}
+\vspace{0.3cm}
+{\Large\sffamily 技术报告（v4 中文修订稿） \par}
+\vspace{0.15cm}
+{\normalsize\itshape Play Pair: A Controlled AI-Assisted Planning and Collaboration System for Group Leisure Travel \par}
+\rule{\textwidth}{1.2pt}
+\vspace{0.8cm}
+
+\begin{tabularx}{0.88\textwidth}{L{4.2cm} Y}
+\toprule
+\textbf{课程名称} & JC2001: Introduction to Software Engineering (2026--27) \\
+\textbf{小组编号（Group No.）} & 【待填：组号】 \\
+\textbf{学术导师（Tutor）} & 【待填：导师姓名】 \\
+\textbf{专业方向（Programme）} & 【待填：BSc (CS) / BSc (AI) / BSc (BMIS)】 \\
+\textbf{提交日期} & 【待填：YYYY-MM-DD】 \\
+\bottomrule
+\end{tabularx}
+
+\vspace{0.7cm}
+\noindent\textbf{小组成员信息}
+\vspace{0.2cm}
+
+\begin{tabularx}{0.88\textwidth}{Y L{4.2cm}}
+\toprule
+\textbf{成员姓名（Name）} & \textbf{学号（Student ID）} \\
+\midrule
+【待填：成员 1 姓名】 & 【待填：学号】 \\
+【待填：成员 2 姓名】 & 【待填：学号】 \\
+【待填：成员 3 姓名】 & 【待填：学号】 \\
+【待填：成员 4 姓名】 & 【待填：学号】 \\
+\bottomrule
+\end{tabularx}
+
+\vfill
+{\small\color{SubtleGray} 本报告按 JC2001 技术报告格式与学术诚信规范编排；正文页数统计自第 1 章至第 7 章。}
+\end{titlepage}
+
+\clearpage
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\chapter*{摘要（Abstract）}
+\addcontentsline{toc}{chapter}{摘要（Abstract）}
+
+多人休闲出行筹备通常始于信息残缺的初步想法，却要求在时间区间、目的地、行程动线、交通接驳、分项预算与住宿安排之间维持严格的结构自洽。通用对话式人工智能虽然降低了灵感整理与文本草拟门槛，但在多人协同场景下存在显著工程缺陷：输出缺乏可校验结构约束、无法维护共享一致状态、难以区分非正式讨论与正式决策，且不能代表人类成员表达偏好或解决并发修订冲突。
+
+针对上述问题，本文面向软件工程课程规范设计与实现了\textbf{Play Pair}——一套受控人工智能辅助的多人出行规划与协同决策系统。系统将协作生命周期划分为三个受控阶段：（1）发起人以一句自然语言启动项目，通过单次一题引导与受限检索生成完整草案，将主观待定项记为非阻塞的“暂定假设”，将缺据外部信息记为“待核实事实”，经结构完整性核验后冻结为不可变的初版基线（V1）；（2）通过限时可吊销邀请凭证提供未登录脱敏预览与认证入组；（3）在共享阶段区分硬性约束与软性偏好，采用支持/反对/撤回与独立未表态的三态显式立场统计，并借助事务排他行锁与递增修订号实现防静默覆盖的乐观并发控制及只增快照版本演化。贯穿全流程，AI 被约束在“上下文、工具、输出与状态提交”四层零信任隔离边界内，不具备直接写库或代替人类确认的权限。
+
+在工程方法论与实现上，系统遵循契约优先（OpenAPI 3.0.3 单一权威源驱动 Go 与 TypeScript 代码生成）、模块化单体依赖倒置（业务逻辑与 HTTP/数据库/外部服务彻底解耦）以及分层多级测试验证策略。除离线隔离的 362 项后端单测、209 项前端逻辑单测与 144 项浏览器端到端场景外，本文进一步补齐了真实 PostgreSQL 17 数据库并发事务集成测试与核心算法及过载软失效（Fail-Soft）基准实测，客观论证了系统在满足功能与非功能需求上的达成度，并基于软件演化理论剖析了当前局限与后续演进方向。
+
+\vspace{0.6em}
+\noindent\textbf{关键词：} 多人协同规划；受控生成式 AI；需求工程；模块化单体；乐观并发控制；软件验证与演化
+
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables

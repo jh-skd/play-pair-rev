@@ -1,0 +1,22 @@
+flowchart LR
+    subgraph DevStage["阶段一：开发测试 (Development)"]
+        direction TB
+        L1["第一层：单元测试 (Unit)<br/>纯领域不变量、归一化、JSON Diff、<br/>PoW、EP/BVA 边界与状态序列"]
+        L2["第二层：组件与静态契约 (Component)<br/>OpenAPI 契约零漂移、服务编排<br/>组件接口、三类接口错误验证"]
+        L3["第三层：数据库集成 (Integration)<br/>真实 PostgreSQL 17 行锁竞争、<br/>部分唯一索引与游标分页"]
+        L1 --> L2 --> L3
+    end
+
+    subgraph RelStage["阶段二：发布测试 (Release)"]
+        direction TB
+        L4["第四层：E2E 与软失效 (Scenario)<br/>无头浏览器场景回归、<br/>并发乐观锁与 8 路信号量降级"]
+        L5["第五层：实网与压测 (Live Probe)<br/>真实大模型 / 地理 API 抽检与<br/>广域网长时压测（独立触发）"]
+        L4 --> L5
+    end
+
+    subgraph UserStage["阶段三：用户测试 (User)"]
+        direction TB
+        U1["Alpha / Beta / 验收边界<br/>真实结伴团队对照调研与<br/>桌面真机签名验收（Ch.7 规划）"]
+    end
+
+    DevStage --> RelStage --> UserStage

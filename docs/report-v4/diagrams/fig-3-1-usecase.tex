@@ -1,0 +1,187 @@
+% 标准 UML 2.x 系统级用例图（适配 pdflscape 横向整页）
+\begin{tikzpicture}[
+    >=Stealth,
+    font=\sffamily\footnotesize,
+    usecase/.style={
+        ellipse,
+        draw=#1,
+        thick,
+        fill=white,
+        minimum width=4.35cm,
+        minimum height=0.76cm,
+        align=center,
+        inner sep=1.5pt,
+        text=#1!30!black
+    },
+    usecase/.default={AcademicBlue},
+    subcase/.style={
+        ellipse,
+        draw=SubtleGray,
+        thick,
+        dashed,
+        fill=TableHeadBg,
+        minimum width=4.35cm,
+        minimum height=0.76cm,
+        align=center,
+        inner sep=1.5pt,
+        text=black!85
+    },
+    extsys/.style={
+        rectangle,
+        rounded corners=3pt,
+        draw=AcademicBlue,
+        thick,
+        fill=TableHeadBg,
+        minimum width=3.40cm,
+        minimum height=1.10cm,
+        align=center,
+        inner sep=4pt
+    },
+    assoc/.style={
+        draw=black!65,
+        semithick
+    },
+    incl/.style={
+        ->,
+        >=Stealth,
+        dashed,
+        thick,
+        draw=AcademicBlue!85!black
+    },
+    extd/.style={
+        ->,
+        >=Stealth,
+        dashed,
+        thick,
+        draw=teal!70!black
+    },
+    gen/.style={
+        -{Triangle[open,length=3mm,width=2.6mm]},
+        thick,
+        draw=black!80
+    },
+    lbl/.style={
+        font=\sffamily\scriptsize,
+        fill=white,
+        fill opacity=0.95,
+        text opacity=1,
+        inner sep=1.2pt,
+        align=center
+    }
+]
+
+% ==================== 系统边界框 ====================
+\draw[draw=AcademicBlue, thick, fill=AcademicBlue!3, rounded corners=4pt]
+    (4.05, -5.85) rectangle (18.95, 6.10);
+\node[font=\sffamily\small\bfseries, text=AcademicBlue, anchor=north]
+    at (11.50, 5.98) {Play Pair 系统边界（System Boundary）};
+
+% ==================== 左列用例（认证、冷启动与管理） ====================
+\node[usecase] (UC01) at (7.00,  5.05) {\uc{UC-01} 注册用户账号};
+\node[usecase] (UC07) at (7.00,  3.60) {\uc{UC-07} 预览概况并加入出行};
+\node[usecase] (UC03) at (7.00,  2.15) {\uc{UC-03} 创建项目并发起规划};
+\node[usecase] (UC04) at (7.00,  0.70) {\uc{UC-04} 单题引导与生成草案};
+\node[usecase] (UC05) at (7.00, -0.75) {\uc{UC-05} 审阅并发布初版 V1};
+\node[usecase] (UC06) at (7.00, -2.20) {\uc{UC-06} 创建与管理出行邀请};
+\node[usecase] (UC02) at (7.00, -3.65) {\uc{UC-02} 登录、会话与退出};
+\node[usecase] (UC13) at (7.00, -5.10) {\uc{UC-13} 管理注册码、策略与审计};
+
+% ==================== 右列用例（子用例与共享协同） ====================
+\node[subcase] (UCPoW)   at (15.30,  5.05) {\texttt{«sub»} PoW 防自动化校验};
+\node[usecase] (UC12)    at (15.30,  3.60) {\uc{UC-12} 请求 AI 讨论与改版辅助};
+\node[usecase] (UC11)    at (15.30,  2.15) {\uc{UC-11} 提出、确认与应用建议};
+\node[usecase] (UC08)    at (15.30,  0.70) {\uc{UC-08} 编辑共享计划与退出};
+\node[subcase] (UCCheck) at (15.30, -0.75) {\texttt{«sub»} 结构与约束校验};
+\node[usecase] (UC10)    at (15.30, -2.20) {\uc{UC-10} 表达需求、候选与立场};
+\node[usecase] (UC14)    at (15.30, -3.65) {\uc{UC-14} 地点、路线、天气与导出};
+\node[usecase] (UC09)    at (15.30, -5.10) {\uc{UC-09} 历史对比与安全回溯};
+
+% ==================== 主参与者（标准 UML 火柴人） ====================
+\newcommand{\umlactor}[4]{% #1=name, #2=x, #3=y, #4=label
+    \begin{scope}[shift={(#2,#3)}]
+        \draw[thick, draw=AcademicBlue!85!black, fill=white] (0, 0.44) circle (0.20);
+        \draw[thick, draw=AcademicBlue!85!black] (0, 0.24) -- (0, -0.22);
+        \draw[thick, draw=AcademicBlue!85!black] (-0.28, 0.08) -- (0.28, 0.08);
+        \draw[thick, draw=AcademicBlue!85!black] (0, -0.22) -- (-0.22, -0.58);
+        \draw[thick, draw=AcademicBlue!85!black] (0, -0.22) -- (0.22, -0.58);
+        \node[font=\sffamily\footnotesize\bfseries, align=center, anchor=north] (#1-lbl) at (0, -0.62) {#4};
+        \coordinate (#1-E) at (0.36, 0.05);
+        \coordinate (#1-N) at (0, 0.68);
+        \coordinate (#1-S) at (0, -1.12);
+    \end{scope}
+}
+
+\node[font=\sffamily\footnotesize\bfseries, text=SubtleGray] at (1.30, 5.88) {主参与者 (Primary Actors)};
+\umlactor{Guest}{1.30}{4.40}{未登录受邀访客}
+\umlactor{Organiser}{1.30}{1.45}{项目发起人}
+\umlactor{Member}{1.30}{-1.95}{出行成员}
+\umlactor{Admin}{1.30}{-5.05}{系统管理员}
+
+% 角色泛化：项目发起人 -> 出行成员
+\draw[gen] (Organiser-S) -- (Member-N)
+    node[midway, left=2pt, font=\sffamily\scriptsize, align=right] {泛化\\(V1 后作为成员)};
+
+% ==================== 外部辅助系统 «system» ====================
+\node[font=\sffamily\footnotesize\bfseries, text=SubtleGray] at (21.65, 5.88) {外部辅助系统};
+\node[extsys] (LLM)           at (21.65,  3.60) {\texttt{«system»}\\AI 模型与检索服务};
+\node[extsys] (MapSvc)        at (21.65, -0.75) {\texttt{«system»}\\地图与步行服务};
+\node[extsys] (WeatherSvc)    at (21.65, -2.95) {\texttt{«system»}\\气象与气候服务};
+\node[extsys] (MediaPlaceSvc) at (21.65, -5.05) {\texttt{«system»}\\多源地名与图库};
+
+% ==================== 参与者与用例关联 ====================
+% 访客
+\draw[assoc] (Guest-E) -- (UC01.west);
+\draw[assoc] (Guest-E) -- (UC07.west);
+
+% 发起人
+\draw[assoc] (Organiser-E) -- (UC03.west);
+\draw[assoc] (Organiser-E) -- (UC04.west);
+\draw[assoc] (Organiser-E) -- (UC05.west);
+\draw[assoc] (Organiser-E) -- (UC06.west);
+\draw[assoc, rounded corners=5pt] (Organiser-E) -- (3.35, -1.95) -- (3.35, -3.55) -- (UC02.west);
+
+% 管理员
+\draw[assoc] (Admin-E) -- (UC02.west);
+\draw[assoc] (Admin-E) -- (UC13.west);
+
+% 出行成员（经无遮挡走廊 y=-1.48 接入中央通道，再分叉至左右两列）
+\draw[assoc, rounded corners=5pt] (Member-E) -- (3.68, -1.48) -- (3.68, 3.45) -- (UC07.west);
+\draw[assoc] (Member-E) -- (UC02.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55,  3.60) -- (UC12.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55,  2.15) -- (UC11.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55,  0.70) -- (UC08.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55, -2.20) -- (UC10.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55, -3.65) -- (UC14.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55, -5.10) -- (UC09.west);
+
+% ==================== 用例间 «include» 与 «extend» 关系 ====================
+% include: 基用例 -> 被包含子用例
+\draw[incl] (UC05.east) -- (UCCheck.west)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«include»}};
+\draw[incl] (UC08.south) -- (UCCheck.north)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«include»}};
+\draw[incl, rounded corners=5pt] (UC11.east) -- (18.20, 2.15) -- node[midway, lbl, fill=AcademicBlue!3] {\texttt{«include»}} (18.20, -0.75) -- (UCCheck.east);
+\draw[incl, rounded corners=5pt] (UC07.east) -- (10.05, 3.60) -- (10.05, -3.65) -- (UC02.east)
+    node[pos=0.60, lbl, fill=AcademicBlue!3] {\texttt{«include»}\\ \scriptsize[加入时]};
+
+% extend: 扩展用例 -> 基用例
+\draw[extd] (UC01.south) -- (UC07.north)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«extend»} [未注册访客]};
+\draw[extd] (UC12.south) -- (UC11.north)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«extend»} [AI 辅助草拟]};
+\draw[extd] (UCPoW.west) -- (UC01.east)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«extend»} [策略开启]};
+\draw[extd] (UCPoW.south) -- (UC12.north)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«extend»} [all\_ai 模式]};
+
+% ==================== 用例与外部辅助系统关联 ====================
+\draw[assoc, rounded corners=5pt] (UC03.east) -- (10.85, 2.15) -- (10.85, 2.88) -- (19.35, 2.88) -- (LLM.west);
+\draw[assoc, rounded corners=5pt] (UC04.east) -- (11.15, 0.70) -- (11.15, 1.42) -- (19.55, 1.42) -- (LLM.west);
+\draw[assoc] (UC12.east) -- (LLM.west);
+
+\draw[assoc, rounded corners=5pt] (UC10.east) -- (19.35, -2.20) -- (19.35, -0.75) -- (MapSvc.west);
+\draw[assoc, rounded corners=5pt] (UC14.east) -- (19.55, -3.65) -- (19.55, -0.75) -- (MapSvc.west);
+\draw[assoc, rounded corners=5pt] (UC14.east) -- (19.75, -3.65) -- (19.75, -2.95) -- (WeatherSvc.west);
+\draw[assoc, rounded corners=5pt] (UC14.east) -- (19.35, -3.65) -- (19.35, -5.05) -- (MediaPlaceSvc.west);
+
+\end{tikzpicture}
