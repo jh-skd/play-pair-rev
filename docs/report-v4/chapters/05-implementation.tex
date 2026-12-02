@@ -49,7 +49,7 @@ Web 与桌面端界面 & React 19 + TS 6 + Vite 8 + React Router 7 + Leaflet 1.9
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.88\textwidth,height=0.30\textheight,keepaspectratio]{diagrams/fig-5-1-contract-di.pdf}
+\includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{diagrams/fig-5-1-contract-di.pdf}
 \caption{多进程入口共享领域内核与契约驱动依赖倒置图}
 \label{fig:contract-di}
 \end{figure}
@@ -94,12 +94,18 @@ Web 与桌面端界面 & React 19 + TS 6 + Vite 8 + React Router 7 + Leaflet 1.9
 
 PostgreSQL 17 持久化层经 17 个迁移脚本构建六组强约束物理表（图~\ref{fig:persistence-er}、表~\ref{tab:pg-tables}）。数据库仅承担主键、外键、唯一索引等结构完整性规则，JSONB 快照内部拓扑与业务校验全部保留在 Go 领域层完成~\citep{postgresql_locking}。
 
-\begin{figure}[htbp]
+\afterpage{%
+\clearpage
+\begin{landscape}
+\thispagestyle{plain}
+\begin{figure}[p]
 \centering
-\includegraphics[width=0.88\textwidth,height=0.31\textheight,keepaspectratio]{diagrams/fig-5-2-persistence-er.pdf}
+\includegraphics[width=0.98\linewidth,height=0.84\textwidth,keepaspectratio]{diagrams/fig-5-2-persistence-er.pdf}
 \caption{PostgreSQL 混合持久化实体关系与快照边界图}
 \label{fig:persistence-er}
 \end{figure}
+\end{landscape}
+}
 
 \begin{table}[H]
 \centering
@@ -153,7 +159,7 @@ PostgreSQL 17 持久化层经 17 个迁移脚本构建六组强约束物理表�
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.86\textwidth,height=0.29\textheight,keepaspectratio]{diagrams/fig-5-3-seq-ai-gateway.pdf}
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-5-3-seq-ai-gateway.pdf}
 \caption{受控 AI 规划讨论与工具网关两阶段执行时序图}
 \label{fig:seq-ai-gateway}
 \end{figure}
@@ -171,7 +177,7 @@ PostgreSQL 17 持久化层经 17 个迁移脚本构建六组强约束物理表�
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.88\textwidth,height=0.29\textheight,keepaspectratio]{diagrams/fig-5-4-placelookup.pdf}
+\includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{diagrams/fig-5-4-placelookup.pdf}
 \caption{多源地名防退化分级打分与持久绑定流程图}
 \label{fig:placelookup}
 \end{figure}
@@ -189,15 +195,15 @@ PostgreSQL 17 持久化层经 17 个迁移脚本构建六组强约束物理表�
 
 \begin{figure}[htbp]
 \centering
-\begin{subfigure}[b]{0.485\textwidth}
+\begin{subfigure}[b]{0.49\textwidth}
   \centering
-  \includegraphics[width=\textwidth,height=2.85cm,keepaspectratio]{../screenshots/fig-5-3-auth-bilingual.png}
+  \uiframe[width=\textwidth,height=5.6cm,keepaspectratio]{../screenshots/fig-5-3-auth-bilingual.png}
   \caption{受控注册认证、注册码与实时双语切换}
   \label{fig:ui-auth}
 \end{subfigure}\hfill
-\begin{subfigure}[b]{0.485\textwidth}
+\begin{subfigure}[b]{0.49\textwidth}
   \centering
-  \includegraphics[width=\textwidth,height=2.85cm,keepaspectratio]{../screenshots/fig-3-2-guidance-recovery.png}
+  \uiframe[width=\textwidth,height=5.6cm,keepaspectratio]{../screenshots/fig-3-2-guidance-recovery.png}
   \caption{单题引导问答、AI 推荐与失败输入保留}
   \label{fig:ui-guidance}
 \end{subfigure}
@@ -207,15 +213,15 @@ PostgreSQL 17 持久化层经 17 个迁移脚本构建六组强约束物理表�
 
 \begin{figure}[htbp]
 \centering
-\begin{subfigure}[b]{0.485\textwidth}
+\begin{subfigure}[b]{0.49\textwidth}
   \centering
-  \includegraphics[width=\textwidth,height=2.85cm,keepaspectratio]{../screenshots/fig-1-2-plan-map-walking.png}
+  \uiframe[width=\textwidth,height=5.6cm,keepaspectratio]{../screenshots/fig-1-2-plan-map-walking.png}
   \caption{结构化计划详情、地图联动与步行估时}
   \label{fig:ui-plan-map}
 \end{subfigure}\hfill
-\begin{subfigure}[b]{0.485\textwidth}
+\begin{subfigure}[b]{0.49\textwidth}
   \centering
-  \includegraphics[width=\textwidth,height=2.85cm,keepaspectratio]{../screenshots/fig-3-3-negotiation-stances.png}
+  \uiframe[width=\textwidth,height=5.6cm,keepaspectratio]{../screenshots/fig-3-3-negotiation-stances.png}
   \caption{协同协商区、候选核验与三态显式立场}
   \label{fig:ui-negotiation}
 \end{subfigure}
@@ -225,15 +231,15 @@ PostgreSQL 17 持久化层经 17 个迁移脚本构建六组强约束物理表�
 
 \begin{figure}[htbp]
 \centering
-\begin{subfigure}[b]{0.485\textwidth}
+\begin{subfigure}[b]{0.57\textwidth}
   \centering
-  \includegraphics[width=\textwidth,height=2.85cm,keepaspectratio]{../screenshots/fig-3-4-diff-history.png}
+  \uiframe[width=\textwidth,height=6.6cm,keepaspectratio]{../screenshots/fig-3-4-diff-history.png}
   \caption{修订历史链与 JSON Pointer 路径级比对}
   \label{fig:ui-diff}
 \end{subfigure}\hfill
-\begin{subfigure}[b]{0.485\textwidth}
+\begin{subfigure}[b]{0.40\textwidth}
   \centering
-  \includegraphics[width=\textwidth,height=2.85cm,keepaspectratio]{../screenshots/fig-5-4-admin-console.png}
+  \uiframe[width=\textwidth,height=6.6cm,keepaspectratio]{../screenshots/fig-5-4-admin-console.png}
   \caption{系统管理控制台、策略边界与审计流}
   \label{fig:ui-admin}
 \end{subfigure}

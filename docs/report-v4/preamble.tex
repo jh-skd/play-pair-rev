@@ -31,6 +31,10 @@
 \usepackage{graphicx}
 \usepackage{subcaption}
 \usepackage{float}
+\usepackage{pdflscape}
+\usepackage{afterpage}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds,calc}
 \usepackage{xcolor}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
@@ -123,3 +127,14 @@
 \newcommand{\kw}[1]{\textbf{\textit{#1}}}
 \newcommand{\shall}{\textbf{shall}}
 \newcommand{\should}{\textbf{should}}
+
+% --- 浮动体排版比例优化与 UI 截图边框宏 ---
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.75}
+\renewcommand{\textfraction}{0.10}
+\renewcommand{\floatpagefraction}{0.65}
+
+\newcommand{\uiframe}[2][]{%
+  \setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}%
+  \textcolor{black!25}{\fbox{\includegraphics[#1]{#2}}}%
+}

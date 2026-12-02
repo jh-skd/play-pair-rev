@@ -1,24 +1,27 @@
-flowchart LR
+flowchart TB
     subgraph Users["用户与运维参与者"]
+        direction LR
         Organiser(["项目发起人"])
         Member(["出行成员"])
-        Guest(["未登录受邀访客"])
+        Guest(["受邀访客"])
         Admin(["系统管理员"])
     end
 
     subgraph PlayPair["Play Pair 系统核心边界"]
+        direction LR
         Client["统一客户端工作台<br/>(Web SPA / Tauri 桌面壳)"]
-        Server["规划、协商与准入控制核心服务"]
-        Store[("关系元数据与不可变快照存储")]
-        Client <-->|"契约约束的 HTTPS JSON"| Server
+        Server["规划、协商与准入<br/>核心服务 (Go 单体)"]
+        Store[("关系元数据与<br/>不可变快照 (PG 17)")]
+        Client <-->|"契约 HTTPS JSON"| Server
         Server <-->|"事务读写与行锁"| Store
     end
 
     subgraph External["外部无状态不可信服务 «system»"]
-        AISvc["大语言模型与受限检索服务"]
-        MapSvc["地理编码、步行路线与静态地图"]
-        WeatherSvc["气象预报与历史气候服务"]
-        MediaPlaceSvc["多源地名库与版权图库服务"]
+        direction LR
+        AISvc["大语言模型与<br/>受限检索"]
+        MapSvc["地理编码与<br/>步行路线"]
+        WeatherSvc["气象预报与<br/>历史气候"]
+        MediaPlaceSvc["多源地名库与<br/>版权图库"]
     end
 
     Organiser --> Client
@@ -26,7 +29,7 @@ flowchart LR
     Guest --> Client
     Admin --> Client
 
-    Server -->|"只读最小上下文调用"| AISvc
-    Server -->|"地点核验与路径查询"| MapSvc
-    Server -->|"短/远期气象参考"| WeatherSvc
-    Server -->|"消歧与授权媒体检索"| MediaPlaceSvc
+    Server -->|"只读最小上下文"| AISvc
+    Server -->|"地点核验与路径"| MapSvc
+    Server -->|"气象与气候参考"| WeatherSvc
+    Server -->|"消歧与授权媒体"| MediaPlaceSvc

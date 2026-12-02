@@ -1,46 +1,42 @@
 flowchart TB
-    subgraph RowTop[" "]
-        direction LR
-        subgraph AuthGroup["1. 身份、准入与会话"]
-            UserAccount["users (email UNIQUE)"]
-            SessionRecord["sessions & rate_windows & pow_challenges"]
-            RegCode["registration_codes (SHA-256)"]
-        end
-        subgraph TripGroup["2. 出行与不可变版本链"]
-            TripProject["trips (idea & draft JSONB)"]
-            BaselineV1["plan_versions (PK: trip_id)"]
-            SharedRevision["trip_plan_revisions (PK: trip_id, revision)"]
-            TripProject -->|"冻结"| BaselineV1 -->|"追加"| SharedRevision
-        end
-        subgraph CollabGroup["3. 邀请与成员归属"]
-            TripMember["trip_members (PK: trip_id, user_id)"]
-            InviteRecord["trip_invitations (SHA-256)"]
-        end
+    subgraph AuthGroup["1. 身份、准入与会话"]
+        UserAccount["users (email UNIQUE)"]
+        SessionRecord["sessions & rate_windows<br/>& pow_challenges"]
+        RegCode["registration_codes<br/>(SHA-256)"]
+        UserAccount -->|"持有 / 消费"| SessionRecord
+        UserAccount -->|"消费"| RegCode
     end
 
-    subgraph RowBottom[" "]
-        direction LR
-        subgraph NegGroup["4. 协同协商上下文"]
-            NegEvents["trip_negotiation_events & discussion_messages"]
-            ReqPosCand["requirements / position_events / candidates"]
-            PlanProposal["trip_plan_proposals (FK 绑定修订号)"]
-            AICallLog["trip_ai_calls"]
-        end
-        subgraph GovGroup["5. AI 成本治理与审计"]
-            AIConfig["ai_config (单行配置)"]
-            DailyQuota["ai_usage (双部分唯一索引) & ai_reservations"]
-            AuditEvent["admin_audit_events (前后值 JSONB)"]
-        end
-        subgraph MediaGroup["6. 地理与媒体持久绑定"]
-            PlaceBinding["trip_places (坐标与指纹)"]
-            MediaBinding["trip_images & trip_covers"]
-        end
+    subgraph TripGroup["2. 出行与不可变版本链"]
+        TripProject["trips (idea & draft JSONB)"]
+        BaselineV1["plan_versions (PK: trip_id)"]
+        SharedRevision["trip_plan_revisions<br/>(PK: trip_id, revision)"]
+        TripProject -->|"冻结"| BaselineV1 -->|"追加"| SharedRevision
     end
 
-    RowTop ~~~ RowBottom
+    subgraph CollabGroup["3. 邀请与成员归属"]
+        TripMember["trip_members<br/>(PK: trip_id, user_id)"]
+        InviteRecord["trip_invitations<br/>(SHA-256)"]
+    end
 
-    UserAccount -->|"持有 / 消费"| SessionRecord
-    UserAccount -->|"消费"| RegCode
+    subgraph NegGroup["4. 协同协商上下文"]
+        NegEvents["trip_negotiation_events<br/>& discussion_messages"]
+        ReqPosCand["requirements / position_events<br/>/ candidates"]
+        PlanProposal["trip_plan_proposals<br/>(FK 绑定修订号)"]
+        AICallLog["trip_ai_calls"]
+    end
+
+    subgraph GovGroup["5. AI 成本治理与审计"]
+        AIConfig["ai_config (单行配置)"]
+        DailyQuota["ai_usage<br/>(双部分唯一索引)<br/>& ai_reservations"]
+        AuditEvent["admin_audit_events<br/>(前后值 JSONB)"]
+    end
+
+    subgraph MediaGroup["6. 地理与媒体持久绑定"]
+        PlaceBinding["trip_places<br/>(坐标与指纹)"]
+        MediaBinding["trip_images<br/>& trip_covers"]
+    end
+
     UserAccount -->|"发起"| TripProject
     UserAccount -->|"加入"| TripMember
     UserAccount -->|"管理"| AIConfig
@@ -48,6 +44,3 @@ flowchart TB
     TripProject -->|"归属"| NegGroup
     TripProject -->|"绑定"| MediaGroup
     SharedRevision -.->|"复合外键约束"| PlanProposal
-
-    style RowTop fill:none,stroke:none
-    style RowBottom fill:none,stroke:none

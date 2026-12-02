@@ -24,7 +24,7 @@
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.92\textwidth,height=0.34\textheight,keepaspectratio]{diagrams/fig-4-1-context.pdf}
+\includegraphics[width=\textwidth,height=0.52\textheight,keepaspectratio]{diagrams/fig-4-1-context.pdf}
 \caption{Play Pair 系统上下文与外部不可信边界图}
 \label{fig:context}
 \end{figure}
@@ -40,7 +40,7 @@
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.88\textwidth,height=0.36\textheight,keepaspectratio]{diagrams/fig-4-2-architecture.pdf}
+\includegraphics[width=\textwidth,height=0.68\textheight,keepaspectratio]{diagrams/fig-4-2-architecture.pdf}
 \caption{Play Pair 总体逻辑架构、模块化单体边界与四层信任隔离图}
 \label{fig:logic-arch}
 \end{figure}
@@ -106,12 +106,18 @@ AI 产出权限 & 仅生成回复、草案、暂定假设/待核实事实或私�
 
 遵循 \citet{sommerville2015} 的\textbf{五步面向对象设计流程}（界定上下文 $\rightarrow$ 识别领域对象 $\rightarrow$ 定义类型化属性与方法 $\rightarrow$ 提炼泛化与关联类 $\rightarrow$ 抽象最小外部服务接口），系统以持续演进的 \texttt{Trip} 为聚合核心建立三栏式领域类图（图~\ref{fig:domain-class}）。
 
-\begin{figure}[htbp]
+\afterpage{%
+\clearpage
+\begin{landscape}
+\thispagestyle{plain}
+\begin{figure}[p]
 \centering
-\includegraphics[width=0.80\textwidth,height=0.42\textheight,keepaspectratio]{diagrams/fig-4-3-domain-class.pdf}
+\includegraphics[width=0.98\linewidth,height=0.84\textwidth,keepaspectratio]{diagrams/fig-4-3-domain-class.pdf}
 \caption{Play Pair 核心领域模型 UML 类图（含三栏属性方法与两端多重性）}
 \label{fig:domain-class}
 \end{figure}
+\end{landscape}
+}
 
 图~\ref{fig:domain-class} 的三项结构决策有效消除了核心耦合风险：第一，引入独立值对象 \texttt{PlanSnapshot}（封装 \texttt{normalize()} 与 \texttt{validate\allowbreak Integrity()}），由 \texttt{Draft}、不可变 \texttt{Plan\allowbreak Version} 与 \texttt{Plan\allowbreak Revision} 各自组合持有并由 \texttt{Plan\allowbreak Proposal} 聚合引用，切断冻结基线与修订链对可变 \texttt{Draft} 的反向依赖；第二，将成员关系抽为关联类 \texttt{Trip\allowbreak Membership}（承载 \texttt{joinedAt} 与个人置顶 \texttt{pinned}），防止个体视图状态污染共享项目；第三，将 \texttt{Member\allowbreak Requirement} 泛化为 \texttt{HardConstraint}（携带 \texttt{checkViolation\allowbreak (snapshot)}）与 \texttt{SoftPreference}，使写路径确定性拦截精准作用于硬约束。
 
@@ -121,7 +127,7 @@ AI 产出权限 & 仅生成回复、草案、暂定假设/待核实事实或私�
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.85\textwidth,height=0.45\textheight,keepaspectratio]{diagrams/fig-4-4-state-machine.pdf}
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-4-4-state-machine.pdf}
 \caption{Play Pair 核心计划生命周期与 \texttt{SharedCollaboration} 超级状态机图}
 \label{fig:state-machine}
 \end{figure}
@@ -152,7 +158,7 @@ AI 产出权限 & 仅生成回复、草案、暂定假设/待核实事实或私�
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.78\textwidth,height=0.40\textheight,keepaspectratio]{diagrams/fig-4-5-activity-swimlane.pdf}
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-4-5-activity-swimlane.pdf}
 \caption{Play Pair 三泳道业务活动图（隔离人类决策、业务核仲裁与不可信 AI 边界）}
 \label{fig:activity-swimlane}
 \end{figure}
@@ -166,7 +172,7 @@ AI 产出权限 & 仅生成回复、草案、暂定假设/待核实事实或私�
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.84\textwidth,height=0.36\textheight,keepaspectratio]{diagrams/fig-4-6-seq-publish-v1.pdf}
+\includegraphics[width=\textwidth,height=0.68\textheight,keepaspectratio]{diagrams/fig-4-6-seq-publish-v1.pdf}
 \caption{关键并发交互时序图：初版基线（V1）的幂等锁定与发布校验}
 \label{fig:seq-v1}
 \end{figure}
@@ -175,7 +181,7 @@ AI 产出权限 & 仅生成回复、草案、暂定假设/待核实事实或私�
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.84\textwidth,height=0.36\textheight,keepaspectratio]{diagrams/fig-4-7-seq-apply-proposal.pdf}
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-4-7-seq-apply-proposal.pdf}
 \caption{关键并发交互时序图：公开确认与排他行锁下的计划建议并发应用}
 \label{fig:seq-proposal}
 \end{figure}
@@ -186,7 +192,7 @@ AI 产出权限 & 仅生成回复、草案、暂定假设/待核实事实或私�
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[width=0.88\textwidth,height=0.34\textheight,keepaspectratio]{diagrams/fig-4-8-deployment.pdf}
+\includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{diagrams/fig-4-8-deployment.pdf}
 \caption{Play Pair 物理部署视图（4+1 Physical View）与运行时进程边界}
 \label{fig:deployment}
 \end{figure}

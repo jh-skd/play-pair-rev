@@ -11,12 +11,18 @@
   \item \textbf{外部辅助系统（\texttt{«system»}）：} 右侧四类无状态外部能力仅在特定用例执行时由系统受控调用，不具备独立业务状态或写权限。
 \end{itemize}
 
-\begin{figure}[H]
+\afterpage{%
+\clearpage
+\begin{landscape}
+\thispagestyle{plain}
+\begin{figure}[p]
 \centering
-\includegraphics[width=\textwidth]{diagrams/fig-3-1-usecase.pdf}
+\resizebox{0.98\linewidth}{!}{\input{diagrams/fig-3-1-usecase}}
 \caption{Play Pair 系统级 UML 用例图（含包含、扩展与角色泛化关系）}
 \label{fig:usecase-diagram}
 \end{figure}
+\end{landscape}
+}
 
 表~\ref{tab:uc-summary} 汇总了全部 14 个系统用例的参与者归属、核心用户目标、对应功能需求与 MoSCoW 优先级，构成系统完整交互全景。
 

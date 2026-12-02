@@ -12,7 +12,7 @@ Play Pair 兼具确定性领域不变量（单向硬约束、预算校验、乐�
 
 \begin{figure}[htbp]
 \centering
-\includegraphics[height=0.35\textheight,keepaspectratio]{diagrams/fig-6-1-test-pyramid.pdf}
+\includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{diagrams/fig-6-1-test-pyramid.pdf}
 \caption{Play Pair 五层验证金字塔与 Sommerville 三阶段测试映射关系}
 \label{fig:test-pyramid}
 \end{figure}
@@ -170,9 +170,9 @@ Playwright E2E 回归 & 真实浏览器内核 + 确定性网络桩~\citep{playwr
 
 真实 PostgreSQL 17 集成套件在 \texttt{-race} 下直接验证了内存桩无法覆盖的物理事务语义：\texttt{internal/db}（10 文件、20 项测试 + 1 子测试，累计 25.210~s）验证了 \texttt{goose} 迁移幂等、接受与吊销邀请并发竞态（\texttt{accept\_\allowbreak{}races\_\allowbreak{}with\_\allowbreak{}revoke}）、注册码与 PoW 跨事务单次原子消费、双层 AI 配额预占/释放、共享读写锁及管理审计单次落库；\texttt{internal/app}（4 文件、5 项跨层测试，累计 32.330~s）贯通路由装配与真实事务验证了 M1--M3 接口、PoW 策略与配额切换不变量。
 
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
-\includegraphics[width=0.94\textwidth,height=0.30\textheight,keepaspectratio]{evidence/integration/fig-6-integration-summary.pdf}
+\includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{evidence/integration/fig-6-integration-summary.pdf}
 \caption{Go 单元测试（362 用例）与真实 PostgreSQL 17 集成测试（26 用例）分包实测与耗时分布}
 \label{fig:integration-summary}
 \end{figure}
@@ -234,9 +234,9 @@ Playwright E2E 回归 & 真实浏览器内核 + 确定性网络桩~\citep{playwr
 \end{longtable}
 }
 
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
-\includegraphics[width=0.94\textwidth,height=0.28\textheight,keepaspectratio]{evidence/benchmarks/fig-6-perf-latency.pdf}
+\includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{evidence/benchmarks/fig-6-perf-latency.pdf}
 \caption{Play Pair 核心领域算法微基准耗时扩展性与 PoW 非对称算力开销曲线}
 \label{fig:perf-latency}
 \end{figure}
@@ -277,9 +277,9 @@ $>1$~MiB 载荷护栏 \newline （\texttt{MaxBytesReader}） & 1.2~MiB（1,258,2
 \end{longtable}
 }
 
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
-\includegraphics[width=0.94\textwidth,height=0.27\textheight,keepaspectratio]{evidence/benchmarks/fig-6-failsoft-concurrency.pdf}
+\includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{evidence/benchmarks/fig-6-failsoft-concurrency.pdf}
 \caption{过载保护软失效分布与 10/20/50 并发共享修订写竞争延迟及冲突统计}
 \label{fig:failsoft-concurrency}
 \end{figure}
