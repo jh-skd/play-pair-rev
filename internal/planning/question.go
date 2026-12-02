@@ -56,6 +56,6 @@ func prepareQuestion(q *Question) error {
 	if len(options) == 0 {
 		return errors.New("empty question options")
 	}
-	q.Options = append(options, Option{Label: "还没想好，让 AI 推荐", Value: "__recommend__"})
+	q.Options = append(options, Option{Label: "Recommend an option for me", Value: "__recommend__"})
 	return nil
 }

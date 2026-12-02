@@ -177,6 +177,7 @@ HTTP 协议场景验证供应商 adapter。
 ## 文档索引
 
 - [CHANGELOG.md](CHANGELOG.md)：[当前使用说明](CHANGELOG.md#当前使用说明)、版本变化、配置与运行细节。
+- [网页地图上线手册](web-map/README.md)：地图子域名、JS Key、独立镜像、验收与回退。
 - [部署交接](docs/部署交接.md)：生产环境、镜像、配置、迁移备份、反向代理与健康检查。
 - [本地运行手册](docs/本地运行手册.md)：Windows + WSL 本地安装与启动。
 - [ROADMAP.md](ROADMAP.md)：产品目标、里程碑与验收要求。

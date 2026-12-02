@@ -66,7 +66,7 @@ func TestRecommendationAlwaysLastAndUnique(t *testing.T) {
 	if err := prepareQuestion(q); err != nil {
 		t.Fatal(err)
 	}
-	if len(q.Options) != 2 || q.Options[1].Label != "还没想好，让 AI 推荐" {
+	if len(q.Options) != 2 || q.Options[1].Label != "Recommend an option for me" {
 		t.Fatalf("%+v", q.Options)
 	}
 }
