@@ -1,0 +1,139 @@
+\chapter{用例与需求建模（Use Cases and Requirements Modelling）}
+\label{ch:usecases}
+
+\section{系统级 UML 用例模型与交互边界}
+\label{sec:usecase-overview}
+
+为将第~\ref{ch:requirements} 章确立的静态需求转化为可观察的用户--系统交互契约，本章采用标准面向对象 UML 用例建模方法刻画系统外部可见行为~\citep{sommerville2015}。图~\ref{fig:usecase-diagram} 的读图约定如下：
+\begin{itemize}
+  \item \textbf{系统边界与主参与者：} 中央矩形框界定 Play Pair 系统的软件职责边界，框内椭圆表示 14 个用户目标用例（\uc{UC-01} 至 \uc{UC-14}）及两项内部复用子用例；左侧四类人类主参与者置于系统边界之外，其中由\textbf{项目发起人}指向\textbf{出行成员}的箭头表示角色泛化关系（发起人在发布 V1 后自然拥有出行成员的全部协作权限）。
+  \item \textbf{标准用例包含与扩展关系：} 图中使用虚线箭头严格区分两类 UML 语义~\citep{sommerville2015}——\textbf{\texttt{«include»}} 箭头由基用例指向被包含的必选公共子用例（如 \uc{UC-05}/\uc{UC-08}/\uc{UC-11} 必经结构与约束校验，\uc{UC-07} 正式加入前必经 \uc{UC-02} 登录认证）；\textbf{\texttt{«extend»}} 箭头由扩展用例指向基用例（如未注册访客通过 \uc{UC-01} 扩展加入流程 \uc{UC-07}，显式 AI 辅助 \uc{UC-12} 条件扩展建议流转 \uc{UC-11}，防自动化校验按管理策略条件扩展认证或 AI 请求）。
+  \item \textbf{外部辅助系统（\texttt{«system»}）：} 右侧四类无状态外部能力仅在特定用例执行时由系统受控调用，不具备独立业务状态或写权限。
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{diagrams/fig-3-1-usecase.pdf}
+\caption{Play Pair 系统级 UML 用例图（含包含、扩展与角色泛化关系）}
+\label{fig:usecase-diagram}
+\end{figure}
+
+表~\ref{tab:uc-summary} 汇总了全部 14 个系统用例的参与者归属、核心用户目标、对应功能需求与 MoSCoW 优先级，构成系统完整交互全景。
+
+\begin{longtable}{L{1.5cm} L{3.6cm} L{2.4cm} L{4.5cm} L{1.9cm}}
+\caption{系统用例摘要总表（UC-01 至 UC-14）}
+\label{tab:uc-summary} \\
+\toprule
+\textbf{编号} & \textbf{用例名称} & \textbf{主要参与者} & \textbf{核心用户目标} & \textbf{对应 FR / 优先级} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{编号} & \textbf{用例名称} & \textbf{主要参与者} & \textbf{核心用户目标} & \textbf{对应 FR / 优先级} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\uc{UC-01} & 注册用户账号 & 未登录访客 & 凭一次性注册码完成新账号安全注册 & \req{FR-1.1}--\req{1.2} (Must) \\
+\uc{UC-02} & 登录、维持会话与退出 & 全部注册用户 & 校验凭据建立会话令牌并安全注销 & \req{FR-1.1}--\req{1.2} (Must) \\
+\uc{UC-03} & 创建项目并发起规划讨论 & 项目发起人 & 以自然语言想法建项并开启 AI 多轮引导 & \req{FR-2.1}--\req{2.2}, \req{6.3} (Must) \\
+\uc{UC-04} & 回答单题引导或委托生成草案 & 项目发起人 & 逐题补全或委托推荐产出含假设与出处的草案 & \req{FR-2.2}--\req{2.3}, \req{6.3} (Must) \\
+\uc{UC-05} & 审阅草案并发布初版基线 V1 & 项目发起人 & 核对结构、假设与待核实项后冻结 V1 基线 & \req{FR-2.3}--\req{2.4} (Must) \\
+\uc{UC-06} & 创建与管理出行邀请 & 项目发起人 & 生成限时邀请链接并在必要时幂等吊销 & \req{FR-3.1} (Must) \\
+\uc{UC-07} & 预览概况并加入共享出行 & 访客 / 成员 & 未登录预览脱敏概况，登录后幂等入组 & \req{FR-3.1}--\req{3.2} (Must) \\
+\uc{UC-08} & 编辑共享计划与管理参与状态 & 成员 / 发起人 & 携修订号防覆盖保存修改、置顶或退出项目 & \req{FR-2.1}, \req{3.2} (Must) \\
+\uc{UC-09} & 查看历史、比较差异与安全回溯 & 成员 / 发起人 & 浏览版本链、比对字段差异并回溯为新修订 & \req{FR-3.3} (Must) \\
+\uc{UC-10} & 表达成员需求、候选与立场 & 成员 / 发起人 & 发布关联讨论、硬软需求、核验候选与三态表态 & \req{FR-4.1}--\req{4.2} (Must) \\
+\uc{UC-11} & 提出、确认、应用或撤回建议 & 成员 / 发起人 & 使个人或 AI 改版经确认与终审约束后合入计划 & \req{FR-4.3}--\req{4.4} (Must) \\
+\uc{UC-12} & 请求 AI 讨论辅助或私有建议 & 成员 / 发起人 & 显式触发讨论总结、抽地点或私有改版草拟 & \req{FR-4.4}, \req{6.3} (Should) \\
+\uc{UC-13} & 管理注册码、AI 策略与审计 & 系统管理员 & 签发吊销注册码、调控配额难度并查审计轨迹 & \req{FR-1.3}, \req{6.1}--\req{6.3} (Must) \\
+\uc{UC-14} & 查询地点、路线、天气与导出 & 成员 / 发起人 & 多源地点解析、步行估时、气候参考与文档导出 & \req{FR-5.1}--\req{5.3} (Should) \\
+\end{longtable}
+
+\section{核心高风险用例规约}
+\label{sec:core-uc-specs}
+
+常规认证与基础管理路径（\uc{UC-01}--\uc{UC-03}、\uc{UC-06}--\uc{UC-08}、\uc{UC-10}、\uc{UC-14}）已在表~\ref{tab:uc-summary} 及其对应功能需求中明确定义；为避免与第~\ref{ch:requirements} 章和第~\ref{ch:implementation} 章重复，本节聚焦最具业务状态复杂性与并发/安全风险的六个核心用例，依据结构化用例模板详述其前置条件、主流程与异常恢复契约（其对应的真实运行界面将在第~\ref{sec:gui-impl} 节集中展示）。
+
+\subsection*{UC-04：回答单题引导或委托 AI 生成完整草案}
+\begin{itemize}
+  \item \textbf{参与者与前置条件：} 项目发起人（主）、AI 模型与受限检索服务（辅）；项目尚未发布 V1 且当前无等待 AI 回复的在途消息。
+  \item \textbf{主成功路径：} （1）AI 结合已有想法与上下文每次仅提出一个聚焦单一未知维度的结构化引导问题（单选、多选、双月跨度日历或确认框），并固定附带“还没想好，让 AI 推荐”出口；（2）发起人选择选项或输入自定义答复，系统先安全持久化用户输入；（3）当用户点击委托推荐或要求先出方案时，AI 立即停止追问，借助有界联网检索补充客观信息并在同一轮生成完整骨架草案；（4）服务端严格解码并执行来源重绑定，将主观推定记为“暂定假设”、缺据客观信息标为“待核实”。
+  \item \textbf{异常与恢复：} 若 AI 输出非法 JSON 或同时返回追问与草案，服务端拒收损坏结果并保留用户已保存输入提示一键重试；若联网检索超时或失败，主流程不阻塞，缺据条目维持“待核实”；若草案仍存在结构缺陷，清晰列示问题清单供继续修改。
+  \item \textbf{后置条件：} 完整规划草案与最新对话持久化保存，修订号递增（对应 \req{FR-2.2}, \req{FR-2.3}, \req{NFR-1}, \req{NFR-3}）。
+\end{itemize}
+
+\subsection*{UC-05：审阅草案并发布不可变初版基线（V1）}
+\begin{itemize}
+  \item \textbf{参与者与前置条件：} 项目发起人；项目已存在草案、当前无在途 AI 请求，且操作者为项目创建者。
+  \item \textbf{主成功路径：} （1）发起人核查草案结构状态、按需勾选确认全部或部分“暂定假设”（未确认假设不阻塞发布）；（2）发起人携带当前修订号触发发布；（3）系统在并发事务锁内复核所有权、修订一致性、无待回复状态及全部结构完整性规则（目的地非空、时间非重叠、分项预算加总一致、住宿区间合规）；（4）校验通过后冻结保存不可变 V1 基线，原私有对话与草案正式转为只读。
+  \item \textbf{异常与恢复：} 若存在结构缺陷或待回复消息，系统拒绝发布并精确指出待修正条目；若因网络抖动重复点击发布，系统幂等返回既有 V1；非发起人请求直接越权拒绝。
+  \item \textbf{后置条件：} 不可变 V1 基线确立为协作起点（对应 \req{FR-2.3}, \req{FR-2.4}, \req{NFR-3}, \req{NFR-6}）。
+\end{itemize}
+
+\subsection*{UC-09：查看修订历史、比较差异与安全回溯}
+\begin{itemize}
+  \item \textbf{参与者与前置条件：} 出行成员或项目发起人；已建立有效成员归属且存在共享修订记录。
+  \item \textbf{主成功路径：} （1）成员分页浏览按修订号倒序排列的历史版本列表（含操作人与时间）；（2）任选两个修订版本发起比对，系统按稳定字段路径逐项展示活动、顺序、日期、预算与约束的新增、移除与前后值；（3）成员选定目标旧版并携带当前最新修订号发起回溯；（4）系统读取旧版快照并重新执行结构自洽、单向硬约束及全体成员活跃硬需求检验，通过后追加保存为一条\textbf{全新的当前修订}。
+  \item \textbf{异常与恢复：} 若目标旧版违背团队后来新增的硬性预算或日期底线，系统拒绝回溯并列明冲突约束；若回溯期间他人已推进修订号，返回版本冲突提示要求刷新。
+  \item \textbf{后置条件：} 既有历史链完全不可删改，回溯记录可继续追踪比较（对应 \req{FR-3.3}, \req{NFR-6}, \req{NFR-8}）。
+\end{itemize}
+
+\subsection*{UC-11：提出、确认、应用或撤回计划建议}
+\begin{itemize}
+  \item \textbf{参与者与前置条件：} 出行成员或项目发起人；处于共享协商阶段。
+  \item \textbf{主成功路径：} （1）成员手工提交或接手 AI 草拟的改版方案，存为仅作者本人可见的“待作者确认”态；（2）作者点击确认公开时，系统检查相对当前计划确有实质差异，预计算结构与需求冲突提示并转为“公开待议”态供团队三态表态；（3）任意成员携最新修订号点击“应用建议”，系统在并发锁内再次终审修订号、结构自洽、全部活跃硬需求以及\textbf{单向硬约束保护}（仅允许收紧、严禁放宽既有约束）；（4）终审通过后原子追加新共享修订并绑定建议状态为“已应用”。作者在应用前亦可随时撤回。
+  \item \textbf{异常与恢复：} 无实质差异的空建议在公开前被拦截；非作者企图窥探或代确认私有建议直接拒绝；并发修订过期或触发约束冲突时回滚事务并保留待议状态。
+  \item \textbf{后置条件：} 仅经作者公开确认且闯过终审锁检验的建议可推进共享计划（对应 \req{FR-4.3}, \req{NFR-5}, \req{NFR-6}, \req{NFR-8}）。
+\end{itemize}
+
+\subsection*{UC-12：请求 AI 群聊辅助或生成私有修改建议}
+\begin{itemize}
+  \item \textbf{参与者与前置条件：} 出行成员（主）、AI 模型服务（辅）；全局 AI 开关开启且账户/全局每日配额充足（若开启全 AI PoW 则已求解）。
+  \item \textbf{主成功路径：} （1）成员在讨论区显式触发“总结、答疑、推荐或抽地点”，系统校验并发信号量与 PoW 并预占配额后，仅发送当前共享计划、近期讨论与需求快照（不开放外部联网工具），随后写入 AI 回复或经消息出处校验的待定候选地点；（2）或成员输入自然语言调整意图由 AI 草拟私有修改建议（支持基于未公开旧建议迭代），保存为“待作者确认”态并标注 AI 来源。
+  \item \textbf{异常与恢复：} 若 AI 改版原样复述原计划（差异为空），系统自动追加纠偏提示重调一次，仍无实质改动则报错拦截；若触发模型前即因权限/修订冲突中止，系统立即释放已预占的每日额度；模型超时保留输入文本且不损坏已有计划。
+  \item \textbf{后置条件：} 辅助输出停留在讨论或待审建议边界内，绝不越权改写计划（对应 \req{FR-4.4}, \req{FR-6.3}, \req{NFR-2}, \req{NFR-5}）。
+\end{itemize}
+
+\subsection*{UC-13：管理注册码、AI 使用策略与查看操作审计}
+\begin{itemize}
+  \item \textbf{参与者与前置条件：} 系统管理员；通过独立后台提权授权的有效会话。
+  \item \textbf{主成功路径：} （1）签发一次性注册码（明文仅展示一次），检索全部凭证状态或不可逆吊销未使用注册码；（2）调节 AI 全局开关、单账号及全局日配额、模型推理/搜索深度上限与 PoW 模式/难度；（3）检索高权限操作审计事件流，核查操作人、目标及变更前后完整配置对比。
+  \item \textbf{异常与恢复：} 普通成员访问管理接口或页面立即遭服务端拒绝；负数额度或越界参数（如推理轮次超上限）由服务端拦截拒收；已消费/吊销注册码禁止恢复。
+  \item \textbf{后置条件：} 策略实时生效且管理动作形成不可抵赖审计链（对应 \req{FR-1.3}, \req{FR-6.1}--\req{FR-6.3}, \req{NFR-4}, \req{NFR-8}）。
+\end{itemize}
+
+\section{用例与需求双向追踪}
+\label{sec:uc-traceability}
+
+表~\ref{tab:uc-trace} 建立了全部 14 个用例与第~\ref{ch:requirements} 章 20 项功能需求及 9 项非功能需求之间的逻辑追踪矩阵，证实系统所有规约条款均已由闭环交互场景承接，无游离或孤立需求（该追踪链将在第~\ref{sec:eval-trace} 节进一步延伸至具体测试用例）。
+
+\begin{table}[H]
+\centering
+\caption{用例编号与功能/非功能需求双向追踪矩阵}
+\label{tab:uc-trace}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{1.4cm} L{4.6cm} L{3.6cm} Y}
+\toprule
+\textbf{用例} & \textbf{用例主题} & \textbf{覆盖功能需求（FR）} & \textbf{支撑关键非功能需求（NFR）} \\
+\midrule
+\uc{UC-01} & 注册用户账号 & \req{FR-1.1}, \req{FR-1.2} & \req{NFR-1}, \req{NFR-4} \\
+\uc{UC-02} & 登录、维持会话与退出 & \req{FR-1.1}, \req{FR-1.2} & \req{NFR-4} \\
+\uc{UC-03} & 创建项目并发起规划讨论 & \req{FR-2.1}, \req{FR-2.2}, \req{FR-6.3} & \req{NFR-1}, \req{NFR-2}, \req{NFR-3}, \req{NFR-5} \\
+\uc{UC-04} & 单题引导或委托生成草案 & \req{FR-2.2}, \req{FR-2.3}, \req{FR-6.3} & \req{NFR-1}, \req{NFR-2}, \req{NFR-3}, \req{NFR-5}, \req{NFR-8} \\
+\uc{UC-05} & 审阅草案并发布初版 V1 & \req{FR-2.3}, \req{FR-2.4} & \req{NFR-3}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-06} & 创建与管理出行邀请 & \req{FR-3.1} & \req{NFR-4}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-07} & 预览概况并加入共享出行 & \req{FR-3.1}, \req{FR-3.2} & \req{NFR-3}, \req{NFR-4}, \req{NFR-5} \\
+\uc{UC-08} & 编辑共享计划与管理参与 & \req{FR-2.1}, \req{FR-3.2} & \req{NFR-4}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-09} & 查看历史、比对差异与回溯 & \req{FR-3.3} & \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-10} & 表达需求、候选与显式立场 & \req{FR-4.1}, \req{FR-4.2}, \req{FR-4.4} & \req{NFR-4}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-11} & 提出、确认、应用或撤回建议 & \req{FR-4.3}, \req{FR-4.4} & \req{NFR-3}, \req{NFR-5}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-12} & 请求 AI 群聊与私有修改建议 & \req{FR-1.2}, \req{FR-4.1}--\req{4.4}, \req{FR-6.3} & \req{NFR-2}, \req{NFR-3}, \req{NFR-5}, \req{NFR-8} \\
+\uc{UC-13} & 管理注册码、AI 策略与审计 & \req{FR-1.3}, \req{FR-6.1}--\req{FR-6.3} & \req{NFR-4}, \req{NFR-8} \\
+\uc{UC-14} & 查询地点、路线、天气与导出 & \req{FR-5.1}, \req{FR-5.2}, \req{FR-5.3} & \req{NFR-1}, \req{NFR-2}, \req{NFR-3}, \req{NFR-7}--\req{9} \\
+\bottomrule
+\end{tabularx}
+\end{table}

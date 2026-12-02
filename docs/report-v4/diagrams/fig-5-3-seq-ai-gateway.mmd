@@ -1,0 +1,29 @@
+sequenceDiagram
+    actor User as "项目发起人"
+    participant API as "协议接入层 (internal/api)"
+    participant Service as "规划业务核心 (planning)"
+    participant DB as "PostgreSQL"
+    participant Gateway as "AI 适配器与受限检索网关"
+
+    User->>+API: 提交规划消息与基准修订号
+    API->>+Service: 校验会话、所有权与载荷边界
+    Service->>Service: 申请单进程 AI 并发信号量 (上限 8 路)
+    Service->>+DB: 校验 PoW 并在排他行锁内预占每日额度
+    Service->>DB: 行锁比对修订号，先落库用户消息并清空暂定确认
+    DB-->>-Service: 提交阶段一落库（用户输入已安全保留）
+    Service->>+Gateway: 组装最小只读上下文并调用受限模型
+    loop 最多 4 轮推理，累计最多 3 次联网检索
+        Gateway->>Gateway: 校验 search_web 参数 (≤128 字符)
+        Gateway-->>Gateway: 检索网页摘要或将故障转为待核实提示
+    end
+    Gateway-->>-Service: 严格 JSON 解码 (禁未知字段) 与来源 URL 重绑定
+    Service->>Service: 执行有限安全归一化与结构问题检测
+    alt 模型超时、格式非法或额度校验释放
+        Service-->>API: 返回错误码、当前修订及输入已保存标识
+        API-->>User: 4xx/5xx（前端保留输入框并提示一键重试）
+    else 产出有效回复、单题引导或完整草案
+        Service->>+DB: 基于新修订号写入助手回复、引导问题或草案
+        DB-->>-Service: 提交事务并返回最新状态
+        Service-->>-API: 返回最新规划状态
+        API-->>-User: 200 OK（展示单题引导卡片或完整草案）
+    end

@@ -1,0 +1,30 @@
+stateDiagram-v2
+    [*] --> DraftPlanning : 创建出行项目（自然语言想法）
+
+    state "阶段一：草案规划 (DraftPlanning)" as DraftPlanning {
+        [*] --> Guiding : 信息残缺
+        Guiding --> Guiding : 回答单题引导 / AI 澄清
+        Guiding --> DraftReady : 委托推荐或信息完备生成草案
+        DraftReady --> Guiding : 补充修改意见
+    }
+
+    DraftPlanning --> BaselineV1 : 发起人发布 V1 [无在途AI且结构自洽]
+    note right of BaselineV1 : 初版基线不可变；私有对话转为只读
+
+    BaselineV1 --> SharedCollaboration : 生成邀请并接入成员
+
+    state "阶段三：协同演进超级状态 (SharedCollaboration)" as SharedCollaboration {
+        state "共享计划版本链" as PlanChain {
+            [*] --> ActiveRevision : Rev = 1 (初版基线起点)
+            ActiveRevision --> ActiveRevision : 直接保存 / 历史回溯 [修订号一致 && 硬约束通过]
+            ActiveRevision --> ActiveRevision : 采纳公开建议 [修订号一致 && 单向硬约束通过]
+        }
+
+        state "计划建议四态流转 (PlanProposal)" as ProposalFlow {
+            [*] --> AwaitingConfirmation : 成员提交或 AI 草拟（仅作者可见）
+            AwaitingConfirmation --> Pending : 作者确认公开 [存在实质变更]
+            AwaitingConfirmation --> Withdrawn : 作者撤回
+            Pending --> Applied : 任意成员终审应用 [修订与约束校验通过]
+            Pending --> Withdrawn : 作者撤回
+        }
+    }

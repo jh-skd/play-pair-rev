@@ -1,0 +1,218 @@
+\chapter{系统设计与架构（System Design and Architecture）}
+\label{ch:architecture}
+
+为满足第~\ref{ch:requirements} 章确立的质量约束，Play Pair 的架构核心在于化解两类张力：一是\textbf{生成式 AI 概率输出的不确定性}与\textbf{多人正式出行计划必须确定性自洽}之间的张力；二是\textbf{异步协同讨论的灵活性}与\textbf{正式修订绝不可静默相互覆盖}之间的张力。本章综合运用 \citet{kruchten1995} 的 4+1 视图模型、\citet{sommerville2015} 的多视角建模与面向对象设计方法及 \citet{freeman2004} 的经验复用原则，阐述系统上下文、逻辑分层、领域行为模型、并发交互与物理部署视图。
+
+\section{架构视图框架与系统上下文}
+\label{sec:arch-views-context}
+
+\subsection{4+1 架构视图与四维建模视角}
+
+依据 \citet{sommerville2015}，显式软件架构具备三项核心价值：\textbf{利益相关者沟通}（为非技术用户、开发与运维建立共同语言）、\textbf{系统分析}（在编码前评估并发一致与安全隔离等非功能属性的可达性），以及\textbf{大规模复用}（沉淀跨项目与跨端复用的模式与契约骨架）。为此，本章围绕 \citet{kruchten1995} 的 \textbf{4+1 视图模型}与 \citet{sommerville2015} 的\textbf{四类系统建模视角}展开映射：
+\begin{itemize}
+  \item \textbf{场景视图（+1 View）：} 由第~\ref{ch:usecases} 章的 14 个 UML 用例（图~\ref{fig:usecase-diagram}）构成验证基线。
+  \item \textbf{逻辑视图（外部/结构视角）：} 图~\ref{fig:context} 从\textbf{外部视角}界定不可信上下文边界；图~\ref{fig:logic-arch} 与图~\ref{fig:domain-class} 分别在宏观组件层与微观类层呈现\textbf{结构视角}。
+  \item \textbf{进程视图（行为/交互视角）：} 图~\ref{fig:state-machine} 与图~\ref{fig:activity-swimlane} 从事件与数据流切面刻画\textbf{行为视角}；图~\ref{fig:seq-v1} 与图~\ref{fig:seq-proposal} 展现关键并发锁的\textbf{交互视角}。
+  \item \textbf{物理视图与开发视图：} 图~\ref{fig:deployment} 映射运行时节点部署；具体包结构与持久化实现归入第~\ref{ch:implementation} 章。
+\end{itemize}
+
+在高层视图（图~\ref{fig:context}、图~\ref{fig:logic-arch}）中，本章有意采用\textbf{非正式方框连线图}而非细粒度面向对象 UML。正如 \citet{sommerville2015} 所指出，在架构全局层，团队更关注子系统职责、信任边界与依赖方向；过早引入类继承与方法签名反而会掩盖安全隔离语义，精细结构应下沉至领域类图与时序图中表达。
+
+\subsection{系统上下文与传输隐私最小化}
+
+图~\ref{fig:context} 确立了最高层架构不变式：\textbf{业务状态的权威性完全封闭在 Play Pair 系统核心之内，客户端与外部服务均不持有权威状态，且一律按不可信外部域对待~\citep{nist800207}。}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth,height=0.34\textheight,keepaspectratio]{diagrams/fig-4-1-context.pdf}
+\caption{Play Pair 系统上下文与外部不可信边界图}
+\label{fig:context}
+\end{figure}
+
+基于上述边界，跨界通信遵循两项隐私与安全原则（支撑 \req{NFR-4} 与 \req{NFR-5}）：第一，外部大模型、地图、气象与图库服务（\texttt{«system»}）完全无状态且不可直连存储，其响应不得直接写入正式计划；第二，\textbf{传输隐私最小化}——核心服务向大模型发送只读请求前必须按当前已认证用户权限裁剪最小业务上下文，严禁外泄口令摘要、会话令牌、系统配置或他人未公开私有建议，面向未登录访客的邀请预览亦严格脱敏。
+
+\section{总体逻辑架构、模式组合与设计权衡}
+\label{sec:logic-arch-tradeoffs}
+
+\subsection{四层信任隔离与四层 AI 约束边界}
+
+在系统组织上，Play Pair 采用\textbf{前后端分离、服务端模块化单体}架构（图~\ref{fig:logic-arch}），按依赖倒置原则划分为四层信任边界：客户端不可信输入层、协议接入与准入策略层（OpenAPI DTO 解码、会话/RBAC 鉴权、IP 限流与 PoW）、零基础设施耦合的核心领域层（通过抽象持久化与外部能力 Port 隔离依赖，仅在启动期由装配层注入实现），以及受控的 \texttt{PostgreSQL 17} 数据边界与外部不可信服务边界。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\textwidth,height=0.36\textheight,keepaspectratio]{diagrams/fig-4-2-architecture.pdf}
+\caption{Play Pair 总体逻辑架构、模块化单体边界与四层信任隔离图}
+\label{fig:logic-arch}
+\end{figure}
+
+为防范大模型幻觉、提示词注入与成本失控，\texttt{受控 AI 编排与工具网关}以确定性代码构建\textbf{四层 AI 隔离防线}：
+\begin{enumerate}
+  \item \textbf{上下文隔离：} 仅注入当前用户授权可见的最小业务集合，隔离凭据与他人私有草案。
+  \item \textbf{分阶段工具隔离：} 模型全周期禁止直连数据库。V1 前引导阶段仅开放有界只读 \texttt{search\_web}（单次请求上限 $3$ 次检索、$4$ 轮推理、单条查询 $\le 128$ 字符）；进入 V1 后共享协商（\texttt{Discuss} / \texttt{AssistPlan}）则彻底撤除所有外部检索与变更工具，仅允许基于服务端注入快照只读推演。
+  \item \textbf{输出解码与来源重绑定：} 拒绝未知字段与无实质差异的空改版；外部事实依据本轮真实检索记录执行权威来源重绑定，缺据声明强制降级标为“待核实”。
+  \item \textbf{人类把关提交：} 模型产出仅能落入草案、暂定假设或私有待审建议，必须由已认证人类成员显式触发，并在服务端重新通过修订号与硬约束终审后方能推进共享状态。
+\end{enumerate}
+
+\subsection{Sommerville 五类架构模式协同}
+
+系统将 \citet{sommerville2015} 所述的五类经典架构模式组合落地，并针对各模式固有短板实施了工程缓解：
+\begin{itemize}
+  \item \textbf{分层架构（Layered）：} 建立“客户端 $\rightarrow$ 接入鉴权层 $\rightarrow$ 零耦合领域核 $\rightarrow$ Port/适配器”纵深防御，阻止传输或供应商变更向核心扩散。
+  \item \textbf{仓库模式（Repository）：} 以 \texttt{PostgreSQL 17} 统一托管“关系元数据 + 不可变 JSONB 快照”。针对仓库模式常见的全局锁瓶颈与模式演进僵化缺陷~\citep{sommerville2015}，系统以单项目粒度排他行锁（\texttt{FOR UPDATE}）替代粗粒度表锁，并以带业务归一化校验的 \texttt{JSONB} 快照封装多变行程明细。
+  \item \textbf{客户端--服务器模式（Client--Server）：} Web 与桌面客户端承担交互渲染，服务端集中仲裁状态；针对开放网络延迟与 DoS 风险，入口实施 $1$~MB 载荷上限、分层超时、IP 限流与 PoW 挑战。
+  \item \textbf{管道--过滤器模式（Pipe and Filter）：} AI 输出校验链（严格解码 $\rightarrow$ 完整性检查 $\rightarrow$ 来源重绑定 $\rightarrow$ 空差异拦截）与多源地名防退化链（检索翻译 $\rightarrow$ 精密分类 $\rightarrow$ 打分过滤 $\rightarrow$ 拒绝城市中心退化）均以无状态过滤器串联，便于独立测试。
+  \item \textbf{MVC 模式：} 前端将服务端下发的权威快照与协商上下文作为单一模型（Model），同步映射至行程、预算、讨论与地图等 React 多面板视图（Views），操作经控制器（Controller）回写服务端，避免局部状态撕裂。
+\end{itemize}
+
+\subsection{服务粒度权衡与架构决策矩阵}
+
+在宏观切分上，选择\textbf{模块化单体}而非微服务体现了 \citet{sommerville2015} 指出的\textbf{性能/一致性与可维护性/演化灵活性之间的核心权衡}。V1 冻结、建议应用与双层配额预占均需跨权限仲裁、修订号比对、硬约束终审与快照落库保持强 ACID 原子性；微服务引入的分布式事务与跨网延迟将大幅推高部分失效风险。模块化单体既允许在单库事务行锁内以低延迟保证强一致，又通过领域分包与 Port 接口隔离维护清晰模块边界，保留后续拆分的演化弹性。
+
+上述分层隔离、并发控制与外部容错机制共同支撑第~\ref{ch:requirements} 章表~\ref{tab:nfr-spec} 定义的九项非功能需求（\req{NFR-1}--\req{NFR-9}），其运行期边界与可验证测试判据将在第~\ref{ch:testing} 章展开闭环验证。表~\ref{tab:arch-decisions} 汇总了十项关键设计决策与取舍。
+
+\begin{longtable}{L{2.5cm} L{3.6cm} L{3.8cm} L{4.0cm}}
+\caption{Play Pair 关键架构设计决策与权衡矩阵}
+\label{tab:arch-decisions} \\
+\toprule
+\textbf{设计问题} & \textbf{选定决策} & \textbf{核心依据} & \textbf{代价与限制} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{设计问题} & \textbf{选定决策} & \textbf{核心依据} & \textbf{代价与限制} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+模块组织形态 & 模块化单体与 Port 接口隔离 & 兼顾单库事务强原子性与依赖方向可控性 & 需凭包边界纪律防止进程内越权直连 \\
+AI 产出权限 & 仅生成回复、草案、暂定假设/待核实事实或私有建议 & 概率输出不可代替人类作协同决策 & 需人类显式审阅确认，增加把关步数 \\
+团队共识判定 & 仅认已认证成员“支持/反对/撤回”显式立场 & 维护真实所有权，防止沉默或 AI 伪造共识 & 无法因长静默自动收敛提案 \\
+已发布演进 & V1 不可变，后续变更与回溯均追加快照修订 & 支持双版差异比对、安全回溯与历史审计 & 需持久化多版快照并校验版本链 \\
+并发覆盖防护 & 基于 \texttt{baseRevision} 的乐观并发控制 + 行锁 & 契合审阅式协商节奏，语义整体自洽 & 冲突时后提交者须刷新对比后重提 \\
+外部结果接纳 & 经解码、白名单、来源重绑定与防退化管道校验 & 将不可信输出限制在可失败边界内 & 严格过滤会提高异常输出重试率 \\
+入口与管理安全 & 全接口零信任逐次鉴权，CLI 独立提权，凭证存摘要 & 界面隐藏无效，须同时防外部刷量与内窥 & 增加鉴权、限流与操作审计开销 \\
+成本与滥用治理 & 锁内双层配额预占、8 路信号量、调用上限与 PoW & 防止滥用、供应商费用失控与进程耗尽 & 高峰限流或开启 PoW 时须等待或解算 \\
+外部局部故障 & 适配器统一超时映射，失败时保留已有状态 & 防止依赖抖动损毁计划或误报成功 & 上游不可用时部分辅助能力暂降级 \\
+变更可解释性 & 留存来源、假设、引用消息、立场与审计前后值 & 使成员与运维清晰追溯依据与权责变化 & 历史事件与审计数据随协作累积 \\
+\end{longtable}
+
+\section{核心领域结构与行为建模}
+\label{sec:domain-behavioral}
+
+\subsection{五步 OOD 与核心领域类图}
+
+遵循 \citet{sommerville2015} 的\textbf{五步面向对象设计流程}（界定上下文 $\rightarrow$ 识别领域对象 $\rightarrow$ 定义类型化属性与方法 $\rightarrow$ 提炼泛化与关联类 $\rightarrow$ 抽象最小外部服务接口），系统以持续演进的 \texttt{Trip} 为聚合核心建立三栏式领域类图（图~\ref{fig:domain-class}）。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.80\textwidth,height=0.42\textheight,keepaspectratio]{diagrams/fig-4-3-domain-class.pdf}
+\caption{Play Pair 核心领域模型 UML 类图（含三栏属性方法与两端多重性）}
+\label{fig:domain-class}
+\end{figure}
+
+图~\ref{fig:domain-class} 的三项结构决策有效消除了核心耦合风险：第一，引入独立值对象 \texttt{PlanSnapshot}（封装 \texttt{normalize()} 与 \texttt{validate\allowbreak Integrity()}），由 \texttt{Draft}、不可变 \texttt{Plan\allowbreak Version} 与 \texttt{Plan\allowbreak Revision} 各自组合持有并由 \texttt{Plan\allowbreak Proposal} 聚合引用，切断冻结基线与修订链对可变 \texttt{Draft} 的反向依赖；第二，将成员关系抽为关联类 \texttt{Trip\allowbreak Membership}（承载 \texttt{joinedAt} 与个人置顶 \texttt{pinned}），防止个体视图状态污染共享项目；第三，将 \texttt{Member\allowbreak Requirement} 泛化为 \texttt{HardConstraint}（携带 \texttt{checkViolation\allowbreak (snapshot)}）与 \texttt{SoftPreference}，使写路径确定性拦截精准作用于硬约束。
+
+\subsection{三阶段状态机与协同超级状态}
+
+在行为视角的\textbf{事件驱动建模}层面~\citep{sommerville2015}，图~\ref{fig:state-machine} 刻画了项目历经草案规划（\texttt{DraftPlanning}）、不可变冻结（\texttt{BaselineV1}）并进入\texttt{SharedCollaboration} 超级状态（Super-state）的完整流转。该超级状态封装两条并行演进轨：\texttt{PlanChain} 在 \texttt{[修订号一致 \&\& 单向硬约束通过]} 监护下从 \texttt{Rev = 1} 单调追加；\texttt{PlanProposal} 则严格经历四态流转。核心状态迁移由表~\ref{tab:state-transitions} 摘要。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth,height=0.45\textheight,keepaspectratio]{diagrams/fig-4-4-state-machine.pdf}
+\caption{Play Pair 核心计划生命周期与 \texttt{SharedCollaboration} 超级状态机图}
+\label{fig:state-machine}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{核心生命周期状态与刺激迁移摘要表}
+\label{tab:state-transitions}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{2.5cm} L{2.4cm} L{3.2cm} L{2.3cm} Y}
+\toprule
+\textbf{当前状态} & \textbf{触发刺激} & \textbf{监护条件（Guard）} & \textbf{目标状态} & \textbf{原子副作用与不变量} \\
+\midrule
+\texttt{Guiding} & 回答引导 / 委托 AI & 无在途请求且配额充足 & \texttt{DraftReady} & 保存草案快照，标注假设与待核实项 \\
+\texttt{DraftPlanning} & 发起人发布 V1 & 无在途 AI、修订一致且结构自洽 & \texttt{BaselineV1} & 冻结不可变 V1，筹备对话转只读 \\
+\texttt{BaselineV1} & 成员经邀请加入 & 邀请未过期/吊销且已认证 & \texttt{SharedCollab.} & 建立成员归属，激活 \texttt{Rev=1} 协商空间 \\
+\texttt{ActiveRevision} & 保存 / 回溯 / 采纳 & 修订号一致且硬约束通过 & \texttt{ActiveRevision} & 行锁内追加 \texttt{Rev+1} 不可覆盖快照 \\
+\texttt{AwaitingConfirm.} & 作者确认公开 & 为提案作者且存在实质变更 & \texttt{Pending} & 预计算冲突提示并向全员公开 \\
+\texttt{Pending} & 成员请求应用建议 & 修订、单向硬约束及硬需求通过 & \texttt{Applied} & 追加新修订并回填 \texttt{appliedRevision} \\
+\texttt{Awaiting} / \texttt{Pending} & 作者主动撤回 & 为提案作者且尚未 \texttt{Applied} & \texttt{Withdrawn} & 永久退出待议队列并保留轨迹 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{跨泳道数据流与 AI 围堵}
+
+在\textbf{数据驱动建模}层面~\citep{sommerville2015}，图~\ref{fig:activity-swimlane} 通过三泳道与显式 \texttt{[guard]} 条件将不可信 \texttt{«system» AI 顾问}围堵在第三泳道：AI 的检索辅助输出必经第二泳道严格解码与来源重绑定，任何推进基线或共享修订的分支判断均把守在人类泳道与确定性业务核泳道之内，终审失败立即回退 \texttt{409} 并保留既有草稿。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\textwidth,height=0.40\textheight,keepaspectratio]{diagrams/fig-4-5-activity-swimlane.pdf}
+\caption{Play Pair 三泳道业务活动图（隔离人类决策、业务核仲裁与不可信 AI 边界）}
+\label{fig:activity-swimlane}
+\end{figure}
+
+\section{关键并发交互与物理部署视图}
+\label{sec:concurrent-deployment}
+
+\subsection{BCE 交互分层与行锁乐观并发控制}
+
+图~\ref{fig:seq-v1} 与图~\ref{fig:seq-proposal} 遵循 \textbf{BCE（Boundary--Control--Entity）}交互结构，刻画两处高风险提交护栏。在 V1 发布链路（图~\ref{fig:seq-v1}）中，接入边界（Boundary）接收 \texttt{POST /publish} 后，规划业务核（Control）先做既有 V1 幂等短路；若仍处草案态，则开启事务对存储实体（Entity）施加排他行锁（\texttt{FOR UPDATE}）~\citep{postgresql_locking}，在锁内复核 \texttt{baseRevision}、无在途消息与结构自洽后再原子冻结 V1。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\textwidth,height=0.36\textheight,keepaspectratio]{diagrams/fig-4-6-seq-publish-v1.pdf}
+\caption{关键并发交互时序图：初版基线（V1）的幂等锁定与发布校验}
+\label{fig:seq-v1}
+\end{figure}
+
+在建议应用链路（图~\ref{fig:seq-proposal}）中，公开确认（\texttt{/confirm}）与正式合入（\texttt{/apply}）严格分离：前者校验实质变更并预计算冲突；后者在 \texttt{FOR UPDATE} 行锁内终审 \texttt{baseRevision}、结构自洽、单向硬约束保护及全员活跃硬需求，一旦发现并发前移或约束违背即回滚返回 \texttt{409} / \texttt{422}，彻底杜绝静默覆盖。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\textwidth,height=0.36\textheight,keepaspectratio]{diagrams/fig-4-7-seq-apply-proposal.pdf}
+\caption{关键并发交互时序图：公开确认与排他行锁下的计划建议并发应用}
+\label{fig:seq-proposal}
+\end{figure}
+
+\subsection{物理部署视图（Physical View）}
+
+对应 \citet{kruchten1995} 的\textbf{物理视图}，图~\ref{fig:deployment} 将构建产物映射至运行节点：前端由现代浏览器（React 19 SPA）与 Tauri 2 桌面壳（原生 HTTP 与 \texttt{Documents} 沙箱）共用同一套产出~\citep{react_ts,tauri2}，经 $\le 1$~MB 限额的 HTTPS JSON 接入应用容器；服务端将在线 HTTP 服务（\texttt{cmd/server}，Gin 1.12 + 8 路 AI 信号量）与高权限运维 CLI（\texttt{migrate} / \texttt{seed-admin} / \texttt{admin} / \texttt{place-check}）编译分离以收缩攻击面；持久卷内的 \texttt{PostgreSQL 17} 受 \texttt{goose} 迁移管控，云端大模型、地图、气象与图库服务则置于超时适配器之后。
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\textwidth,height=0.34\textheight,keepaspectratio]{diagrams/fig-4-8-deployment.pdf}
+\caption{Play Pair 物理部署视图（4+1 Physical View）与运行时进程边界}
+\label{fig:deployment}
+\end{figure}
+
+\section{设计模式落地映射}
+\label{sec:design-patterns}
+
+面向微观模块的可扩展性，Play Pair 遵循 \citet{freeman2004} 提倡的\textbf{经验复用（Experience Reuse）}及三项核心面向对象原则：\textbf{封装变化点}、\textbf{针对接口编程}与\textbf{多用组合、少用继承}。表~\ref{tab:design-patterns} 映射了课程所授六类经典设计模式在系统中的实际落点（源码细节见第~\ref{ch:implementation} 章）。
+
+\begin{table}[htbp]
+\centering
+\caption{设计模式在 Play Pair 中的工程落地映射与架构价值}
+\label{tab:design-patterns}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{2.3cm} L{4.2cm} Y}
+\toprule
+\textbf{设计模式} & \textbf{系统中的具体载体} & \textbf{封装的变化维度与工程约束价值} \\
+\midrule
+适配器模式（Adapter） & \texttt{internal/providers}、\texttt{internal/db}、前端 Web/Tauri 平台层 & 将外部 HTTP/JSON、pgx/SQL 与桌面文件沙箱适配为最小消费接口并经 DI 注入，隔离供应商与运行端替换 \\
+外观模式（Façade） & 受控 AI 网关、\texttt{placelookup} 解析入口、\texttt{OpenAPI 3.0.3} 契约~\citep{openapi303} & 屏蔽配额预占、多源地名消歧与后端二十余业务包细节，支撑前后端按单一契约并行独立开发 \\
+策略模式（Strategy） & \texttt{PoWMode}（\texttt{off} / \texttt{registration\_only} / \texttt{all\_ai}）、气象 \texttt{Forecast}/\texttt{History}、三级媒体选择 & 运行期无缝切换防刷挑战、短远期气象及 Wikidata/Commons/图库降级策略，消除条件分支硬编码 \\
+装饰器模式（Decorator） & \texttt{internal/api} 中的 Gin 中间件包装链~\citep{gin_doc} & 不侵入业务处理器即可逐层叠加 $1$~MB 限额、Panic 恢复、日志、超时、限流与逐次 RBAC 鉴权 \\
+观察者模式（Observer）与同步权衡 & 前端 React 19 状态订阅 vs 服务端 \texttt{eventCursor} 游标拉取 & 视图多面板订阅单一模型自动刷新；跨网同步克制使用长连接推送，改用游标拉取简化弱网重连与鉴权恢复 \\
+单例模式克制（Singleton Restraint） & \texttt{internal/app} 启动期注入唯一资源（连接池、\texttt{slog}、8 路信号量、气象缓存） & 禁用包级全局可变单例与隐藏注册表，保证测试可隔离；唯一共享资源在启动入口实例化并接口注入 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+本章以 4+1 视图与模块化单体确立了系统的安全、并发与可扩展架构契约；第~\ref{ch:implementation} 章将进一步阐述其代码模块、持久化模式、关键算法与图形界面的工程实现。

@@ -1,0 +1,30 @@
+flowchart LR
+    subgraph ClientNode["客户端运行节点 (Web / Desktop)"]
+        Browser["现代 Web 浏览器<br/>React 19 SPA (History Router)"]
+        Tauri["Tauri 2 跨平台桌面壳<br/>原生 HTTP 与 Documents 沙箱"]
+    end
+
+    subgraph ServerNode["应用服务节点 (Container / Host)"]
+        GoSrv["Go HTTP 主服务 (cmd/server)<br/>Gin 1.12 + 8 路 AI 信号量"]
+        GoCLI["独立运维 CLI 工具集<br/>migrate / seed-admin / admin / place-check"]
+    end
+
+    subgraph DataNode["持久化数据节点 (Docker Volume)"]
+        PG[("PostgreSQL 17<br/>关系元数据 + JSONB 快照<br/>goose 00001..00017")]
+    end
+
+    subgraph CloudExt["外部无状态云服务"]
+        DS["DeepSeek API & 搜索网关"]
+        AMAP["高德地理/步行/静态图"]
+        METEO["Open-Meteo / MET / wttr.in"]
+        WIKI["Wikimedia / Pixabay / Pexels"]
+    end
+
+    Browser <-->|"HTTPS / JSON (≤1 MB)"| GoSrv
+    Tauri <-->|"原生 HTTPS / JSON"| GoSrv
+    GoSrv <-->|"pgx 连接池 + FOR UPDATE 行锁"| PG
+    GoCLI -->|"独立迁移与零信任提权"| PG
+    GoSrv -->|"超时与有界适配器"| DS
+    GoSrv -->|"坐标与路径"| AMAP
+    GoSrv -->|"气象与气候缓存"| METEO
+    GoSrv -->|"实体媒体与封面"| WIKI

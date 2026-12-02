@@ -1,0 +1,33 @@
+flowchart LR
+    subgraph Entries["多进程入口 (共用同一领域内核)"]
+        WebSrv["Web API 主服务<br/>cmd/server"]
+        Tools["独立运维 CLI 工具<br/>migrate / seed-admin / admin / place-check"]
+    end
+
+    Boot["启动装配与依赖注入<br/>internal/app"]
+
+    subgraph CoreBox["服务端模块化单体内核"]
+        Ingress["HTTP 接入、鉴权与错误映射<br/>internal/api"]
+        Domain["核心业务领域包<br/>仅声明抽象 Port 接口 (零 HTTP/SQL 耦合)"]
+    end
+
+    subgraph Adapters["基础设施适配器 (实现 Port 接口)"]
+        PgDB[("PostgreSQL 适配器<br/>internal/db (sqlc + goose)")]
+        ExtHTTP["外部能力适配器<br/>internal/providers"]
+    end
+
+    Contract["OpenAPI 3.0.3 单一契约 (PIM)<br/>api/openapi.yaml"]
+    FE["Web & 桌面端前端<br/>TypeScript 强类型客户端"]
+
+    WebSrv --> Boot
+    Tools --> Boot
+    Boot -. "装配连接池与适配器" .-> Domain
+    Boot -. "绑定路由与中间件" .-> Ingress
+
+    FE <-->|"契约约束 JSON / 媒体请求"| Ingress
+    Contract -. "oapi-codegen (PSM: Go DTO)" .-> Ingress
+    Contract -. "openapi-typescript (PSM: TS)" .-> FE
+
+    Ingress --> Domain
+    PgDB -. "实现 Repository Port" .-> Domain
+    ExtHTTP -. "实现 Generator / 查询 Port" .-> Domain

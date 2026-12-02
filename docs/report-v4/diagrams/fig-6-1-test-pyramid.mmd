@@ -1,0 +1,17 @@
+flowchart TB
+    subgraph DevStage["阶段一：开发测试 (Development Testing)"]
+        L1["第一层：单元测试 (Unit Testing)<br/>纯领域不变量、归一化、JSON Diff、PoW、EP/BVA 边界与状态序列 (内存替身)"]
+        L2["第二层：组件与静态契约测试 (Component & Static Inspection)<br/>OpenAPI 契约与类型无漂移、服务编排组件接口、三类接口错误验证"]
+        L3["第三层：数据库事务集成测试 (Integration Testing)<br/>真实 PostgreSQL 17 行锁竞争、部分唯一索引与游标分页"]
+    end
+
+    subgraph RelStage["阶段二：发布测试 (Release Testing)"]
+        L4["第四层：端到端场景与过载软失效测试 (Scenario, E2E & Fail-Soft)<br/>无头浏览器多角色场景回归、并发乐观锁竞争、8 路信号量与限流压力降级"]
+        L5["第五层：实网环境与生产压测 (Live Probe & Full-Load Release)<br/>真实大模型/地理 API 抽检与多用户广域网长时压测 (独立配置按需触发)"]
+    end
+
+    subgraph UserStage["阶段三：用户测试 (User Testing)"]
+        U1["Alpha / Beta / 验收边界<br/>真实结伴旅行团队对照组可用性调研与桌面真机签名验收 (Ch.7 演进规划)"]
+    end
+
+    L1 --> L2 --> L3 --> L4 --> L5 --> U1

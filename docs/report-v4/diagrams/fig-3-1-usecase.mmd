@@ -1,0 +1,73 @@
+flowchart LR
+    subgraph PrimaryActors["主参与者 (Primary Actors)"]
+        Guest(["未登录受邀访客"])
+        Organiser(["项目发起人"])
+        Member(["出行成员"])
+        Admin(["系统管理员"])
+    end
+
+    subgraph SystemBoundary["Play Pair 系统边界 (System Boundary)"]
+        UC01(["UC-01 注册用户账号"])
+        UC02(["UC-02 登录、会话与退出"])
+        UC03(["UC-03 创建项目并发起规划"])
+        UC04(["UC-04 单题引导与生成草案"])
+        UC05(["UC-05 审阅并发布初版 V1"])
+        UC06(["UC-06 创建与管理出行邀请"])
+        UC07(["UC-07 预览概况并加入出行"])
+        UC08(["UC-08 编辑共享计划与退出"])
+        UC09(["UC-09 历史对比与安全回溯"])
+        UC10(["UC-10 表达需求、候选与立场"])
+        UC11(["UC-11 提出、确认与应用建议"])
+        UC12(["UC-12 请求 AI 讨论与改版辅助"])
+        UC13(["UC-13 管理注册码、策略与审计"])
+        UC14(["UC-14 地点、路线、天气与导出"])
+        UC_Check(["«sub» 结构与约束校验"])
+        UC_PoW(["«sub» PoW 防自动化校验"])
+    end
+
+    subgraph ExternalSystems["外部辅助系统 «system»"]
+        LLM(["«system» AI 模型与检索服务"])
+        MapSvc(["«system» 地图与步行服务"])
+        WeatherSvc(["«system» 气象与气候服务"])
+        MediaPlaceSvc(["«system» 多源地名与图库"])
+    end
+
+    Guest --- UC01
+    Guest --- UC07
+
+    Organiser --- UC02
+    Organiser --- UC03
+    Organiser --- UC04
+    Organiser --- UC05
+    Organiser --- UC06
+    Organiser -->|"泛化 (V1后作为成员)"| Member
+
+    Member --- UC02
+    Member --- UC07
+    Member --- UC08
+    Member --- UC09
+    Member --- UC10
+    Member --- UC11
+    Member --- UC12
+    Member --- UC14
+
+    Admin --- UC02
+    Admin --- UC13
+
+    UC05 -. "«include»" .-> UC_Check
+    UC08 -. "«include»" .-> UC_Check
+    UC11 -. "«include»" .-> UC_Check
+    UC07 -. "«include» [加入时]" .-> UC02
+
+    UC01 -. "«extend» [未注册访客]" .-> UC07
+    UC12 -. "«extend» [AI 辅助草拟]" .-> UC11
+    UC_PoW -. "«extend» [策略开启]" .-> UC01
+    UC_PoW -. "«extend» [all_ai 模式]" .-> UC12
+
+    UC03 --- LLM
+    UC04 --- LLM
+    UC12 --- LLM
+    UC10 --- MapSvc
+    UC14 --- MapSvc
+    UC14 --- WeatherSvc
+    UC14 --- MediaPlaceSvc

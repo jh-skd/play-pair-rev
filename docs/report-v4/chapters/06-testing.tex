@@ -1,0 +1,354 @@
+\chapter{测试与评估（Testing and Evaluation）}
+\label{ch:testing}
+
+为验证 Play Pair 是否忠实履行第~\ref{ch:requirements} 章需求承诺及第~\ref{ch:architecture}--\ref{ch:implementation} 章架构不变量，项目构建了覆盖静态契约、离线单元、真实 PostgreSQL 事务集成、浏览器场景回归与过载基准的五层验证体系。本章阐述策略映射、边界与接口错误用例、自动化与实库实证、性能软失效基准，并完成全链路需求评估与追踪闭合。
+
+% ============================================================================
+\section{测试策略、课程阶段映射与方法论}
+\label{sec:test-strategy}
+% ============================================================================
+
+Play Pair 兼具确定性领域不变量（单向硬约束、预算校验、乐观锁、配额预占）与高不确定性外部异步边界（大模型、联网检索、地理与气象接口）。为兼顾回归速度、故障可复现性与事务真实性，系统建立五层风险导向验证金字塔，并严格映射至 \citet{sommerville2015} 的软件测试三阶段模型（图~\ref{fig:test-pyramid}）：
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[height=0.35\textheight,keepaspectratio]{diagrams/fig-6-1-test-pyramid.pdf}
+\caption{Play Pair 五层验证金字塔与 Sommerville 三阶段测试映射关系}
+\label{fig:test-pyramid}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{开发测试（Development Testing，第一至三层）：}
+  \textit{单元测试（第一层）}依托内存替身隔离检验函数、对象方法与状态序列不变量（慢哈希、PoW、归一化、JSON Pointer 差异、单向约束、防退化打分及前端恢复状态机）；
+  \textit{组件测试（第二层）}经由最小能力 Port 接口检验复合服务编排（\texttt{planning}、\texttt{negotiation}、\texttt{sharedplan} 及 HTTP 网关）与 OpenAPI 3.0.3 契约构建一致性；
+  \textit{系统测试（第三层）}基于真实 \texttt{PostgreSQL 17.11} 容器与 \texttt{goose} 迁移串联应用装配层与 \texttt{sqlc} 仓储，验证内存桩无法覆盖的物理行锁、部分唯一索引与游标分页。
+  \item \textbf{发布测试（Release Testing，第四至五层）：}
+  第四层涵盖\textbf{基于需求的测试}、无头浏览器与确定性网络桩驱动的\textbf{场景化 E2E 测试}~\citep{playwright_vitest}，以及\textbf{性能与过载软失效测试}；第五层为按需触发的实网探针配置（1 文件、4 用例），专用于抽检真实大模型与地理接口连通性，不混入离线回归以免外部波动污染确定性基线。
+  \item \textbf{用户测试（User Testing，Alpha / Beta / 验收边界）：}
+  当前已完成离线与实库发布前技术验证，尚未开展真实旅行团队对照实验与系统可用性量表（SUS）评分，亦未完成桌面端代码签名真机验收（见第~\ref{sec:eval-trace} 节）。
+\end{enumerate}
+
+方法论上，项目坚持两项互补准则~\citep{sommerville2015}：其一，\textbf{静态验证与动态测试协同}——借助 \texttt{oapi-codegen}、\texttt{openapi-typescript}、\texttt{sqlc diff} 与 Go/TypeScript 构建在运行前消除结构漂移，再以启用 \texttt{-race} 的动态套件捕获并发隐患；其二，\textbf{确认测试与缺陷测试并重}——确认测试核验正常路径，缺陷测试构造超长载荷、空差异建议、跨作用域 PoW 重放及乱序响应主动诱发故障。遵循 \textbf{Dijkstra 定律}~\citep{dijkstra1970}（测试只能证明缺陷存在，不能证明其完全不存在），系统以契约静态锁死、物理行锁与 Fail-Soft 护栏共同收敛残余风险。
+
+% ============================================================================
+\section{边界值设计、接口错误分类与关键用例}
+\label{sec:test-cases}
+% ============================================================================
+
+\subsection{等价类划分（EP）与边界值分析（BVA）}
+
+面向系统核心数值、容量与协议字段约束，表~\ref{tab:ep-bva} 运用等价类划分（EP）与边界值分析（BVA）设计覆盖有效区间与 $\min-1$、$\min$、$\mathrm{mid}$、$\max$、$\max+1$ 边界刺激的测试取样点。
+
+{\footnotesize
+\begin{longtable}{L{2.7cm} L{2.6cm} L{3.1cm} L{5.4cm}}
+\caption{核心域边界值分析与等价类划分设计表（EP / BVA）}
+\label{tab:ep-bva} \\
+\toprule
+\textbf{受控参数 / 字段} & \textbf{有效等价类} & \textbf{无效等价类} & \textbf{BVA 边界取样点（实测行为）} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{受控参数 / 字段} & \textbf{有效等价类} & \textbf{无效等价类} & \textbf{BVA 边界取样点（实测行为）} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+口令长度（\texttt{password}） & $12$--$72$~B UTF-8 & $<12$~B 或 $>72$~B & $11$~B（拒）、$12$~B（过）、$32$~B（过）、$72$~B（过）、$73$~B（拒） \\
+参与人数（\texttt{participants}） & $[1, 1000]$ 整数 & $\le 0$ 或 $>1000$ & $0$（拒）、$1$（过）、$4$（过）、$1000$（过）、$1001$（拒） \\
+行程天数（\texttt{trip\_days}） & $[1, 61]$ 天 & $\le 0$ 或 $>61$ 天 & $0$（拒）、$1$（过）、$7$（过）、$61$（过）、$62$（拒） \\
+单段活动（\texttt{activity}） & $(0, 24]$~h & $\le 0$~h 或 $>24$~h & $0$~h（拒）、$0.5$~h（过）、$4$~h（过）、$24$~h（过）、$24.5$~h（拒） \\
+推理轮次（\texttt{ModelCalls}） & $[0, 4]$ 次/操作 & $<0$ 或 $>4$ & $-1$（拒）、$0$（过）、$2$（过）、$4$（过）、$5$（拒） \\
+搜索次数（\texttt{SearchCalls}） & $[0, 3]$ 次/操作 & $<0$ 或 $>3$ & $-1$（拒）、$0$（过）、$1$（过）、$3$（过）、$4$（拒） \\
+PoW 难度（\texttt{PoW}） & $[0, 64]$ bits & $<0$ 或 $>64$ & $-1$（拒）、$0$（过）、$14$（过）、$64$（过）、$65$（拒） \\
+JSON 请求体上限 & $(0, 1\text{ MiB}]$ & $>1\text{ MiB}$（$1,048,576$~B） & $1$~B（过）、$16$~KiB（过）、$1\text{ MiB}$（过）、$1.2\text{ MiB}$（\texttt{413} 拒） \\
+检索词（\texttt{search\_web}） & $[1, 128]$ 字符 & 空串或 $>128$ Unicode 字符 & $0$（拒）、$1$（过）、$24$（过）、$128$（过）、$129$（拒） \\
+\end{longtable}
+}
+
+\subsection{接口错误三分法与安全验证关键用例}
+
+围绕 \citet{sommerville2015} 界定的\textbf{三类接口错误}——\textbf{接口误用（Interface Misuse）}、\textbf{接口误解（Interface Misunderstanding）}与\textbf{时序错误（Timing Errors）}——并结合 \textbf{OWASP ASVS} 安全基线~\citep{owasp_asvs}，表~\ref{tab:tc-core} 统合了服务端与客户端核心代表性测试用例。安全防线上，全库经由 \texttt{sqlc} 参数化查询消除 SQL 注入，网关以 $1$~MiB 上限与严格解码阻断 DoS，前端采用安全文本插值防御 XSS，PoW 与虚拟恒时 \texttt{bcrypt} 比对分别遏制重放与账号枚举。
+
+{\footnotesize
+\begin{longtable}{L{1.45cm} L{2.05cm} L{1.45cm} L{4.15cm} L{3.35cm} L{0.85cm}}
+\caption{服务端与客户端核心边界、接口错误分类与安全测试用例（TC-BE-01--08, TC-FE-01--07）}
+\label{tab:tc-core} \\
+\toprule
+\textbf{编号 / 需求} & \textbf{接口错误 / 安全} & \textbf{测试层级} & \textbf{场景构造与故障注入} & \textbf{预期断言与防御结果} & \textbf{实测} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{编号 / 需求} & \textbf{接口错误 / 安全} & \textbf{测试层级} & \textbf{场景构造与故障注入} & \textbf{预期断言与防御结果} & \textbf{实测} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{6}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\multicolumn{6}{l}{\textbf{第一部分：服务端核心边界与安全测试用例（TC-BE-01 至 TC-BE-08）}} \\
+\midrule
+\tc{TC-BE-01} \newline \req{FR-1.1}, \req{1.3} & Misuse \newline 抗枚举 / SQLi & Unit / System & 注册夹带管理员字段；同码并发注册；错密与不存在邮箱对比 & 拒授予特权；仅一次成功；错误体与耗时恒定；\texttt{sqlc} 参数化防注入 & Pass \\
+\midrule
+\tc{TC-BE-02} \newline \req{FR-1.2}, \req{NFR-4} & Misunderstanding \newline PoW 防重放 & Unit / System & \texttt{registration} PoW 误用于 \texttt{all\_ai}；同挑战重放两次 & 跨作用域或二次消费均被拒；5~min 过期挑战自动失效 & Pass \\
+\midrule
+\tc{TC-BE-03} \newline \req{FR-2.3}, \req{NFR-1} & Misunderstanding \newline 溯源守卫 & Component & 草案含未确认假设，且声明引用未入库检索记录的编造 URL & 允许保留假设发布；编造 URL 剥离，条目强制降标“待核实” & Pass \\
+\midrule
+\tc{TC-BE-04} \newline \req{FR-2.4}, \req{NFR-6} & Timing Error \newline 互锁幂等 & Component / System & 预算/重叠异常或在途 AI 时发布 V1；合法草案连发两次 & 缺陷与在途均拦截；唯一冻结 V1，重复发布幂等返回原基线 & Pass \\
+\midrule
+\tc{TC-BE-05} \newline \req{FR-3.1}--\req{3.2} & Timing Error \newline 脱敏隔离 & Component / System / Fail-Soft & 访客预览邀请；重复接受邀请；两成员携同旧修订并发保存 & 预览零泄隐私；加入幂等；后者 \texttt{409} 冲突拒覆盖前者修订 & Pass \\
+\midrule
+\tc{TC-BE-06} \newline \req{FR-4.3}, \req{NFR-5} & Misuse / Misund. \newline 隐私隔离 & Unit / Component / System & 公开零差异空建议；尝试应用放宽预算建议；他人读取私有建议 & 空差异拒公开；违背单向硬约束或硬需求禁应用；私有建议不可见 & Pass \\
+\midrule
+\tc{TC-BE-07} \newline \req{FR-4.4}, \req{6.2}--\req{6.3} & Misuse \newline 载荷 DoS 防护 & Component / Fail-Soft & AI 原样复述原计划；管理配置越界；提交 $>1$~MiB 体或前置冲突 & 触发纠偏或拦截；越界拒收；超 $1$~MiB 返 \texttt{413}；前置失败退还配额 & Pass \\
+\midrule
+\tc{TC-BE-08} \newline \req{FR-5.1}, \req{NFR-3} & Misunderstanding \newline 防退化粒度 & Unit / Component & 检索高铁站“郴州西站”时，地理源仅退化返回市级中心点 & 拒绝用市中心冒充交通枢纽，强制标注“位置待确认” & Pass \\
+\midrule
+\multicolumn{6}{l}{\textbf{第二部分：客户端界面交互、时序错乱与并发恢复用例（TC-FE-01 至 TC-FE-07）}} \\
+\midrule
+\tc{TC-FE-01} \newline \req{FR-1.2}, \req{NFR-1} & Timing \newline 异步响应 & Unit / Interface & 带注册码提交触发 PoW 校验，检测主线程与取消能力 & 后台 Web Worker 求解带可取消进度条，保留原注册码不卡死 & Pass \\
+\midrule
+\tc{TC-FE-02} \newline \req{FR-2.2}, \req{NFR-3} & 接口异常 \newline 故障草稿保护 & Unit / Interface & 跨月日历提交；发消息注入 5xx/超时；多选期间刷新页面 & 防连点直达视图；发信失败“恢复到输入框”；刷新还原最新提问 & Pass \\
+\midrule
+\tc{TC-FE-03} \newline \req{FR-2.1}, \req{NFR-5} & \textbf{Timing Error} \newline 乱序响应丢弃 & Interface & 在项目 A 发出延迟 AI 请求后瞬切项目 B，随后 A 响应迟到 & 经项目与请求标识比对自动丢弃 A 迟到响应，绝不污染项目 B & Pass \\
+\midrule
+\tc{TC-FE-04} \newline \req{FR-3.1}--\req{3.2} & \textbf{Timing Error} \newline 冲突草稿保留 & Interface & 访客预览后登录回跳；编辑共享计划提交遭遇 \texttt{409} 版本冲突 & 登录后自动定位回原邀请；\texttt{409} 冲突完整保留用户输入防覆盖 & Pass \\
+\midrule
+\tc{TC-FE-05} \newline \req{FR-4.2}--\req{4.3} & \textbf{Timing Error} \newline 迟到轮询免疫 & Unit / Interface & 成员三态表态；应用建议升版后注入早先发出的旧修订轮询迟到 & 独立列出未表态名单；应用需二次确认且旧版轮询绝不回滚画面 & Pass \\
+\midrule
+\tc{TC-FE-06} \newline \req{FR-5.1}--\req{5.3} & Misunderstanding \newline XSS 安全防御 & Unit / Interface & 远期出行气象查询；1440/390/320~px 视口；输入含脚本片段文本 & 切为“历史气候参考”；多视口零溢出与输入法防误发；安全转义无 XSS & Pass \\
+\midrule
+\tc{TC-FE-07} \newline \req{FR-1.3}, \req{FR-6.1} & Misuse \newline 权限与凭据 & Interface & 普通成员直访管理路由；停用 AI 开关；关闭一次性注册码弹窗 & 即刻屏蔽非管理路由；停用 AI 二次弹窗；关闭后本地零明文留存 & Pass \\
+\end{longtable}
+}
+
+% ============================================================================
+\section{自动化回归与真实 PostgreSQL 集成测试实证}
+\label{sec:test-results}
+% ============================================================================
+
+在工作分支上（运行环境 Go \texttt{1.27.4 darwin/arm64}、\texttt{postgres:17.11-alpine}），系统完成了静态契约校验、前后端单元测试、无头浏览器场景回归及真实数据库事务集成全量运行，汇总见表~\ref{tab:test-summary} 与图~\ref{fig:integration-summary}。
+
+{\footnotesize
+\begin{longtable}{L{2.85cm} L{4.25cm} L{3.1cm} L{3.6cm}}
+\caption{Play Pair 分层自动化回归与真实 PostgreSQL 17 集成验证实测汇总}
+\label{tab:test-summary} \\
+\toprule
+\textbf{验证套件 / 层次} & \textbf{执行命令与受控环境} & \textbf{覆盖规模} & \textbf{实测结果与耗时} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{验证套件 / 层次} & \textbf{执行命令与受控环境} & \textbf{覆盖规模} & \textbf{实测结果与耗时} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+OpenAPI 与 SQLC 校验 & \texttt{make generate-check}（\texttt{check-openapi.sh}、\texttt{sqlc diff} 与 \texttt{check-api-contract.mjs}） & 56 路径 / 65 操作端点、全量 SQL 与 TS 类型 & \textbf{Pass}（退出码 0，\texttt{check-openapi.sh} 0.623~s，零漂移） \\
+\midrule
+前端类型与生产打包 & TypeScript 严格编译与 Vite 生产打包 & 全部前端源码，共 2,013 个模块 & \textbf{Pass}（退出码 0，打包耗时 762~ms，0 错误） \\
+\midrule
+后端 Go 单元测试 & \texttt{go test -race -count=1 -json -timeout 90s ./...}（内存桩隔离） & 30 个模块包：23 测试包通过、7 无测试包跳过 & \textbf{Pass}（185 顶层 + 177 子测试 = \textbf{362} 用例，墙钟 9.807~s，累计 45.233~s，0 竞态） \\
+\midrule
+前端 Vitest 单元测试 & Vitest 虚拟 DOM 与桩请求隔离运行~\citep{playwright_vitest} & 21 个测试文件 & \textbf{Pass}（\textbf{209} 用例全过，493~ms，0 失败、0 跳过） \\
+\midrule
+Playwright E2E 回归 & 真实浏览器内核 + 确定性网络桩~\citep{playwright_vitest} & 17 个端到端场景套件 & \textbf{Pass}（\textbf{144} 用例全过，3.6~min，0 失败、0 跳过） \\
+\midrule
+真实 PostgreSQL 17 集成套件 & \texttt{postgres:17.11-alpine} + \texttt{goose}（\texttt{migrate up} exit 0） + \texttt{go test -race -json -timeout 120s -tags=integration ./...} & 14 个集成测试文件（\texttt{internal/app} 4 文件 / \texttt{internal/db} 10 文件） & \textbf{Pass}（集成专项：25 + 1 = \textbf{26} 用例，累计 57.540~s；全量带标 23 包 210 + 178 = \textbf{388} 用例，墙钟 35.040~s，0 竞态） \\
+\midrule
+外部实网服务探针 & 显式配置实网凭据后独立人工触发 & 1 个文件（4 个外部探测用例） & \textbf{按需独立执行}（隔离 API 密钥与外网波动，不混入离线基线） \\
+\end{longtable}
+}
+
+真实 PostgreSQL 17 集成套件在 \texttt{-race} 下直接验证了内存桩无法覆盖的物理事务语义：\texttt{internal/db}（10 文件、20 项测试 + 1 子测试，累计 25.210~s）验证了 \texttt{goose} 迁移幂等、接受与吊销邀请并发竞态（\texttt{accept\_\allowbreak{}races\_\allowbreak{}with\_\allowbreak{}revoke}）、注册码与 PoW 跨事务单次原子消费、双层 AI 配额预占/释放、共享读写锁及管理审计单次落库；\texttt{internal/app}（4 文件、5 项跨层测试，累计 32.330~s）贯通路由装配与真实事务验证了 M1--M3 接口、PoW 策略与配额切换不变量。
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth,height=0.30\textheight,keepaspectratio]{evidence/integration/fig-6-integration-summary.pdf}
+\caption{Go 单元测试（362 用例）与真实 PostgreSQL 17 集成测试（26 用例）分包实测与耗时分布}
+\label{fig:integration-summary}
+\end{figure}
+
+% ============================================================================
+\section{性能与过载软失效（Performance \& Fail-Soft）基准实测}
+\label{sec:perf-failsoft}
+% ============================================================================
+
+在受控离线环境（Apple M5 10 核、24~GiB 内存、macOS 27.0.1 Build \texttt{26A434}、Go \texttt{go1.27.4 darwin/arm64}）下，项目经由真实 \texttt{api.New(...)} 路由器、OpenAPI 请求校验与 \texttt{httptest.NewRecorder()} 驱动内存仓储执行了 5 轮基准采样（\texttt{-count=5}）与过载竞争测试，且全量代码同步通过 \texttt{go test -race ./...}（0 数据竞态）。
+
+\subsection{核心领域算法与 PoW 算力微基准}
+
+表~\ref{tab:perf-bench} 与图~\ref{fig:perf-latency} 实证了四项关键性能特征：当规模从 3 天 8 活动增至 21 天 80 活动（10 倍活动量）时，\texttt{Normalize} 与 \texttt{Problems} 耗时仅呈温和亚线性上升并稳定在 $21\,\mu\text{s}$ 以内；\texttt{CompareDrafts} 线性扩展至 $0.569\text{ ms}$；高频写路径守卫 \texttt{ValidateExistingConstraints} 与 \texttt{CheckMemberRequirements} 均实现\textbf{零堆分配}与亚微秒响应；PoW 验签恒定为 $\sim 50\text{ ns}$，相比 16-bit 求解形成超过 $7.8\times 10^{4}$ 倍的非对称防护杠杆。
+
+{\footnotesize
+\begin{longtable}{L{4.8cm} L{2.6cm} >{\RaggedLeft\arraybackslash}p{1.45cm} >{\RaggedLeft\arraybackslash}p{1.45cm} >{\RaggedLeft\arraybackslash}p{1.45cm} >{\RaggedLeft\arraybackslash}p{1.3cm}}
+\caption{核心领域算法与 PoW 算力微基准实测结果（\texttt{-count=5}）}
+\label{tab:perf-bench} \\
+\toprule
+\textbf{基准测试项} & \textbf{规模 / 难度} & \textbf{均值 (ns/op)} & \textbf{中位 (ns/op)} & \textbf{内存 (B/op)} & \textbf{分配次数} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{基准测试项} & \textbf{规模 / 难度} & \textbf{均值 (ns/op)} & \textbf{中位 (ns/op)} & \textbf{内存 (B/op)} & \textbf{分配次数} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{6}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\texttt{Normalize} & Small (3d, 8a) & 13,957.6 & 13,976.0 & 2,104 & 23 \\
+\texttt{Normalize} & Medium (7d, 25a) & 14,831.8 & 14,815.0 & 2,408 & 27 \\
+\texttt{Normalize} & Large (21d, 80a) & 17,349.6 & 17,273.0 & 3,448 & 41 \\
+\midrule
+\texttt{Problems} & Small (3d, 8a) & 14,187.2 & 14,077.0 & 2,760 & 18 \\
+\texttt{Problems} & Medium (7d, 25a) & 16,258.6 & 15,779.0 & 4,616 & 22 \\
+\texttt{Problems} & Large (21d, 80a) & 20,538.2 & 20,575.0 & 11,728 & 41 \\
+\midrule
+\texttt{CompareDrafts} & Small (3d, 8a) & 98,436.8 & 97,763.0 & 98,323 & 1,546 \\
+\texttt{CompareDrafts} & Medium (7d, 25a) & 203,731.0 & 203,501.0 & 237,900 & 3,221 \\
+\texttt{CompareDrafts} & Large (21d, 80a) & 569,076.0 & 568,689.0 & 752,795 & 8,698 \\
+\midrule
+\texttt{ValidateExistingConstraints} & Small (3d, 8a) & 269.1 & 267.0 & 0 & 0 \\
+\texttt{ValidateExistingConstraints} & Medium (7d, 25a) & 274.7 & 271.3 & 0 & 0 \\
+\texttt{ValidateExistingConstraints} & Large (21d, 80a) & 267.5 & 269.1 & 0 & 0 \\
+\midrule
+\texttt{CheckMemberRequirements} & Small (4 reqs) & 178.0 & 177.5 & 0 & 0 \\
+\texttt{CheckMemberRequirements} & Medium (12 reqs) & 403.5 & 403.0 & 0 & 0 \\
+\texttt{CheckMemberRequirements} & Large (30 reqs) & 918.3 & 909.4 & 0 & 0 \\
+\midrule
+\texttt{PoWVerify} & 8 / 12 / 14 / 16 bits & 49.9--50.7 & 50.0--50.3 & 0 & 0 \\
+\texttt{PoWSolve} & 8 bits (146.5 hashes) & 7,540.0 & 7,550.0 & 8 & 1 \\
+\texttt{PoWSolve} & 12 bits (4,727.2 hashes) & 250,328.6 & 250,054.0 & 8 & 1 \\
+\texttt{PoWSolve} & 14 bits (17,826.8 hashes) & 955,870.6 & 946,565.0 & 8 & 1 \\
+\texttt{PoWSolve} & 16 bits (74,005.8 hashes) & 3,909,401.8 & 3,907,595.0 & 8 & 1 \\
+\end{longtable}
+}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth,height=0.28\textheight,keepaspectratio]{evidence/benchmarks/fig-6-perf-latency.pdf}
+\caption{Play Pair 核心领域算法微基准耗时扩展性与 PoW 非对称算力开销曲线}
+\label{fig:perf-latency}
+\end{figure}
+
+\subsection{过载软失效边界与高并发乐观锁竞争实测}
+
+表~\ref{tab:failsoft-bench} 与图~\ref{fig:failsoft-concurrency} 证实：三项容量护栏均在微秒至亚毫秒级触发零崩溃软失效（\texttt{429}/\texttt{413}）并在压力消退后自动恢复；在并发度 $N \in \{10, 20, 50\}$ 各自 20 轮同时写入同一修订的冲撞测试中，系统实现每轮唯一成功、其余全返 \texttt{409}、静默覆盖率为 0（50 并发 P99 仅 $1.039\text{ ms}$）。上述基准实证了协议路由、限流与并发状态机本身的扩展性与容量保护正确性，但不等同于跨广域网（WAN）且含真实大模型调用的发布阶段多用户长时 P95 SLA。
+
+{\footnotesize
+\begin{longtable}{L{3.2cm} L{3.2cm} L{3.8cm} L{3.6cm}}
+\caption{过载保护软失效边界与并发共享修订写竞争实测表}
+\label{tab:failsoft-bench} \\
+\toprule
+\textbf{保护机制 / 压测场景} & \textbf{激励规模与负载} & \textbf{成功 / 拦截分布与状态不变量} & \textbf{拒绝耗时与分位延迟} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{保护机制 / 压测场景} & \textbf{激励规模与负载} & \textbf{成功 / 拦截分布与状态不变量} & \textbf{拒绝耗时与分位延迟} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+8 路 AI 并发信号量 \newline （\texttt{planning.Service}） & 20 并发 \texttt{POST /\allowbreak{}trips/:id/\allowbreak{}messages}（慢生成器） & 峰值并发=8；8 次 200（rev $1\to 3$），12 次 \texttt{429}（rev 保持 1）；释放后恢复 200 & 拒绝：\textbf{2,934.0 ns/op}，8,602~B/op，46 allocs（0 panic） \\
+\midrule
+IP 10 req/min 限流 \newline （\texttt{authLimiter}） & 同 IP \texttt{198.51.100.42} 连续 20 次 \texttt{POST /sessions} & 前 10 次 201；后 10 次 \texttt{429}（\texttt{Retry-After: 60}）；异源 IP 正常 201 & 拒绝：\textbf{2,009.2 ns/op}，7,250~B/op，31 allocs \\
+\midrule
+$>1$~MiB 载荷护栏 \newline （\texttt{MaxBytesReader}） & 1.2~MiB（1,258,291~B）\texttt{PUT /\allowbreak{}trips/trip/\allowbreak{}shared-plan} & 立即返 \texttt{413}（\texttt{request\_\allowbreak{}too\_large}）；rev 保持 1；正常提交升至 rev 2 & 拒绝：\textbf{707,517.6 ns/op}，4,207,863~B/op，85 allocs \\
+\midrule
+并发乐观锁写竞争 \newline （$N=10$，20 轮 200 请求） & 10 协程竞争同一修订 & \textbf{20} 次 200 OK（1/轮）、\textbf{180} 次 409（9/轮）、\textbf{0} 静默覆盖 & P50 \textbf{0.117 ms}，P95 \textbf{0.575 ms}，P99 \textbf{0.662 ms}（234,639.4~ns/轮） \\
+\midrule
+并发乐观锁写竞争 \newline （$N=20$，20 轮 400 请求） & 20 协程竞争同一修订 & \textbf{20} 次 200 OK（1/轮）、\textbf{380} 次 409（19/轮）、\textbf{0} 静默覆盖 & P50 \textbf{0.080 ms}，P95 \textbf{0.344 ms}，P99 \textbf{0.646 ms}（467,126.0~ns/轮） \\
+\midrule
+并发乐观锁写竞争 \newline （$N=50$，20 轮 1,000 请求） & 50 协程竞争同一修订 & \textbf{20} 次 200 OK（1/轮）、\textbf{980} 次 409（49/轮）、\textbf{0} 静默覆盖 & P50 \textbf{0.202 ms}，P95 \textbf{0.727 ms}，P99 \textbf{1.039 ms}（1,046,360.0~ns/轮） \\
+\end{longtable}
+}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.94\textwidth,height=0.27\textheight,keepaspectratio]{evidence/benchmarks/fig-6-failsoft-concurrency.pdf}
+\caption{过载保护软失效分布与 10/20/50 并发共享修订写竞争延迟及冲突统计}
+\label{fig:failsoft-concurrency}
+\end{figure}
+
+% ============================================================================
+\section{需求达成评估与端到端追踪闭合}
+\label{sec:eval-trace}
+% ============================================================================
+
+综合第~\ref{sec:test-results}--\ref{sec:perf-failsoft} 节实证数据，表~\ref{tab:e2e-trace} 将功能需求（\req{FR-1}--\req{FR-6}）、系统用例（\uc{UC-01}--\uc{UC-14}）、架构实现机制、实测用例与最终验证结论整合为统一端到端追踪闭合矩阵；表~\ref{tab:nfr-eval} 逐项评估非功能需求（\req{NFR-1}--\req{NFR-9}）并明确标注用户测试与真机发布的客观未覆盖边界。
+
+{\footnotesize
+\begin{longtable}{L{2.25cm} L{1.45cm} L{3.95cm} L{3.85cm} L{2.2cm}}
+\caption{功能需求端到端验证评估与追踪闭合矩阵（FR-1 至 FR-6）}
+\label{tab:e2e-trace} \\
+\toprule
+\textbf{需求编号与主题} & \textbf{对应 UC} & \textbf{架构 / 实现机制} & \textbf{验证用例、基准与层级} & \textbf{实测结论与边界} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{需求编号与主题} & \textbf{对应 UC} & \textbf{架构 / 实现机制} & \textbf{验证用例、基准与层级} & \textbf{实测结论与边界} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\req{FR-1}（\req{1.1}--\req{1.3}）\newline 准入、PoW 与管理隔离 & \uc{UC-01}, \uc{02}, \uc{13} & \texttt{bcrypt} 恒时比对、SHA-256 摘要、作用域 PoW、\texttt{authLimiter}、CLI 引导 & \tc{TC-BE-01/02}、\tc{TC-FE-01/07}；PoW 与限流压测；PG17 单次消费与政策集成（Unit/E2E/PG17） & 核心通过；独立渗透测试未开展 \\
+\midrule
+\req{FR-2}（\req{2.1}--\req{2.4}）\newline 冷启动、引导与 V1 & \uc{UC-03}--\uc{05} & 两阶段保留、严格解码、来源重绑定、有限归一化与唯一 V1 冻结锁 & \tc{TC-BE-03/04}、\tc{TC-FE-02/03}；\texttt{Normalize}/\texttt{Problems}；PG17 规划事务与 \texttt{M1} 集成 & 核心通过；实网大模型按需抽检 \\
+\midrule
+\req{FR-3}（\req{3.1}--\req{3.3}）\newline 邀请、防覆盖与回溯 & \uc{UC-06}--\uc{09} & 脱敏预览、修订号乐观锁、只增快照、JSON Pointer 差异与复检回溯 & \tc{TC-BE-05}、\tc{TC-FE-04}；10/20/50 并发竞争；PG17 邀请竞态、读写锁与 \texttt{M2} 集成 & 核心通过；长周期快照压缩待补 \\
+\midrule
+\req{FR-4}（\req{4.1}--\req{4.4}）\newline 讨论、三态与建议 & \uc{UC-10}--\uc{12} & 硬软需求分类、三态事件归约、四态建议、单向约束保护与 AI 自愈 & \tc{TC-BE-06/07}、\tc{TC-FE-05}；零分配约束检查；PG17 \texttt{M3} 协商全链路集成 & 核心通过；缺全员终稿锁定；依赖轮询 \\
+\midrule
+\req{FR-5}（\req{5.1}--\req{5.3}）\newline 地名、气象与导出 & \uc{UC-14} & 多源防退化打分、高德步行估时、双源气候切换、灵感与 \texttt{Documents} 沙箱 & \tc{TC-BE-08}、\tc{TC-FE-06}；多视口 E2E；PG17 地点与媒体持久化集成（Unit/E2E/PG17） & 逻辑通过；实网配额受限；桌面签名待验 \\
+\midrule
+\req{FR-6}（\req{6.1}--\req{6.3}）\newline 注册码、审计与配额 & \uc{UC-13}, \uc{04}, \uc{12} & 双层日配额行锁预占与前置释放、8 路信号量、JSONB 审计、契约生成 & \tc{TC-BE-07}、\tc{TC-FE-07}；8 路信号量与 1~MiB 压测；\texttt{make generate-check}；PG17 配额与审计集成 & 核心通过；缺管理统计可视化报表 \\
+\end{longtable}
+}
+
+{\footnotesize
+\begin{longtable}{L{1.3cm} L{2.2cm} L{5.1cm} L{5.2cm}}
+\caption{非功能需求（NFR-1 至 NFR-9）实证评估与客观局限边界表}
+\label{tab:nfr-eval} \\
+\toprule
+\textbf{编号} & \textbf{质量维度} & \textbf{已证实的系统保障与测试证据} & \textbf{客观局限与 User / Release 测试边界} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{编号} & \textbf{质量维度} & \textbf{已证实的系统保障与测试证据} & \textbf{客观局限与 User / Release 测试边界} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{续下页}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\req{NFR-1} & 可用性与门槛 & 零表单启动、400~ms 备忘防抖、100\% 故障原文恢复及双语/无障碍获 Vitest 与 144 项 E2E 验证 & 缺乏真实旅行团队大样本 \textbf{User Testing（SUS 问卷与对照实验）} \\
+\req{NFR-2} & 效率与容量 & 8 路并发信号量、10~req/min 限流获 Fail-Soft 压测验证；领域算法达微秒级 & 单机内存桩基准不等同跨广域网与真实商业大模型 P95 SLA \\
+\req{NFR-3} & 可靠与容错 & 模拟 5xx/超时与重点击下零损坏、幂等，实库故障后配额与状态一致 & 外部大模型/地理商波动不可控；PG 主从物理切换未集群演练 \\
+\req{NFR-4} & 零信任安全 & 恒时 \texttt{bcrypt}、SHA-256 摘要、PoW 防重放、\texttt{sqlc} 防注入与 1~MiB \texttt{413} 拦截均已验证 & 尚未委托第三方开展全站渗透测试与红蓝攻防演练 \\
+\req{NFR-5} & 隐私最小化 & 提示词排除、访客脱敏预览及私有建议隔离在组件与实库集成中零外泄 & 合法请求进入上游商业大模型后的保留策略受第三方协议约束 \\
+\req{NFR-6} & 并发一致性 & 10/20/50 并发写入 0 静默覆盖，与真实 PG 行锁竞态集成及迟到轮询丢弃闭环 & 跨地域高并发多节点长时压测吞吐上限尚待生产规模集群实测 \\
+\req{NFR-7} & 可维护与契约 & \texttt{make generate-check}、\texttt{sqlc diff} 与前端构建全绿，模块化边界清晰 & 未来若迁移至 WebSocket/SSE 推送，须同步补充异步契约校验 \\
+\req{NFR-8} & 全程可追溯 & 不可变 V1、只增快照、URL 重绑定、三态事件流与 JSONB 审计均经实库验证 & 全量快照高频演进的压缩归档策略及可视化统计报表尚未实施 \\
+\req{NFR-9} & 多端可部署 & \texttt{postgres:17.11-alpine}、\texttt{goose} 迁移、健康探针与 Vite 构建（762~ms）全链通过 & Tauri 桌面安装包在 Windows/macOS 目标机上的代码签名待真机验收 \\
+\end{longtable}
+}

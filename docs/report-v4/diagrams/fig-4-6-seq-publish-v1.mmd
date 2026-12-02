@@ -1,0 +1,33 @@
+sequenceDiagram
+    actor Organiser as "项目发起人"
+    participant Client as "客户端工作台"
+    participant Boundary as "接入与鉴权边界"
+    participant Core as "规划业务核心"
+    participant Store as "持久化存储"
+
+    Organiser->>+Client: 审阅草案并点击发布初版
+    Client->>+Boundary: POST /publish (Bearer + baseRevision)
+    Boundary->>+Core: 校验会话身份与项目所有权
+    Core->>+Store: 查询当前规划与 V1 记录
+    alt 初版基线 V1 已存在
+        Store-->>Core: 返回既有 V1 基线记录
+        Core-->>Boundary: 幂等返回既有 V1
+        Boundary-->>Client: 200 OK (返回既有 V1 基线)
+    else 尚处于草案状态
+        Core->>Store: 开启事务并加排他行锁 (FOR UPDATE)
+        Store-->>Core: 锁定项目记录并交付最新状态
+        Core->>Core: 复核修订号、无在途消息及结构自洽
+        alt 存在在途消息、结构缺陷或修订过期
+            Core-->>Boundary: 回滚事务并返回结构问题或 409 冲突
+            Boundary-->>Client: 返回规范错误详情（草案完整保留）
+        else 全部校验通过
+            Core->>Store: 写入不可变 V1 基线并冻结草案为只读
+            Store-->>Core: 提交事务确认落库
+            Core-->>Boundary: 返回新生成的 V1 基线
+            Boundary-->>Client: 200 OK (开放邀请与共享工作区)
+        end
+    end
+    deactivate Store
+    deactivate Core
+    deactivate Boundary
+    deactivate Client

@@ -1,0 +1,142 @@
+classDiagram
+    direction TB
+
+    class User {
+        +string id
+        +string email
+        +Role role
+        +authenticate(password) bool
+    }
+
+    class Trip {
+        +string id
+        +string ownerId
+        +string idea
+        +int64 revision
+        +publishV1(rev) PlanVersion
+        +createInvitation(ttl) Invitation
+    }
+
+    class TripMembership {
+        +string tripId
+        +string userId
+        +time joinedAt
+        +bool pinned
+    }
+
+    class Invitation {
+        +string id
+        +bytes tokenHash
+        +time expiresAt
+        +time revokedAt
+        +revoke() void
+        +isValid(now) bool
+    }
+
+    class Draft {
+        +int64 revision
+        +string[] confirmedAssumptionIds
+        +validateForPublish() Problem[]
+    }
+
+    class PlanVersion {
+        +int number
+        +time publishedAt
+        +string publishedBy
+    }
+
+    class PlanRevision {
+        +int64 revision
+        +string editorId
+        +time createdAt
+        +diffFrom(other) DiffEntry[]
+    }
+
+    class PlanSnapshot {
+        +string title
+        +string timezone
+        +date startDate
+        +date endDate
+        +int participants
+        +normalize() PlanSnapshot
+        +validateIntegrity() Problem[]
+    }
+
+    class NegotiationSpace {
+        +int64 eventCursor
+        +int64 currentRevision
+        +applyProposal(id, rev) PlanRevision
+    }
+
+    class MemberRequirement {
+        +string id
+        +string authorId
+        +ReqStatus status
+        +string text
+        +withdraw() void
+    }
+
+    class HardConstraint {
+        +date earliestStart
+        +date latestEnd
+        +decimal maxBudget
+        +string[] requiredPlaces
+        +checkViolation(snapshot) Problem[]
+    }
+
+    class SoftPreference {
+        +string note
+    }
+
+    class Candidate {
+        +string id
+        +string name
+        +CandStatus status
+        +resolvePlace(placeId) void
+        +reject(reason) void
+    }
+
+    class MemberPosition {
+        +string targetId
+        +Stance stance
+        +recordEvent() void
+    }
+
+    class DiscussionMessage {
+        +string id
+        +string role
+        +string content
+        +time createdAt
+    }
+
+    class PlanProposal {
+        +string id
+        +ProposalSource source
+        +ProposalStatus status
+        +int64 appliedRevision
+        +confirm(current) Problem[]
+        +withdraw() void
+    }
+
+    User "1" --> "0..*" Trip : initiates
+    User "1" -- "0..*" TripMembership : holds
+    Trip "1" *-- "1..*" TripMembership : includes
+    Trip "1" *-- "0..*" Invitation : issues
+    Trip "1" *-- "0..1" Draft : maintains
+    Trip "1" *-- "0..1" PlanVersion : freezes V1
+    Trip "1" *-- "0..*" PlanRevision : appends
+    Trip "1" *-- "0..1" NegotiationSpace : coordinates
+
+    Draft "1" *-- "1" PlanSnapshot : holds
+    PlanVersion "1" *-- "1" PlanSnapshot : freezes
+    PlanRevision "1" *-- "1" PlanSnapshot : snapshots
+    PlanProposal "1" o-- "1" PlanSnapshot : proposes
+
+    NegotiationSpace "1" *-- "0..*" MemberRequirement : tracks
+    MemberRequirement <|-- HardConstraint
+    MemberRequirement <|-- SoftPreference
+    NegotiationSpace "1" *-- "0..*" Candidate : evaluates
+    NegotiationSpace "1" *-- "0..*" DiscussionMessage : logs
+    NegotiationSpace "1" *-- "0..*" MemberPosition : aggregates
+    NegotiationSpace "1" *-- "0..*" PlanProposal : manages
+    PlanProposal "0..*" --> "0..1" PlanRevision : produces
