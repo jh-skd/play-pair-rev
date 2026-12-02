@@ -145,7 +145,7 @@ chmod 600 .env.production
 `.env.production` 保存数据库密码、DeepSeek 密钥、可选的高德密钥和运行参数。高德密钥也可通过
 GitHub `production` environment 的 `AMAP_API_KEY` secret 注入。镜像发布状态由部署脚本写入
 `.env.release`。稳定 tag 构建、self-hosted runner 初始化、首次部署和回滚步骤见
-[部署交接](docs/部署交接.md)与
+[生产部署交接](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)与
 [生产部署说明](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)。
 
 ```sh
@@ -178,7 +178,7 @@ HTTP 协议场景验证供应商 adapter。
 
 - [CHANGELOG.md](CHANGELOG.md)：[当前使用说明](CHANGELOG.md#当前使用说明)、版本变化、配置与运行细节。
 - [网页地图上线手册](web-map/README.md)：地图子域名、JS Key、独立镜像、验收与回退。
-- [部署交接](docs/部署交接.md)：生产环境、镜像、配置、迁移备份、反向代理与健康检查。
+- [生产部署交接](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)：生产环境、镜像、配置、迁移备份、反向代理与健康检查。
 - [本地运行手册](docs/本地运行手册.md)：Windows + WSL 本地安装与启动。
 - [ROADMAP.md](ROADMAP.md)：产品目标、里程碑与验收要求。
 - [迁移源说明](internal/db/migrations/README.md)：数据库结构与迁移源的维护方式。
