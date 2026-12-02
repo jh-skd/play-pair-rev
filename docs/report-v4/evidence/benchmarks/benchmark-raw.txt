@@ -1,0 +1,190 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/Jason-skd/play-pair-rev/internal/plan
+cpu: Apple M5
+BenchmarkNormalize/Small_3d_8a-10         	   86048	     13837 ns/op	    2104 B/op	      23 allocs/op
+BenchmarkNormalize/Small_3d_8a-10         	   84576	     13976 ns/op	    2104 B/op	      23 allocs/op
+BenchmarkNormalize/Small_3d_8a-10         	   84799	     13925 ns/op	    2104 B/op	      23 allocs/op
+BenchmarkNormalize/Small_3d_8a-10         	   84208	     14022 ns/op	    2104 B/op	      23 allocs/op
+BenchmarkNormalize/Small_3d_8a-10         	   86454	     14028 ns/op	    2104 B/op	      23 allocs/op
+BenchmarkNormalize/Medium_7d_25a-10       	   80774	     14878 ns/op	    2408 B/op	      27 allocs/op
+BenchmarkNormalize/Medium_7d_25a-10       	   81619	     14777 ns/op	    2408 B/op	      27 allocs/op
+BenchmarkNormalize/Medium_7d_25a-10       	   81790	     14700 ns/op	    2408 B/op	      27 allocs/op
+BenchmarkNormalize/Medium_7d_25a-10       	   81710	     14815 ns/op	    2408 B/op	      27 allocs/op
+BenchmarkNormalize/Medium_7d_25a-10       	   77089	     14989 ns/op	    2408 B/op	      27 allocs/op
+BenchmarkNormalize/Large_21d_80a-10       	   68839	     17613 ns/op	    3448 B/op	      41 allocs/op
+BenchmarkNormalize/Large_21d_80a-10       	   68794	     17362 ns/op	    3448 B/op	      41 allocs/op
+BenchmarkNormalize/Large_21d_80a-10       	   69367	     17259 ns/op	    3448 B/op	      41 allocs/op
+BenchmarkNormalize/Large_21d_80a-10       	   69538	     17241 ns/op	    3448 B/op	      41 allocs/op
+BenchmarkNormalize/Large_21d_80a-10       	   69518	     17273 ns/op	    3448 B/op	      41 allocs/op
+BenchmarkProblems/Small_3d_8a-10          	   86994	     13825 ns/op	    2760 B/op	      18 allocs/op
+BenchmarkProblems/Small_3d_8a-10          	   81312	     14561 ns/op	    2760 B/op	      18 allocs/op
+BenchmarkProblems/Small_3d_8a-10          	   83186	     14554 ns/op	    2760 B/op	      18 allocs/op
+BenchmarkProblems/Small_3d_8a-10          	   86413	     14077 ns/op	    2760 B/op	      18 allocs/op
+BenchmarkProblems/Small_3d_8a-10          	   85954	     13919 ns/op	    2760 B/op	      18 allocs/op
+BenchmarkProblems/Medium_7d_25a-10        	   80134	     15252 ns/op	    4616 B/op	      22 allocs/op
+BenchmarkProblems/Medium_7d_25a-10        	   77444	     15243 ns/op	    4616 B/op	      22 allocs/op
+BenchmarkProblems/Medium_7d_25a-10        	   79380	     19150 ns/op	    4616 B/op	      22 allocs/op
+BenchmarkProblems/Medium_7d_25a-10        	   75427	     15869 ns/op	    4616 B/op	      22 allocs/op
+BenchmarkProblems/Medium_7d_25a-10        	   76683	     15779 ns/op	    4616 B/op	      22 allocs/op
+BenchmarkProblems/Large_21d_80a-10        	   58164	     20575 ns/op	   11728 B/op	      41 allocs/op
+BenchmarkProblems/Large_21d_80a-10        	   58257	     20601 ns/op	   11728 B/op	      41 allocs/op
+BenchmarkProblems/Large_21d_80a-10        	   58274	     20781 ns/op	   11728 B/op	      41 allocs/op
+BenchmarkProblems/Large_21d_80a-10        	   56481	     20464 ns/op	   11728 B/op	      41 allocs/op
+BenchmarkProblems/Large_21d_80a-10        	   58892	     20270 ns/op	   11728 B/op	      41 allocs/op
+PASS
+ok  	github.com/Jason-skd/play-pair-rev/internal/plan	42.561s
+goos: darwin
+goarch: arm64
+pkg: github.com/Jason-skd/play-pair-rev/internal/sharedplan
+cpu: Apple M5
+BenchmarkCompareDrafts/Small_3d_8a-10      	   12171	     97763 ns/op	   98306 B/op	    1546 allocs/op
+BenchmarkCompareDrafts/Small_3d_8a-10      	   10000	    100809 ns/op	   98309 B/op	    1546 allocs/op
+BenchmarkCompareDrafts/Small_3d_8a-10      	   12463	     95716 ns/op	   98326 B/op	    1546 allocs/op
+BenchmarkCompareDrafts/Small_3d_8a-10      	   12453	     96764 ns/op	   98335 B/op	    1546 allocs/op
+BenchmarkCompareDrafts/Small_3d_8a-10      	   12147	    101132 ns/op	   98338 B/op	    1546 allocs/op
+BenchmarkCompareDrafts/Medium_7d_25a-10    	    5880	    205862 ns/op	  237979 B/op	    3221 allocs/op
+BenchmarkCompareDrafts/Medium_7d_25a-10    	    5887	    202692 ns/op	  237817 B/op	    3221 allocs/op
+BenchmarkCompareDrafts/Medium_7d_25a-10    	    5859	    202231 ns/op	  237879 B/op	    3220 allocs/op
+BenchmarkCompareDrafts/Medium_7d_25a-10    	    5744	    203501 ns/op	  237926 B/op	    3220 allocs/op
+BenchmarkCompareDrafts/Medium_7d_25a-10    	    5938	    204369 ns/op	  237901 B/op	    3221 allocs/op
+BenchmarkCompareDrafts/Large_21d_80a-10    	    2084	    568958 ns/op	  752608 B/op	    8697 allocs/op
+BenchmarkCompareDrafts/Large_21d_80a-10    	    2109	    571371 ns/op	  752314 B/op	    8697 allocs/op
+BenchmarkCompareDrafts/Large_21d_80a-10    	    2126	    568217 ns/op	  753481 B/op	    8699 allocs/op
+BenchmarkCompareDrafts/Large_21d_80a-10    	    2134	    568689 ns/op	  753604 B/op	    8698 allocs/op
+BenchmarkCompareDrafts/Large_21d_80a-10    	    2094	    568145 ns/op	  751966 B/op	    8698 allocs/op
+BenchmarkValidateExistingConstraints/Small_3d_8a-10         	 4404124	       267.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Small_3d_8a-10         	 4453628	       273.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Small_3d_8a-10         	 4317920	       274.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Small_3d_8a-10         	 4462327	       264.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Small_3d_8a-10         	 4573754	       266.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Medium_7d_25a-10       	 4479634	       269.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Medium_7d_25a-10       	 4430030	       270.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Medium_7d_25a-10       	 4496269	       271.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Medium_7d_25a-10       	 4404092	       272.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Medium_7d_25a-10       	 4405262	       289.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Large_21d_80a-10       	 4421546	       271.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Large_21d_80a-10       	 4316506	       269.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Large_21d_80a-10       	 4420459	       265.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Large_21d_80a-10       	 4544528	       262.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkValidateExistingConstraints/Large_21d_80a-10       	 4589834	       269.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Small_3d_8a_4req-10        	 6848379	       177.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Small_3d_8a_4req-10        	 6791401	       177.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Small_3d_8a_4req-10        	 6804840	       182.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Small_3d_8a_4req-10        	 6592801	       178.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Small_3d_8a_4req-10        	 6854870	       174.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Medium_7d_25a_12req-10     	 3014858	       403.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Medium_7d_25a_12req-10     	 2990545	       416.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Medium_7d_25a_12req-10     	 2966976	       394.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Medium_7d_25a_12req-10     	 2981284	       404.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Medium_7d_25a_12req-10     	 3026898	       398.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Large_21d_80a_30req-10     	 1336264	       937.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Large_21d_80a_30req-10     	 1314501	       909.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Large_21d_80a_30req-10     	 1311914	       887.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Large_21d_80a_30req-10     	 1326403	       950.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkCheckMemberRequirements/Large_21d_80a_30req-10     	 1302408	       906.5 ns/op	       0 B/op	       0 allocs/op
+PASS
+ok  	github.com/Jason-skd/play-pair-rev/internal/sharedplan	69.953s
+goos: darwin
+goarch: arm64
+pkg: github.com/Jason-skd/play-pair-rev/internal/pow
+cpu: Apple M5
+BenchmarkPoWVerify/8bits-10         	24177450	        49.89 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/8bits-10         	23995060	        50.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/8bits-10         	24094147	        49.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/8bits-10         	23879191	        50.08 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/8bits-10         	23773418	        51.24 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/12bits-10        	23791034	        50.22 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/12bits-10        	24000219	        50.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/12bits-10        	23954824	        50.20 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/12bits-10        	23822324	        50.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/12bits-10        	23787183	        51.97 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/14bits-10        	23599110	        50.65 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/14bits-10        	23768043	        51.52 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/14bits-10        	23963404	        49.99 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/14bits-10        	23935652	        49.78 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/14bits-10        	24017572	        49.82 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/16bits-10        	24161316	        49.80 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/16bits-10        	24011425	        49.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/16bits-10        	23982752	        50.00 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/16bits-10        	23950322	        50.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWVerify/16bits-10        	23970874	        49.98 ns/op	       0 B/op	       0 allocs/op
+BenchmarkPoWSolve/8bits-10          	  158908	      7562 ns/op	       146.5 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/8bits-10          	  158725	      7550 ns/op	       146.5 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/8bits-10          	  158518	      7552 ns/op	       146.5 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/8bits-10          	  158545	      7526 ns/op	       146.5 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/8bits-10          	  160082	      7510 ns/op	       146.5 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/12bits-10         	    4784	    250054 ns/op	      4726 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/12bits-10         	    4780	    250059 ns/op	      4728 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/12bits-10         	    4728	    249882 ns/op	      4728 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/12bits-10         	    4772	    252335 ns/op	      4727 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/12bits-10         	    4783	    249313 ns/op	      4727 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/14bits-10         	    1263	    946565 ns/op	     17828 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/14bits-10         	    1233	    990940 ns/op	     17847 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/14bits-10         	    1213	    962110 ns/op	     17812 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/14bits-10         	    1273	    938306 ns/op	     17825 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/14bits-10         	    1262	    941432 ns/op	     17822 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/16bits-10         	     307	   3903886 ns/op	     73839 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/16bits-10         	     308	   3908853 ns/op	     73958 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/16bits-10         	     308	   3889695 ns/op	     73958 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/16bits-10         	     309	   3907595 ns/op	     74234 hashes/op	       8 B/op	       1 allocs/op
+BenchmarkPoWSolve/16bits-10         	     310	   3936980 ns/op	     74040 hashes/op	       8 B/op	       1 allocs/op
+PASS
+ok  	github.com/Jason-skd/play-pair-rev/internal/pow	54.769s
+goos: darwin
+goarch: arm64
+pkg: github.com/Jason-skd/play-pair-rev/internal/api
+cpu: Apple M5
+BenchmarkSharedPlanConcurrentWrites/N=10-10         	    4524	    232086 ns/op	  323613 B/op	    3032 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=10-10         	    4730	    237629 ns/op	  323443 B/op	    3030 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=10-10         	    4742	    233816 ns/op	  323601 B/op	    3032 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=10-10         	    4726	    235318 ns/op	  323393 B/op	    3030 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=10-10         	    4692	    234348 ns/op	  323351 B/op	    3030 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=20-10         	    2492	    474822 ns/op	  642444 B/op	    6071 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=20-10         	    2380	    493953 ns/op	  642521 B/op	    6072 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=20-10         	    2424	    478104 ns/op	  641869 B/op	    6067 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=20-10         	    2548	    447918 ns/op	  642131 B/op	    6070 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=20-10         	    2659	    440833 ns/op	  642047 B/op	    6069 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=50-10         	    1123	   1031135 ns/op	 1567552 B/op	   14932 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=50-10         	    1129	   1037765 ns/op	 1567216 B/op	   14929 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=50-10         	    1138	   1027889 ns/op	 1568101 B/op	   14935 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=50-10         	     939	   1085869 ns/op	 1567783 B/op	   14934 allocs/op
+BenchmarkSharedPlanConcurrentWrites/N=50-10         	     955	   1049142 ns/op	 1569996 B/op	   14953 allocs/op
+BenchmarkPayloadGuardReject1200KB-10                	    1641	    739392 ns/op	 4207866 B/op	      85 allocs/op
+BenchmarkPayloadGuardReject1200KB-10                	    1603	    721567 ns/op	 4207860 B/op	      85 allocs/op
+BenchmarkPayloadGuardReject1200KB-10                	    1616	    659419 ns/op	 4207875 B/op	      85 allocs/op
+BenchmarkPayloadGuardReject1200KB-10                	    1627	    724410 ns/op	 4207860 B/op	      85 allocs/op
+BenchmarkPayloadGuardReject1200KB-10                	    1623	    692800 ns/op	 4207852 B/op	      85 allocs/op
+BenchmarkAuthRateLimitReject-10                     	  605391	      1992 ns/op	    7250 B/op	      31 allocs/op
+BenchmarkAuthRateLimitReject-10                     	  583057	      2075 ns/op	    7250 B/op	      31 allocs/op
+BenchmarkAuthRateLimitReject-10                     	  601471	      1989 ns/op	    7250 B/op	      31 allocs/op
+BenchmarkAuthRateLimitReject-10                     	  605631	      1975 ns/op	    7250 B/op	      31 allocs/op
+BenchmarkAuthRateLimitReject-10                     	  598459	      2015 ns/op	    7250 B/op	      31 allocs/op
+BenchmarkAISemaphoreReject-10                       	  401283	      2927 ns/op	    8602 B/op	      46 allocs/op
+BenchmarkAISemaphoreReject-10                       	  413958	      2935 ns/op	    8603 B/op	      46 allocs/op
+BenchmarkAISemaphoreReject-10                       	  408796	      2943 ns/op	    8602 B/op	      46 allocs/op
+BenchmarkAISemaphoreReject-10                       	  399982	      2926 ns/op	    8602 B/op	      46 allocs/op
+BenchmarkAISemaphoreReject-10                       	  417760	      2939 ns/op	    8603 B/op	      46 allocs/op
+PASS
+ok  	github.com/Jason-skd/play-pair-rev/internal/api	61.283s
+
+# --- Fail-Soft & Concurrency Latency Verification (go test -v -count=1 -run TestFailSoft ./internal/api) ---
+=== RUN   TestFailSoftAISemaphoreSaturation
+--- PASS: TestFailSoftAISemaphoreSaturation (0.00s)
+=== RUN   TestFailSoftAuthSourceIPRateLimit
+--- PASS: TestFailSoftAuthSourceIPRateLimit (0.00s)
+=== RUN   TestFailSoftPayloadSizeGuard
+--- PASS: TestFailSoftPayloadSizeGuard (0.02s)
+=== RUN   TestFailSoftSharedPlanConcurrentRevisionWrites
+=== RUN   TestFailSoftSharedPlanConcurrentRevisionWrites/Concurrency_10
+    failsoft_bench_test.go:603: SHARED_PLAN_CONCURRENCY N=10 rounds=20 total=200 ok=20 conflict=180 p50_ms=0.117 p95_ms=0.575 p99_ms=0.662
+=== RUN   TestFailSoftSharedPlanConcurrentRevisionWrites/Concurrency_20
+    failsoft_bench_test.go:603: SHARED_PLAN_CONCURRENCY N=20 rounds=20 total=400 ok=20 conflict=380 p50_ms=0.080 p95_ms=0.344 p99_ms=0.646
+=== RUN   TestFailSoftSharedPlanConcurrentRevisionWrites/Concurrency_50
+    failsoft_bench_test.go:603: SHARED_PLAN_CONCURRENCY N=50 rounds=20 total=1000 ok=20 conflict=980 p50_ms=0.202 p95_ms=0.727 p99_ms=1.039
+--- PASS: TestFailSoftSharedPlanConcurrentRevisionWrites (0.09s)
+    --- PASS: TestFailSoftSharedPlanConcurrentRevisionWrites/Concurrency_10 (0.02s)
+    --- PASS: TestFailSoftSharedPlanConcurrentRevisionWrites/Concurrency_20 (0.02s)
+    --- PASS: TestFailSoftSharedPlanConcurrentRevisionWrites/Concurrency_50 (0.04s)
+PASS
+ok  	github.com/Jason-skd/play-pair-rev/internal/api	0.588s
