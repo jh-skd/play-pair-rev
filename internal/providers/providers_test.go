@@ -58,7 +58,7 @@ func TestModelSearchProvenance(t *testing.T) {
 		if req.Messages[len(req.Messages)-1].Role != "tool" || req.Messages[len(req.Messages)-1].ToolCallID != "search-1" {
 			t.Error("missing tool response")
 		}
-		completion(w, sdk.Message{Role: "assistant", Content: `{"reply":"已找到依据，票务仍需核实","draft":{"sources":[{"url":"https://fabricated.example"}],"facts":[{"claim":"开放时间","source_urls":["https://official.example/hours"],"pending":false,"note":""},{"claim":"余票","source_urls":["https://fabricated.example"],"pending":false,"note":""}]}}`}, "stop")
+		completion(w, sdk.Message{Role: "assistant", Content: `{"reply":"Please verify ticket availability.","draft":{"sources":[{"url":"https://fabricated.example"}],"facts":[{"claim":"开放时间","source_urls":["https://official.example/hours"],"pending":false,"note":""},{"claim":"余票","source_urls":["https://fabricated.example"],"pending":false,"note":""}]}}`}, "stop")
 	}, searchFunc(func(_ context.Context, q string) ([]plan.Source, error) {
 		searches++
 		if q != "杭州开放时间" {
@@ -85,14 +85,14 @@ func TestDeepSeekDiscussionUsesStructuredPublicOutput(t *testing.T) {
 		if req.ResponseFormat.Type != "json_object" || len(req.Messages) != 2 {
 			t.Error("unexpected negotiation request")
 		}
-		completion(w, sdk.Message{Content: `{"reply":"目前两人支持西湖","candidates":[{"name":"西湖","source_message_ids":["m1"]}]}`}, "stop")
+		completion(w, sdk.Message{Content: `{"reply":"Two members support West Lake.","candidates":[{"name":"西湖","source_message_ids":["m1"]}]}`}, "stop")
 	}, nil)
 
 	output, err := p.Discuss(t.Context(), negotiation.AIRequest{
 		Task: negotiation.AISummary, Prompt: "总结当前共识",
 		Messages: []negotiation.DiscussionMessage{{ID: "m1", Content: "我支持西湖"}},
 	})
-	if err != nil || output.Reply != "目前两人支持西湖" ||
+	if err != nil || output.Reply != "Two members support West Lake." ||
 		len(output.Candidates) != 1 || output.Candidates[0].SourceMessageIDs[0] != "m1" {
 		t.Fatalf("output = %+v, %v", output, err)
 	}
@@ -173,10 +173,10 @@ func TestSearchFailureIsVisibleToModel(t *testing.T) {
 		if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "search unavailable") {
 			t.Error("hidden search failure")
 		}
-		completion(w, sdk.Message{Content: `{"reply":"收到","draft":{"title":"x"}}`}, "stop")
+		completion(w, sdk.Message{Content: `{"reply":"Understood.","draft":{"title":"x"}}`}, "stop")
 	}, searchFunc(func(context.Context, string) ([]plan.Source, error) { return nil, fault.Unavailable }))
 	out, err := p.Generate(t.Context(), planning.Input{Idea: "x"})
-	if err != nil || out.Draft == nil || !strings.Contains(out.Reply, "搜索失败") || !strings.Contains(strings.Join(out.Draft.Unresolved, "|"), "联网依据尚未完整取得") {
+	if err != nil || out.Draft == nil || !strings.Contains(out.Reply, "searches failed") || !strings.Contains(strings.Join(out.Draft.Unresolved, "|"), "Some online evidence is still missing.") {
 		t.Fatalf("%+v %v", out, err)
 	}
 }

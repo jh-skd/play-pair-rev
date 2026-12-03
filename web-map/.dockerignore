@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!server.mjs
+!journey-routes.mjs
+!guangzhou-journey-routes.json
+!guangzhou-apm-network.json
+!ui/
+!ui/**
