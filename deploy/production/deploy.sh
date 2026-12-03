@@ -3,13 +3,17 @@ set -eu
 umask 077
 
 deploy_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-env_file=${PRODUCTION_ENV_FILE:-"$deploy_dir/../../.env.production"}
-release_file=${PRODUCTION_RELEASE_FILE:-"$deploy_dir/../../.env.release"}
+repo_root=$(CDPATH= cd -- "$deploy_dir/../.." && pwd)
+env_file=${PRODUCTION_ENV_FILE:-"$repo_root/.env.production"}
+release_file=${PRODUCTION_RELEASE_FILE:-"$repo_root/.env.release"}
 compose_file="$deploy_dir/compose.yaml"
 backup_dir=${BACKUP_DIR:-"$HOME/play-pair-backups"}
 wait_timeout=${DEPLOY_WAIT_TIMEOUT:-180}
+frontend_dir=${FRONTEND_DIR:-"$repo_root/../play-pair-rev-frontend"}
 api_image=
 web_image=
+skip_build=0
+no_backup=0
 candidate_file=
 deploy_started=0
 
@@ -35,24 +39,44 @@ trap interrupted HUP INT TERM
 
 usage() {
   cat <<'EOF'
-usage: deploy.sh [--api-image IMAGE] [--web-image IMAGE]
+usage: deploy.sh [options]
 
-At least one image must be supplied unless .env.release already pins both.
-Images must be immutable GHCR digest references.
+Build and deploy the production stack from local backend and frontend sources.
+
+Options:
+  --frontend-dir PATH   Frontend repository path (default: $FRONTEND_DIR or ../play-pair-rev-frontend)
+  --api-image IMAGE     Override target API image tag
+  --web-image IMAGE     Override target web image tag
+  --skip-build          Skip docker compose build and deploy specified or pinned images
+  --no-backup           Skip pre-deploy pg_dump backup
+  -h, --help            Show this help message
 EOF
 }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --frontend-dir)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || fail "--frontend-dir requires a value"
+      frontend_dir=$2
+      shift 2
+      ;;
     --api-image)
-      [ "$#" -ge 2 ] || fail "--api-image requires a value"
+      [ "$#" -ge 2 ] && [ -n "$2" ] || fail "--api-image requires a value"
       api_image=$2
       shift 2
       ;;
     --web-image)
-      [ "$#" -ge 2 ] || fail "--web-image requires a value"
+      [ "$#" -ge 2 ] && [ -n "$2" ] || fail "--web-image requires a value"
       web_image=$2
       shift 2
+      ;;
+    --skip-build)
+      skip_build=1
+      shift
+      ;;
+    --no-backup)
+      no_backup=1
+      shift
       ;;
     -h|--help)
       usage
@@ -74,6 +98,14 @@ command -v flock >/dev/null 2>&1 || fail "flock is required"
 lock_file=${DEPLOY_LOCK_FILE:-"${TMPDIR:-/tmp}/play-pair-production-deploy.lock"}
 exec 9>"$lock_file"
 flock -n 9 || fail "another production deployment is already running"
+
+if [ "$skip_build" = 0 ]; then
+  test -d "$frontend_dir" || fail "frontend directory not found: $frontend_dir"
+  frontend_dir=$(CDPATH= cd -- "$frontend_dir" && pwd)
+  test -f "$frontend_dir/Dockerfile" || fail "frontend Dockerfile not found: $frontend_dir/Dockerfile"
+  test -f "$repo_root/Dockerfile" || fail "backend Dockerfile not found: $repo_root/Dockerfile"
+  export FRONTEND_DIR="$frontend_dir"
+fi
 
 read_env_value() {
   file=$1
@@ -97,25 +129,43 @@ validate_image() {
   image=$1
   label=$2
   case "$image" in
-    ghcr.io/*@sha256:*) ;;
-    *) fail "$label must be a GHCR digest reference, got: $image" ;;
-  esac
-  case "$image" in
-    *[[:space:]]*|*@*@*|*..*|*//*)
-      fail "$label contains an invalid path or digest delimiter: $image"
+    ''|*[[:space:]]*)
+      fail "$label must be a non-empty image reference without whitespace"
       ;;
   esac
-  digest=${image##*@sha256:}
-  [ "${#digest}" -eq 64 ] || fail "$label digest must contain 64 hexadecimal characters"
-  case "$digest" in
-    *[!0-9a-f]*) fail "$label digest must contain lowercase hexadecimal characters" ;;
-  esac
+}
+
+resolve_repo_tag() {
+  target_dir=$1
+  prefix=$2
+  current_image=$3
+  if sha=$(git -C "$target_dir" rev-parse --short HEAD 2>/dev/null) && [ -n "$sha" ]; then
+    tag="${prefix}:git-${sha}"
+    if [ -n "$(git -C "$target_dir" status --porcelain 2>/dev/null || true)" ]; then
+      tag="${tag}-dirty"
+    fi
+  else
+    tag="${prefix}:local"
+  fi
+  # Never overwrite the currently active rollback tag when redeploying the same commit.
+  if [ "$tag" = "$current_image" ]; then
+    tag="${tag}-$(date -u +%Y%m%dT%H%M%SZ)"
+  fi
+  printf '%s\n' "$tag"
+}
+
+compose_base() {
+  unset API_IMAGE WEB_IMAGE
+  docker compose \
+    --env-file "$env_file" \
+    -f "$compose_file" \
+    "$@"
 }
 
 compose_for_release() {
   selected_release=$1
   shift
-  # The selected release files must outrank image variables inherited from CI.
+  # Selected release files must outrank ambient image variables.
   unset API_IMAGE WEB_IMAGE
   docker compose \
     --env-file "$env_file" \
@@ -126,11 +176,17 @@ compose_for_release() {
 
 current_api=$(read_release_value API_IMAGE || true)
 current_web=$(read_release_value WEB_IMAGE || true)
-[ -n "$api_image" ] || api_image=$current_api
-[ -n "$web_image" ] || web_image=$current_web
 
-[ -n "$api_image" ] || fail "API_IMAGE is missing; pass --api-image or create .env.release"
-[ -n "$web_image" ] || fail "WEB_IMAGE is missing; pass --web-image or create .env.release"
+if [ "$skip_build" = 0 ]; then
+  [ -n "$api_image" ] || api_image=$(resolve_repo_tag "$repo_root" play-pair-api "$current_api")
+  [ -n "$web_image" ] || web_image=$(resolve_repo_tag "$frontend_dir" play-pair-web "$current_web")
+else
+  [ -n "$api_image" ] || api_image=$current_api
+  [ -n "$web_image" ] || web_image=$current_web
+  [ -n "$api_image" ] || fail "API_IMAGE is missing; pass --api-image or create .env.release"
+  [ -n "$web_image" ] || fail "WEB_IMAGE is missing; pass --web-image or create .env.release"
+fi
+
 validate_image "$api_image" API_IMAGE
 validate_image "$web_image" WEB_IMAGE
 
@@ -153,27 +209,28 @@ chmod 600 "$candidate_file"
 compose_for_release "$candidate_file" config --quiet ||
   fail "compose configuration is invalid"
 
-if [ -f "$release_file" ] &&
-  compose_for_release "$release_file" ps --status running --services 2>/dev/null |
-    grep -qx db; then
+if [ "$no_backup" = 0 ] &&
+  compose_base ps --status running --services 2>/dev/null | grep -qx db; then
   PRODUCTION_ENV_FILE="$env_file" \
     PRODUCTION_RELEASE_FILE="$release_file" \
     BACKUP_DIR="$backup_dir" \
     "$deploy_dir/backup.sh"
 fi
 
-compose_for_release "$candidate_file" pull api web ||
-  fail "failed to pull the candidate images"
+if [ "$skip_build" = 0 ]; then
+  compose_for_release "$candidate_file" build api web ||
+    fail "failed to build the candidate images"
+fi
 
 rollback() {
   [ -f "$release_file" ] || return 0
   echo "deploy: restoring the previous image pair" >&2
-  compose_for_release "$release_file" up -d --remove-orphans --wait \
+  compose_for_release "$release_file" up -d --no-build --remove-orphans --wait \
     --wait-timeout "$wait_timeout"
 }
 
 deploy_started=1
-if ! compose_for_release "$candidate_file" up -d --remove-orphans --wait \
+if ! compose_for_release "$candidate_file" up -d --no-build --remove-orphans --wait \
   --wait-timeout "$wait_timeout"; then
   rollback || echo "deploy: rollback failed; manual intervention is required" >&2
   fail "production services did not become healthy"

@@ -3,6 +3,14 @@
 当前最近已发布 tag 为 `v0.3.3`；M3 后端尚未通过产品验收。当前操作见下方使用说明；历史变更按提交倒序索引，
 历史章节中的配置、权限和验证结果仅描述对应提交。HTTP 请求与响应以 [OpenAPI 契约](api/openapi.yaml) 为准。
 
+## 待发布：生产改为本机源码构建部署
+
+- 停用 `.github/workflows/release.yml` 与 `deploy/production/release.env.example`，`.github/workflows/web-map.yml` 仅保留 PR 校验，不再推送 GHCR 镜像或使用 GitHub self-hosted runner。
+- `deploy/production/compose.yaml` 与 `deploy/production/deploy.sh` 改为从本机后端与同级前端仓库（默认 `../play-pair-rev-frontend`，可用 `FRONTEND_DIR` 或 `--frontend-dir` 覆盖）直接构建本地镜像再以 `--no-build` 启动，保留 `play-pair` 编排名称与 `db-data` 卷、容器安全加固、自动 `pg_dump`、`/healthz` + `/api/health` + `/api/ready` 探针及失败自动回退。
+- `deploy/production/deploy.sh` 按双仓 Git commit 生成本地镜像标签（同 commit 重部署自动附加 UTC 时间戳以避免覆盖当前回退镜像），并支持 `--skip-build`、`--no-backup`、`--api-image`、`--web-image`；`backup.sh` 与 `restore.sh` 不再强依赖 `.env.release` 已存在。
+- `Makefile` 新增 `prod-up`、`prod-update`、`prod-down`、`prod-logs`、`prod-ps`、`prod-backup`、`prod-prune`、`map-up`、`map-down` 运维目标。
+- `web-map/compose.yaml` 改为本机 `build: .`（默认 `play-pair-map:local`），默认宿主回环端口由 `8082` 改为 `8083`（可用 `MAP_PORT` 覆盖）以避开同机其他服务冲突；`.env.production.example` 补充可选 `MAP_PORT`、`AMAP_JS_KEY`、`AMAP_JS_SECURITY_CODE` 说明。
+
 ## 待发布：英文旅行助手与网页交互地图
 
 - 规划和协商模型统一按英式英语客服语气回复；中文输入不切换回复语言，结构化提问的本地兜底也用英文。保留用户原始内容，不改历史记录和生产 AI 配额。
