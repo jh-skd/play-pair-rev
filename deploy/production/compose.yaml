@@ -7,7 +7,14 @@ x-logging: &logging
     max-file: "3"
 
 x-backend: &backend
-  image: ${API_IMAGE:?API_IMAGE is required}
+  image: ${API_IMAGE:-play-pair-api:local}
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+    args:
+      GO_IMAGE: ${GO_IMAGE:-golang:1.27.2-alpine3.24@sha256:f92b6ef800e499660581efdabdf25d9d817a9d124eaf900924f0504e7e27e12d}
+      RUNTIME_IMAGE: ${RUNTIME_IMAGE:-alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910ddb8c51d4cabeaec77e6}
+      GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
   environment: &backend-environment
     DATABASE_URL: "postgres://${POSTGRES_USER:?POSTGRES_USER is required}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:?POSTGRES_DB is required}?sslmode=disable"
     DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?DEEPSEEK_API_KEY is required}
@@ -77,7 +84,10 @@ services:
       - db-internal
 
   web:
-    image: ${WEB_IMAGE:?WEB_IMAGE is required}
+    image: ${WEB_IMAGE:-play-pair-web:local}
+    build:
+      context: ${FRONTEND_DIR:-../../../play-pair-rev-frontend}
+      dockerfile: Dockerfile
     ports:
       - "${PUBLIC_BIND:-127.0.0.1}:${PUBLIC_PORT:-8081}:8080"
     read_only: true

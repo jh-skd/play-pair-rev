@@ -1,12 +1,13 @@
 name: play-pair-web-map
 services:
   map:
-    image: ${MAP_IMAGE:?pin the map container digest}
+    image: ${MAP_IMAGE:-play-pair-map:local}
+    build: .
     environment:
       AMAP_JS_KEY: ${AMAP_JS_KEY:?set the Web JS API Key}
       AMAP_JS_SECURITY_CODE: ${AMAP_JS_SECURITY_CODE:-}
       AMAP_JS_ALLOW_KEY_ONLY: ${AMAP_JS_ALLOW_KEY_ONLY:-0}
-    ports: ['127.0.0.1:8082:8080']
+    ports: ['${MAP_BIND:-127.0.0.1}:${MAP_PORT:-8083}:8080']
     init: true
     read_only: true
     cap_drop: [ALL]

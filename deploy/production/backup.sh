@@ -13,8 +13,15 @@ fail() {
   exit 1
 }
 
+compose() {
+  if [ -r "$release_file" ]; then
+    docker compose --env-file "$env_file" --env-file "$release_file" -f "$compose_file" "$@"
+  else
+    docker compose --env-file "$env_file" -f "$compose_file" "$@"
+  fi
+}
+
 test -r "$env_file" || fail "production env file is not readable: $env_file"
-test -r "$release_file" || fail "production release file is not readable: $release_file"
 mkdir -p "$backup_dir"
 
 timestamp=$(date -u +%Y%m%dT%H%M%SZ)
@@ -27,7 +34,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 
-docker compose --env-file "$env_file" --env-file "$release_file" -f "$compose_file" exec -T db sh -eu -c \
+compose exec -T db sh -eu -c \
   'pg_dump --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --format=custom --compress=9' \
   > "$partial_file"
 

@@ -134,29 +134,32 @@ make openapi-generate
 ### 单机生产部署
 
 生产编排位于 `deploy/production/`，由 nginx 托管前端并把 `/api/` 分流到 Go API，
-PostgreSQL 和 API 不发布宿主端口。前后端使用 GHCR 中固定的镜像 digest，不再从
-部署机上的源码构建。先复制并填写生产环境文件：
+PostgreSQL 和 API 不发布宿主端口。前后端在部署机从同级双仓源码构建（默认使用
+`../play-pair-rev-frontend`，可用 `FRONTEND_DIR` 覆盖），不再依赖 GHCR 或自托管 runner。
+先同级克隆前端仓库并复制填写生产环境文件：
 
 ```sh
+git clone https://github.com/Jason-skd/play-pair-rev-frontend.git ../play-pair-rev-frontend
 cp deploy/production/.env.production.example .env.production
 chmod 600 .env.production
 ```
 
-`.env.production` 保存数据库密码、DeepSeek 密钥、可选的高德密钥和运行参数。高德密钥也可通过
-GitHub `production` environment 的 `AMAP_API_KEY` secret 注入。镜像发布状态由部署脚本写入
-`.env.release`。稳定 tag 构建、self-hosted runner 初始化、首次部署和回滚步骤见
-[生产部署交接](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)与
-[生产部署说明](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)。
+`.env.production` 保存数据库密码、DeepSeek 密钥、可选的高德密钥与地图密钥，以及运行参数。
+构建并部署生产栈、或拉取双仓最新提交后部署：
 
 ```sh
-./deploy/production/deploy.sh \
-  --api-image 'ghcr.io/owner/play-pair-api@sha256:...' \
-  --web-image 'ghcr.io/owner/play-pair-web@sha256:...'
+make prod-up
+make prod-update
 ```
 
-默认只监听 `127.0.0.1:8081`，供 Cloudflare Tunnel 回源。管理员初始化、Cloudflare 路由、
-备份恢复以及自动和手动回滚的边界见
-[生产部署说明](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)。
+部署脚本在启动前按需自动执行 `make prod-backup`，并将生效的本地镜像标签写入 `.env.release`；
+容器启动或健康检查失败时自动按上一版 `.env.release` 回退。常用运维与可选网页地图命令：
+`make prod-backup`、`make prod-prune`、`make prod-ps`、`make prod-logs`、`make prod-down`、
+`make map-up`、`make map-down`。
+
+主站默认只监听 `127.0.0.1:8081`（地图默认 `127.0.0.1:8083`），供 Cloudflare Tunnel 回源。
+管理员初始化、备份恢复与版本变化见 [CHANGELOG.md](CHANGELOG.md)，网页地图部署见
+[网页地图上线手册](web-map/README.md)。
 
 ## 开发验证
 
@@ -178,7 +181,7 @@ HTTP 协议场景验证供应商 adapter。
 
 - [CHANGELOG.md](CHANGELOG.md)：[当前使用说明](CHANGELOG.md#当前使用说明)、版本变化、配置与运行细节。
 - [网页地图上线手册](web-map/README.md)：地图子域名、JS Key、独立镜像、验收与回退。
-- [生产部署交接](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)：生产环境、镜像、配置、迁移备份、反向代理与健康检查。
+- [生产部署说明](CHANGELOG.md#待发布生产改为本机源码构建部署)：当前本机源码构建部署、环境变量与历史 GHCR 交付基线（[历史交接](CHANGELOG.md#44802a1--生产单机部署与-ghcr-交付)）。
 - [本地运行手册](docs/本地运行手册.md)：Windows + WSL 本地安装与启动。
 - [ROADMAP.md](ROADMAP.md)：产品目标、里程碑与验收要求。
 - [迁移源说明](internal/db/migrations/README.md)：数据库结构与迁移源的维护方式。
