@@ -1,0 +1,41 @@
+flowchart TB
+    subgraph TopRow[" "]
+        direction LR
+        subgraph Entries["Multi-Process Entrypoints (Shared Domain Core)"]
+            direction TB
+            WebSrv["Web API Main Server<br/>cmd/server"]
+            Tools["Standalone Ops CLI Tools<br/>migrate / seed-admin / admin / place-check"]
+        end
+        Contract["OpenAPI 3.0.3 Single Contract (PIM)<br/>api/openapi.yaml"]
+    end
+
+    subgraph MidRow[" "]
+        direction LR
+        Boot["Startup Wiring & Dependency Injection<br/>internal/app"]
+        FE["Web & Desktop Frontend<br/>Strongly Typed TypeScript Client"]
+        Ingress["HTTP Ingress, Auth & Error Mapping<br/>internal/api"]
+    end
+
+    Domain["Core Business Domain Packages<br/>Declare Abstract Port Interfaces Only (Zero HTTP / SQL Coupling)"]
+
+    subgraph Adapters["Infrastructure Adapters (Implement Port Interfaces)"]
+        direction LR
+        PgDB[("PostgreSQL Adapter<br/>internal/db (sqlc + goose)")]
+        ExtHTTP["External Capability Adapters<br/>internal/providers"]
+    end
+
+    WebSrv --> Boot
+    Tools --> Boot
+    Boot -. "Inject Repos & Adapters" .-> Domain
+    Boot -. "Bind Routes & Middleware" .-> Ingress
+
+    Contract -. "oapi-codegen (PSM: Go)" .-> Ingress
+    Contract -. "openapi-typescript (PSM: TS)" .-> FE
+    FE <-->|"Contract-Typed JSON / Media"| Ingress
+
+    Ingress --> Domain
+    PgDB -. "Implement Repository Port" .-> Domain
+    ExtHTTP -. "Implement Generator / Query Port" .-> Domain
+
+    style TopRow fill:none,stroke:none
+    style MidRow fill:none,stroke:none

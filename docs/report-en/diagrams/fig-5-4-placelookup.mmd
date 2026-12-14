@@ -1,0 +1,30 @@
+flowchart LR
+    subgraph Stage1["Stage 1: Cache Verification & Multi-Source Search"]
+        direction TB
+        Input(["Input place text,<br/>city/country & anchor"])
+        Cache{"Persisted coords for<br/>same fingerprint?"}
+        Reuse(["Reuse saved coordinates<br/>(prevents reload drift)"])
+        Expand["Build query variants:<br/>name+admin / strip suffix / strip prefix"]
+        Chain["Multi-source fallback chain:<br/>Open-Meteo → Amap → Photon → Wiki"]
+        StopCheck{"Hit strong match ≥70 pts?<br/>(and non-city-centre)"}
+        Fallback["Outside CN: translate to local<br/>lang for Wiki & Nominatim"]
+
+        Input --> Cache
+        Cache -- "[Hit & not forced]" --> Reuse
+        Cache -- "[Miss]" --> Expand --> Chain --> StopCheck
+        StopCheck -- "[No, enrich search]" --> Fallback
+    end
+
+    subgraph Stage2["Stage 2: Anti-Degradation Scoring & Persistence"]
+        direction TB
+        Score["Anti-degradation scoring:<br/>name precision + admin + anchor - commercial penalty"]
+        StationCheck{"Station/POI matched<br/>pure city centre only?"}
+        Unresolved["Reject degraded fallback: mark unresolved<br/>(supports retry or manual pin)"]
+        Persist(["Persist coordinates,<br/>precision tier & fingerprint"])
+
+        Score --> StationCheck
+        StationCheck -- "[Yes: block spoof]" --> Unresolved --> Persist
+        StationCheck -- "[No: valid match]" --> Persist
+    end
+
+    Stage1 -->|"On cache miss: candidate set<br/>(cutoff ≥70 pts or fallback)"| Stage2

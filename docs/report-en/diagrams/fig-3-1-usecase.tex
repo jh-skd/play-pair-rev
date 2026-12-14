@@ -1,0 +1,187 @@
+% Standard UML 2.x System-Level Use Case Diagram (landscape full-page)
+\begin{tikzpicture}[
+    >=Stealth,
+    font=\sffamily\footnotesize,
+    usecase/.style={
+        ellipse,
+        draw=#1,
+        thick,
+        fill=white,
+        minimum width=4.45cm,
+        minimum height=0.76cm,
+        align=center,
+        inner sep=1.5pt,
+        text=#1!30!black
+    },
+    usecase/.default={AcademicBlue},
+    subcase/.style={
+        ellipse,
+        draw=SubtleGray,
+        thick,
+        dashed,
+        fill=TableHeadBg,
+        minimum width=4.45cm,
+        minimum height=0.76cm,
+        align=center,
+        inner sep=1.5pt,
+        text=black!85
+    },
+    extsys/.style={
+        rectangle,
+        rounded corners=3pt,
+        draw=AcademicBlue,
+        thick,
+        fill=TableHeadBg,
+        minimum width=3.45cm,
+        minimum height=1.10cm,
+        align=center,
+        inner sep=4pt
+    },
+    assoc/.style={
+        draw=black!65,
+        semithick
+    },
+    incl/.style={
+        ->,
+        >=Stealth,
+        dashed,
+        thick,
+        draw=AcademicBlue!85!black
+    },
+    extd/.style={
+        ->,
+        >=Stealth,
+        dashed,
+        thick,
+        draw=teal!70!black
+    },
+    gen/.style={
+        -{Triangle[open,length=3mm,width=2.6mm]},
+        thick,
+        draw=black!80
+    },
+    lbl/.style={
+        font=\sffamily\scriptsize,
+        fill=white,
+        fill opacity=0.95,
+        text opacity=1,
+        inner sep=1.2pt,
+        align=center
+    }
+]
+
+% ==================== System Boundary ====================
+\draw[draw=AcademicBlue, thick, fill=AcademicBlue!3, rounded corners=4pt]
+    (4.05, -5.85) rectangle (18.95, 6.10);
+\node[font=\sffamily\small\bfseries, text=AcademicBlue, anchor=north]
+    at (11.50, 5.98) {Play Pair System Boundary};
+
+% ==================== Left Column Use Cases (Auth, Cold-Start, Admin) ====================
+\node[usecase] (UC01) at (7.00,  5.05) {\uc{UC-01} Register Account};
+\node[usecase] (UC07) at (7.00,  3.60) {\uc{UC-07} Preview \& Join Trip};
+\node[usecase] (UC03) at (7.00,  2.15) {\uc{UC-03} Create Trip \& Prompt};
+\node[usecase] (UC04) at (7.00,  0.70) {\uc{UC-04} Guided Q\&A \& Draft};
+\node[usecase] (UC05) at (7.00, -0.75) {\uc{UC-05} Review \& Publish V1};
+\node[usecase] (UC06) at (7.00, -2.20) {\uc{UC-06} Manage Invitations};
+\node[usecase] (UC02) at (7.00, -3.65) {\uc{UC-02} Sign In, Session \& Out};
+\node[usecase] (UC13) at (7.00, -5.10) {\uc{UC-13} Codes, Policy \& Audit};
+
+% ==================== Right Column Use Cases (Subcases & Collaboration) ====================
+\node[subcase] (UCPoW)   at (15.30,  5.05) {\texttt{«sub»} PoW Challenge};
+\node[usecase] (UC12)    at (15.30,  3.60) {\uc{UC-12} AI Chat \& Revision Aid};
+\node[usecase] (UC11)    at (15.30,  2.15) {\uc{UC-11} Propose, Accept \& Apply};
+\node[usecase] (UC08)    at (15.30,  0.70) {\uc{UC-08} Edit Plan \& Leave Trip};
+\node[subcase] (UCCheck) at (15.30, -0.75) {\texttt{«sub»} Structural Check};
+\node[usecase] (UC10)    at (15.30, -2.20) {\uc{UC-10} Reqs, Options \& Stances};
+\node[usecase] (UC14)    at (15.30, -3.65) {\uc{UC-14} Places, Route \& Export};
+\node[usecase] (UC09)    at (15.30, -5.10) {\uc{UC-09} Diff History \& Revert};
+
+% ==================== Primary Actors ====================
+\newcommand{\umlactor}[4]{% #1=name, #2=x, #3=y, #4=label
+    \begin{scope}[shift={(#2,#3)}]
+        \draw[thick, draw=AcademicBlue!85!black, fill=white] (0, 0.44) circle (0.20);
+        \draw[thick, draw=AcademicBlue!85!black] (0, 0.24) -- (0, -0.22);
+        \draw[thick, draw=AcademicBlue!85!black] (-0.28, 0.08) -- (0.28, 0.08);
+        \draw[thick, draw=AcademicBlue!85!black] (0, -0.22) -- (-0.22, -0.58);
+        \draw[thick, draw=AcademicBlue!85!black] (0, -0.22) -- (0.22, -0.58);
+        \node[font=\sffamily\footnotesize\bfseries, align=center, anchor=north] (#1-lbl) at (0, -0.62) {#4};
+        \coordinate (#1-E) at (0.36, 0.05);
+        \coordinate (#1-N) at (0, 0.68);
+        \coordinate (#1-S) at (0, -1.12);
+    \end{scope}
+}
+
+\node[font=\sffamily\footnotesize\bfseries, text=SubtleGray] at (1.30, 5.88) {Primary Actors};
+\umlactor{Guest}{1.30}{4.40}{Invited Guest}
+\umlactor{Organiser}{1.30}{1.45}{Trip Organiser}
+\umlactor{Member}{1.30}{-1.95}{Trip Member}
+\umlactor{Admin}{1.30}{-5.05}{Administrator}
+
+% Role generalisation: Trip Organiser -> Trip Member
+\draw[gen] (Organiser-S) -- (Member-N)
+    node[midway, left=2pt, font=\sffamily\scriptsize, align=right] {Generalisation\\(Member post-V1)};
+
+% ==================== External Supporting Systems «system» ====================
+\node[font=\sffamily\footnotesize\bfseries, text=SubtleGray] at (21.65, 5.88) {External Systems};
+\node[extsys] (LLM)           at (21.65,  3.60) {\texttt{«system»}\\AI Model \& Search};
+\node[extsys] (MapSvc)        at (21.65, -0.75) {\texttt{«system»}\\Map \& Walking API};
+\node[extsys] (WeatherSvc)    at (21.65, -2.95) {\texttt{«system»}\\Weather \& Climate API};
+\node[extsys] (MediaPlaceSvc) at (21.65, -5.05) {\texttt{«system»}\\Places \& Media APIs};
+
+% ==================== Actor-Use Case Associations ====================
+% Guest
+\draw[assoc] (Guest-E) -- (UC01.west);
+\draw[assoc] (Guest-E) -- (UC07.west);
+
+% Organiser
+\draw[assoc] (Organiser-E) -- (UC03.west);
+\draw[assoc] (Organiser-E) -- (UC04.west);
+\draw[assoc] (Organiser-E) -- (UC05.west);
+\draw[assoc] (Organiser-E) -- (UC06.west);
+\draw[assoc, rounded corners=5pt] (Organiser-E) -- (3.35, -1.95) -- (3.35, -3.55) -- (UC02.west);
+
+% Admin
+\draw[assoc] (Admin-E) -- (UC02.west);
+\draw[assoc] (Admin-E) -- (UC13.west);
+
+% Member (routed via unobstructed corridor y=-1.48 into central channel)
+\draw[assoc, rounded corners=5pt] (Member-E) -- (3.68, -1.48) -- (3.68, 3.45) -- (UC07.west);
+\draw[assoc] (Member-E) -- (UC02.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55,  3.60) -- (UC12.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55,  2.15) -- (UC11.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55,  0.70) -- (UC08.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55, -2.20) -- (UC10.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55, -3.65) -- (UC14.west);
+\draw[assoc, rounded corners=5pt] (Member-E) -- (4.30, -1.48) -- (11.55, -1.48) -- (11.55, -5.10) -- (UC09.west);
+
+% ==================== «include» and «extend» Relationships ====================
+% include: base -> included subcase
+\draw[incl] (UC05.east) -- (UCCheck.west)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«include»}};
+\draw[incl] (UC08.south) -- (UCCheck.north)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«include»}};
+\draw[incl, rounded corners=5pt] (UC11.east) -- (18.45, 2.15) -- node[pos=0.72, lbl, fill=AcademicBlue!3] {\texttt{«include»}} (18.45, -0.75) -- (UCCheck.east);
+\draw[incl, rounded corners=5pt] (UC07.east) -- (10.05, 3.60) -- (10.05, -3.65) -- (UC02.east)
+    node[pos=0.60, lbl, fill=AcademicBlue!3] {\texttt{«include»}\\ \scriptsize[on join]};
+
+% extend: extension -> base
+\draw[extd] (UC01.south) -- (UC07.north)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«extend»} [unregistered]};
+\draw[extd] (UC12.south) -- (UC11.north)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«extend»} [AI drafting]};
+\draw[extd] (UCPoW.west) -- (UC01.east)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«extend»} [policy enabled]};
+\draw[extd] (UCPoW.south) -- (UC12.north)
+    node[midway, lbl, fill=AcademicBlue!3] {\texttt{«extend»} [all\_ai mode]};
+
+% ==================== Use Case to External System Associations ====================
+\draw[assoc, rounded corners=5pt] (UC03.east) -- (10.85, 2.15) -- (10.85, 2.88) -- (19.35, 2.88) -- (LLM.west);
+\draw[assoc, rounded corners=5pt] (UC04.east) -- (11.15, 0.70) -- (11.15, 1.42) -- (19.55, 1.42) -- (LLM.west);
+\draw[assoc] (UC12.east) -- (LLM.west);
+
+\draw[assoc, rounded corners=5pt] (UC10.east) -- (19.35, -2.20) -- (19.35, -0.75) -- (MapSvc.west);
+\draw[assoc, rounded corners=5pt] (UC14.east) -- (19.55, -3.65) -- (19.55, -0.75) -- (MapSvc.west);
+\draw[assoc, rounded corners=5pt] (UC14.east) -- (19.75, -3.65) -- (19.75, -2.95) -- (WeatherSvc.west);
+\draw[assoc, rounded corners=5pt] (UC14.east) -- (19.35, -3.65) -- (19.35, -5.05) -- (MediaPlaceSvc.west);
+
+\end{tikzpicture}

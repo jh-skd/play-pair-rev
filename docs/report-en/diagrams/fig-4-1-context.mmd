@@ -1,0 +1,35 @@
+flowchart TB
+    subgraph Users["Users & Operations Actors"]
+        direction LR
+        Organiser(["Trip Organiser"])
+        Member(["Trip Member"])
+        Guest(["Invited Guest"])
+        Admin(["Administrator"])
+    end
+
+    subgraph PlayPair["Play Pair System Core Boundary"]
+        direction LR
+        Client["Unified Client Workbench<br/>(Web SPA / Tauri Desktop Shell)"]
+        Server["Planning, Negotiation & Access<br/>Core Service (Go Monolith)"]
+        Store[("Relational Metadata &<br/>Immutable Snapshots (PG 17)")]
+        Client <-->|"Contract HTTPS JSON"| Server
+        Server <-->|"Transactions & Row Locks"| Store
+    end
+
+    subgraph External["External Stateless Untrusted Services «system»"]
+        direction LR
+        AISvc["LLM & Bounded<br/>Web Search"]
+        MapSvc["Geocoding &<br/>Walking Routes"]
+        WeatherSvc["Weather Forecast &<br/>Climate Archive"]
+        MediaPlaceSvc["Multi-Source Places &<br/>Licensed Media"]
+    end
+
+    Organiser --> Client
+    Member --> Client
+    Guest --> Client
+    Admin --> Client
+
+    Server -->|"Minimal Read-Only Context"| AISvc
+    Server -->|"Place & Route Checks"| MapSvc
+    Server -->|"Weather & Climate Refs"| WeatherSvc
+    Server -->|"Disambiguation & Media"| MediaPlaceSvc

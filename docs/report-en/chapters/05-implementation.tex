@@ -1,0 +1,248 @@
+\chapter{Implementation}
+\label{ch:implementation}
+
+Building on the modular-monolith architecture and isolation boundaries of Chapter~\ref{ch:architecture}, this chapter presents Play Pair's engineering implementation across technology selection and four-tier reuse, configuration management and QA pipelines, hybrid persistence and row-locked concurrency, zero-trust security and quota governance, controlled AI and collaborative algorithms, multi-source anti-degradation geocoding, and the cross-platform UI.
+
+% ============================================================================
+\section{Technology Stack, Module Structure, and Software Reuse}
+\label{sec:impl-stack-reuse}
+% ============================================================================
+
+\subsection{Core Technology Stack and Physical Package Layering}
+
+Technologies were selected for strong static type safety on the concurrent backend and single-artifact cross-platform reuse on the frontend (Table~\ref{tab:tech-stack}). Physically, the server organises multi-binary CLIs (\texttt{cmd/}), the API contract (\texttt{api/}), and isolated internal packages (\texttt{internal/}) within one Go module (Table~\ref{tab:backend-modules}). As shown in Figure~\ref{fig:contract-di}, both the HTTP server and operational CLIs wire into \texttt{internal/app} to share one domain core.
+
+\begin{table}[H]
+\centering
+\caption{Play Pair Core Technology Stack and Engineering Rationale}
+\label{tab:tech-stack}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{2.7cm} L{4.3cm} Y}
+\toprule
+\textbf{System Layer} & \textbf{Technology Selection} & \textbf{Responsibility \& Rationale} \\
+\midrule
+Server Runtime & Go 1.27 + Gin 1.12~\citep{go_doc,gin_doc} & Serves HTTP API and ops CLIs; static typing and lightweight goroutines fit high-concurrency auth and bounded I/O \\
+Persistence \& Migrations & PostgreSQL 17 + pgx 5.11 + goose 3.28 + sqlc 1.31~\citep{postgresql_locking} & Provides row locks, JSONB, and partial unique indexes; \texttt{goose} governs migrations while \texttt{sqlc} compiles type-safe SQL \\
+Contract \& Codegen & OpenAPI 3.0.3 + oapi-codegen + openapi-typescript~\citep{openapi303} & Specifies 56 paths and 65 operations, generating both Go and TS bindings to eliminate schema drift \\
+Controlled AI Gateway & DeepSeek SDK + bounded web-search gateway & Delivers structured JSON outputs and turn-capped tool calls for guided Q\&A and drafting \\
+Web \& Desktop UI & React 19 + TS 6 + Vite 8 + React Router 7 + Leaflet 1.9 + Tauri 2~\citep{react_ts,tauri2} & Powers the three-pane workbench and interactive map; Tauri 2 packages the identical SPA build for desktop \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Backend Physical Package Layout and Dependency Boundaries}
+\label{tab:backend-modules}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{2.7cm} L{4.5cm} Y}
+\toprule
+\textbf{Layer / Path} & \textbf{Included Packages} & \textbf{Core Responsibilities \& Compile-Time Boundaries} \\
+\midrule
+Entrypoints \& Wiring (\texttt{cmd/}, \texttt{internal/app}) & \texttt{server}, \texttt{migrate}, \texttt{seed-admin}, \texttt{admin}, \texttt{place-check} & Startup config bounds validation (including AI timeout caps), DB pool wiring, DI, and graceful shutdown \\
+Protocol Ingress (\texttt{internal/api}) & Routes, auth middleware, \texttt{generated/} DTOs, error mapper & Enforces \texttt{application/json}, $\le 1$~MB payload, unknown-field rejection, and tiered timeouts (15~s / 65~s / 2--5~min) \\
+Core Domain (\texttt{internal/}) & \texttt{user}, \texttt{registration}, \texttt{pow}, \texttt{usage}, \texttt{admin}, \texttt{trip}, \texttt{planning}, \texttt{plan}, \texttt{collaboration}, \texttt{sharedplan}, \texttt{negotiation}, \texttt{placelookup}, \texttt{places}, \texttt{tripplaces}, \texttt{tripimages}, \texttt{media}, \texttt{geo}, \texttt{weather}, \texttt{fault} & Enforces domain invariants, one-way constraints, optimistic revisions, and quota rules; zero coupling to HTTP, SQL, or vendor SDKs \\
+Infrastructure Adapters & \texttt{internal/db} (\texttt{sqlc}+\texttt{goose}); \texttt{internal/providers} & Implements domain ports; outbound HTTP clients disable automatic redirects to prevent unexpected hops \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{diagrams/fig-5-1-contract-di.pdf}
+\caption{Multi-Process Shared Domain Core and Contract-Driven Dependency Inversion}
+\label{fig:contract-di}
+\end{figure}
+
+\subsection{Port Contracts, Model-Driven Architecture, and Four-Tier Reuse}
+
+Domain packages declare minimal consumer port interfaces (Table~\ref{tab:port-contracts}) following dependency inversion~\citep{sommerville2015,freeman2004}. Infrastructure adapters (\texttt{internal/db}, \texttt{internal/providers}) implement these ports and are injected at startup by \texttt{internal/app}, keeping domain logic isolated from \texttt{pgx}, Gin, and external SDKs. Implementation applies two reuse paradigms~\citep{sommerville2015}:
+\begin{itemize}
+  \item \textbf{Model-Driven Architecture (MDA, PIM $\rightarrow$ PSM):} \texttt{api/openapi.yaml} (56 paths, 65 operations) serves as the Platform-Independent Model (PIM), compiled via \texttt{oapi-codegen} (v2.8.0) into Go DTOs and \texttt{openapi-typescript} into TS types (PSM)~\citep{openapi303}, paired with \texttt{sqlc} for SQL bindings to eliminate manual drift.
+  \item \textbf{Four-Tier Software Reuse \& COTS Integration:} (1) \textbf{Abstraction tier} reuses DI, Adapter, Strategy, and circuit-breaker patterns~\citep{freeman2004}; (2) \textbf{Object tier} reuses \texttt{pgx}, \texttt{bcrypt}, and Leaflet; (3) \textbf{Component tier} applies Inversion of Control (IoC) via Gin and React frameworks; and (4) \textbf{System/Service tier} wraps DeepSeek, Amap, Open-Meteo/MET, and Wikimedia inside \texttt{internal/providers} service wrappers while specialising a single SPA bundle across Web and Tauri 2 desktop.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Core Domain Port Contracts and Dependency Inversion Semantics}
+\label{tab:port-contracts}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{3.6cm} L{4.7cm} Y}
+\toprule
+\textbf{Port Interface} & \textbf{Key Signatures} & \textbf{Dependency Inversion Semantics} \\
+\midrule
+\texttt{planning.Generator} & \texttt{Generate(ctx, Input) -> (Output, error)} & Abstracts LLM reasoning and bounded search as a stateless port, isolating vendor SDK churn \\
+\texttt{planning.Repository} & \texttt{GetPlanning(ctx, tripID, userID)}; \texttt{MutatePlanning(ctx, tripID, userID, baseRev, fn)} & Injects domain mutation callbacks \texttt{fn(*State)} inside row-locked transactions, hiding SQL mechanics \\
+\texttt{usage.Repository} & \texttt{Reserve(ctx, userID, now)}; \texttt{Release(ctx, id)}; \texttt{Config(ctx)}; \texttt{UpdateConfig(ctx, actorID, cfg)} & Encapsulates dual-tier quota reservation, pre-LLM rollback release, and atomic config auditing \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Configuration Management and Quality Assurance Pipeline}
+\label{sec:impl-cm-qa}
+% ============================================================================
+
+Following \citet{sommerville2015}'s configuration management (CM) discipline, the repository coordinates four activities: (1) \textbf{Version management} via Git feature branches and immutable release tags; (2) \textbf{System build \& CI} anchored by \texttt{make openapi-verify} (\texttt{scripts/check-openapi.sh}) and frontend \texttt{scripts/check-api-contract.mjs} byte-level checks, enforced in GitHub Actions (\texttt{openapi.yml}) and runtime-verified via \texttt{kin-openapi} in \texttt{openapi\_test.go}; (3) \textbf{Change management} via idempotent \texttt{goose} migrations (\texttt{00001}--\texttt{00017}) as the schema single source of truth alongside \texttt{trip\_plan\_revisions} and \texttt{admin\_audit\_events}; and (4) \textbf{Release management} via pinned Docker images, standalone \texttt{cmd/migrate}, and unified Web/Tauri SPA builds.
+
+Quality assurance pairs \textbf{product standards} (strict OpenAPI 3.0.3 + Go/TS static typing, eliminating field mismatches at compile time) with \textbf{process standards} (CI contract gates and ``never break main'' discipline)~\citep{sommerville2015}. Two inherent \textbf{quality conflicts} were reconciled pragmatically: constant-time \texttt{bcrypt} dummy checks, row locks, and PoW add latency, mitigated via tiered timeouts and background Web Worker solving; rich animations are balanced against vestibular accessibility via global \texttt{@media (prefers-reduced-motion: reduce)} rules.
+
+% ============================================================================
+\section{Hybrid Persistence and Transactional Concurrency Control}
+\label{sec:impl-persistence}
+% ============================================================================
+
+Across 17 migrations, \texttt{PostgreSQL 17} establishes six strongly constrained table groups (Figure~\ref{fig:persistence-er}, Table~\ref{tab:pg-tables}). The database enforces structural integrity (primary keys, foreign keys, unique indexes), while \texttt{JSONB} itinerary validation remains strictly within Go domain packages~\citep{postgresql_locking}.
+
+\afterpage{%
+\clearpage
+\begin{landscape}
+\thispagestyle{plain}
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.98\linewidth,height=0.84\textwidth,keepaspectratio]{diagrams/fig-5-2-persistence-er.pdf}
+\caption{PostgreSQL Hybrid Persistence Entity-Relationship and Snapshot Boundary Diagram}
+\label{fig:persistence-er}
+\end{figure}
+\end{landscape}
+}
+
+\begin{table}[H]
+\centering
+\caption{Core PostgreSQL Tables and Database-Level Integrity Constraints}
+\label{tab:pg-tables}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{2.3cm} L{4.6cm} Y}
+\toprule
+\textbf{Domain Group} & \textbf{Core Tables} & \textbf{Keys \& Database-Level Constraints} \\
+\midrule
+Identity \& Access & \texttt{users}, \texttt{sessions}, \texttt{registration\_codes}, \texttt{pow\_challenges}, \texttt{rate\_windows} & Unique \texttt{users.email}; SHA-256 digests only for tokens/codes; \texttt{consumed\_at} anti-replay; composite PK \texttt{(scope, subject)} \\
+Trips \& Chain & \texttt{trips}, \texttt{plan\_versions}, \texttt{trip\_plan\_revisions}, \texttt{trip\_pins} & \texttt{plan\_versions(trip\_id)} restricts to at most one V1; composite PK \texttt{(trip\_id, revision)} blocks duplicate revisions \\
+Invites \& Members & \texttt{trip\_members}, \texttt{trip\_invitations} & Composite PK \texttt{(trip\_id, user\_id)} prevents duplicate joins; SHA-256 invite digest with expiry/revocation timestamps \\
+Negotiation Context & \texttt{trip\_negotiation\_events}, \texttt{trip\_discussion\_messages}, \texttt{trip\_member\_requirements}, \texttt{trip\_position\_events}, \texttt{trip\_place\_candidates}, \texttt{trip\_plan\_proposals}, \texttt{trip\_ai\_calls} & Monotonic cursor sequences; reverse-indexed position events; \texttt{trip\_plan\_proposals} binds \texttt{FOREIGN KEY (trip\_id, applied\_revision)} to snapshots \\
+Quotas \& Audit & \texttt{ai\_config}, \texttt{ai\_usage}, \texttt{ai\_reservations}, \texttt{admin\_audit\_events} & Singleton \texttt{ai\_config}; dual partial unique indexes on \texttt{ai\_usage} isolate global/user daily counts; before/after JSONB audit snapshots \\
+Geo \& Media & \texttt{trip\_places}, \texttt{trip\_covers}, \texttt{trip\_images} & Binds resolved coordinates, custom covers, and entity media metadata by \texttt{trip\_id} and fingerprint/key \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+To eliminate overwrite races, all write paths (drafting, V1 publication, invite creation, shared edits, proposal application) acquire an exclusive \texttt{SELECT ... FOR UPDATE} row lock on \texttt{trips}, serialising writes per trip. Inside the lock, the server compares the request's \texttt{baseRevision} against the committed revision: matching valid writes increment the revision and append a snapshot; stale revisions roll back immediately with \texttt{409} Conflict~\citep{postgresql_locking}. Negotiation sync relies on \texttt{trip\_negotiation\_events}' monotonic cursor: unchanged cursors return a lightweight no-op response, whereas advances return the latest 100 messages, 20 AI calls, active requirements, candidates, visible proposals, and current stances.
+
+% ============================================================================
+\section{Zero-Trust Security, Admission Control, and Quota Governance}
+\label{sec:impl-security-quota}
+% ============================================================================
+
+Aligned with \req{NFR-4}, defence-in-depth spans ingress authentication, payload decoding, quota locking, and admin auditing~\citep{nist800207,owasp_asvs}:
+\begin{itemize}
+  \item \textbf{Credential hygiene \& opaque tokens:} Passwords require 12--72 UTF-8 bytes hashed with \texttt{bcrypt}~\citep{go_doc}; a startup dummy hash ensures constant-time verification on unknown emails against enumeration. \texttt{sessions}, \texttt{registration\_codes}, and \texttt{trip\_invitations} use 32-byte cryptographic random secrets (7-day default TTL) stored solely as SHA-256 digests.
+  \item \textbf{IP rate limiting \& scoped PoW:} Auth endpoints enforce IP fixed-window throttling ($10$~req/min, $\le 8$ concurrent slots via \texttt{rate\_windows}). When PoW is active, \texttt{pow\_challenges} issues 5-minute single-use nonces bound to purpose (\texttt{registration} or \texttt{all\_ai}) and user identity (\texttt{consumed\_at}); the frontend solves \texttt{SHA-256} inside an abortable Web Worker.
+  \item \textbf{Contract filtering, injection defence \& desktop sandbox:} Ingress enforces strict JSON (\texttt{application/\allowbreak{}json}), $\le 1$~MB bodies, and zero unknown fields; unauthenticated invite previews expose only title, destination, and dates; errors hide stack traces. React auto-escaping prevents XSS, \texttt{sqlc} parameterised queries prevent SQLi, and Tauri \texttt{.md} exports verify destination paths stay inside the user's \texttt{Documents} directory~\citep{tauri2}.
+  \item \textbf{Dual-tier quota reservation \& release:} \texttt{ai\_config} defaults to \texttt{AccountDaily=5} and \texttt{GlobalDaily=50} (resetting at \texttt{Asia/Shanghai} midnight), bounding \texttt{ModelCalls} $\in [0,4]$, \texttt{SearchCalls} $\in [0,3]$, \texttt{PoWDifficultyBits} $\in [0,64]$, and modes \texttt{off}/\texttt{registration\_only}/\texttt{all\_ai}. \texttt{usage.Repository.Reserve} locks config and user/global \texttt{ai\_usage} rows to record \texttt{ai\_reservations} under the 8-slot process semaphore; pre-LLM aborts (auth/revision/validation failures) invoke \texttt{Release} to refund quota, while post-LLM calls retain usage accurately.
+  \item \textbf{CLI bootstrap \& atomic audit:} Initial admin setup runs via \texttt{cmd/seed-admin} reading password from \texttt{stdin}, with promotions via \texttt{cmd/admin}; registration code actions and \texttt{UpdateConfig} atomically log before/after JSONB snapshots into \texttt{admin\_audit\_events}.
+\end{itemize}
+
+% ============================================================================
+\section{Controlled AI Orchestration, Validation, and Collaboration Algorithms}
+\label{sec:impl-ai-collab}
+% ============================================================================
+
+\subsection{Two-Phase Input Retention, Bounded Search, and Structural Validation}
+
+Cold-start planning executes the bounded pipeline shown in Figure~\ref{fig:seq-ai-gateway}:
+\begin{enumerate}
+  \item \textbf{Two-phase input retention:} Before calling the LLM, the server persists the user's message and clears stale tentative confirmations inside a row lock; if the model times out or returns invalid JSON, the error payload returns the new revision and \texttt{saved} flag for one-click retry.
+  \item \textbf{Data-tagged prompts \& strict decoding:} User inputs and search snippets are delimited as untrusted data; responses pass strict JSON decoding ($\le 128$~KB, no unknown fields), enforcing mutual exclusion between single-question guidance (\texttt{single}/\texttt{multiple}/\texttt{date\_range}/\texttt{confirm}) and full drafts while appending a ``let AI recommend'' escape option.
+  \item \textbf{Bounded retrieval \& URL rebinding:} \texttt{search\_web} queries are capped at 128 Unicode characters ($\le 4$ turns, $\le 3$ searches, retaining $\le 30$ verified session URLs); returned drafts undergo authoritative URL checks, stripping fabricated links and marking unbacked claims \textit{to confirm}.
+  \item \textbf{Bounded safe normalisation \& integrity check:} Prior to validation, itemised budgets are summed into total budget and currencies uppercased to 3-letter ISO codes; same-day activities ending before start roll past midnight (+1 day) with tail-overlap trimming only for rolled items, intentionally preserving zero-duration or same-start faults for the shared validator (checking IANA timezone, $\le 61$ days, 1--1000 participants, $\le 24$~h non-overlapping slots, lodging coverage, unique assumption IDs, and verified sources). V1 freezes idempotently once zero structural issues and zero in-flight turns remain.
+\end{enumerate}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-5-3-seq-ai-gateway.pdf}
+\caption{Two-Phase Execution Sequence of the Controlled AI Gateway and Bounded Search}
+\label{fig:seq-ai-gateway}
+\end{figure}
+
+\subsection{Collaborative Guardrails and Version Evolution Algorithms}
+
+Realising Chapter~\ref{ch:architecture}'s state machine, shared collaboration executes five deterministic algorithms: (1) \textbf{One-way hard-constraint guard \& active hard requirements}---blocking saves or proposals that move earliest start earlier, push latest end later, raise budget caps, switch currency, or drop required places, while checking all active \texttt{hard} member requirements; (2) \textbf{Three-state stance reduction}---folding \texttt{trip\_position\_events} by monotonic ID per active member, excluding departed users and separating non-voters; (3) \textbf{Four-state proposal lifecycle}---moving private \texttt{awaiting\_confirmation} drafts through author-confirmed \texttt{pending} (requiring material delta) to lock-validated \texttt{applied} (bound by composite FK) or \texttt{withdrawn}; (4) \textbf{Zero-delta AI self-healing retry}---computing structural diff on AI drafts and issuing one corrective retry if empty before failing cleanly; and (5) \textbf{JSON Pointer diff \& lossless revert}---flattening snapshots into indexed JSON Pointers classified lexicographically as \texttt{added}/\texttt{removed}/\texttt{changed}, and re-validating revert targets against current hard constraints before appending as a \textbf{new current revision}.
+
+% ============================================================================
+\section{Multi-Source Anti-Degradation Geocoding and External Integration}
+\label{sec:impl-geo-media}
+% ============================================================================
+
+To prevent colloquial place names from degrading to generic city centres or homonymous restaurants, Play Pair implements a multi-source fallback and anti-degradation scoring pipeline (Figure~\ref{fig:placelookup}). For example, resolving ``Chenzhou West Station'' applies four safeguards: (1) \textbf{Variant expansion \& early-stop cutoff}---extracting transport suffixes and administrative prefixes to query Open-Meteo $\rightarrow$ Amap $\rightarrow$ Photon $\rightarrow$ Wikimedia/Wikidata (plus local-language Nominatim/Wiki outside China), stopping only on high-confidence ($\ge 70$) non-city hits; (2) \textbf{Transport boost \& commercial penalty}---rewarding station keywords while penalising hotel/restaurant lookalikes on non-commercial queries; (3) \textbf{Five precision tiers \& city-centre rejection}---classifying \texttt{exact}, \texttt{entrance}, \texttt{area}, \texttt{city}, and \texttt{unresolved}, forcing stations/POIs that only match a city centre to \texttt{unresolved} rather than spoofing precision; and (4) \textbf{Fingerprint persistence}---storing coordinates and fingerprints in \texttt{trip\_places} so manual pins are never overwritten on reload.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.58\textheight,keepaspectratio]{diagrams/fig-5-4-placelookup.pdf}
+\caption{Multi-Source Anti-Degradation Place Scoring and Persistent Binding Pipeline}
+\label{fig:placelookup}
+\end{figure}
+
+Remaining external adapters in \texttt{internal/providers} enforce redirect-disabled HTTP clients and bounded fallbacks: (1) \textbf{Amap static maps \& walking routes}~\citep{amap_api} restrict coordinates to China ($73^\circ$--$135^\circ$~E, $18^\circ$--$54^\circ$~N), zoom 1--17, 320--1024~px ($\le 3:1$), $\le 10$ verified markers, and $\le 4$~MB PNG, computing walking distance/ETA strictly between resolved domestic sites; the isolated Web \texttt{ConciergeMap} renderer likewise relies on AMap JS API v2 for mainland China street tiles (returning coarse landmass outlines overseas, where the Tauri desktop app falls back to Leaflet with Esri World Street Map tiles); (2) \textbf{Multi-source weather \& caching}~\citep{openmeteo_met} combines Open-Meteo, MET Norway, and wttr.in for 1--10 day forecasts, falling back to Open-Meteo climate archives (tagged ``historical climate reference'') behind a 30-min/128-entry bounded cache; and (3) \textbf{Three-tier licensed media}~\citep{wikimedia_api} restricts attraction photos (\texttt{place}) to Wikimedia/Wikidata entities with full attribution (protected by a 2-min circuit breaker), uses scored Pixabay/Pexels landscapes for \texttt{destination} covers (filtering portraits/food), applies local illustrations for transport/lodging, and caps custom uploads at $\le 900$~KB with mandatory author/source metadata.
+
+% ============================================================================
+\section{Cross-Platform GUI Design and Core Interfaces}
+\label{sec:gui-impl}
+% ============================================================================
+
+The frontend compiles React 19, TypeScript 6, and Vite 8 into a single static SPA bundle~\citep{react_ts,tauri2} shared across browser history routing and Tauri 2 desktop hash routing, isolating native HTTP and \texttt{Documents}-sandboxed exports inside a thin platform adapter. The UI supports live English (default) / Simplified Chinese switching, locale-aware currency/timezone display (without mutating plan text), WAI-ARIA \texttt{role="separator"} draggable/keyboard-adjustable three-pane dividers, and global \texttt{@media (prefers-reduced-motion: reduce)} support.
+
+Corresponding to Chapter~\ref{ch:usecases}'s core use cases, Figures~\ref{fig:ui-auth-guidance}--\ref{fig:ui-diff-admin} showcase key English workspace interfaces evaluated in Chapter~\ref{ch:testing}.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.49\textwidth}
+  \centering
+  \uiframe[width=0.99\textwidth,height=5.5cm,keepaspectratio]{../user-manual-en/screenshots/fig-5-3-auth-bilingual.png}
+  \caption{Controlled Auth, Reg Code \& Bilingual Toggle}
+  \label{fig:ui-auth}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+  \centering
+  \uiframe[width=0.99\textwidth,height=5.5cm,keepaspectratio]{../user-manual-en/screenshots/fig-3-2-guidance-recovery.png}
+  \caption{Single-Question Guidance \& Input Retention}
+  \label{fig:ui-guidance}
+\end{subfigure}
+\caption{Authentication Ingress and Cold-Start Guided Q\&A Interfaces}
+\label{fig:ui-auth-guidance}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.49\textwidth}
+  \centering
+  \uiframe[width=0.99\textwidth,height=5.5cm,keepaspectratio]{../user-manual-en/screenshots/fig-1-2-plan-map-walking.png}
+  \caption{Structured Itinerary, Map \& Walking ETA}
+  \label{fig:ui-plan-map}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.49\textwidth}
+  \centering
+  \uiframe[width=0.99\textwidth,height=5.5cm,keepaspectratio]{../user-manual-en/screenshots/fig-3-3-negotiation-stances.png}
+  \caption{Negotiation Workspace, Candidates \& Stances}
+  \label{fig:ui-negotiation}
+\end{subfigure}
+\caption{Structured Plan Workbench and Collaborative Negotiation Interfaces}
+\label{fig:ui-plan-collab}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.57\textwidth}
+  \centering
+  \uiframe[width=0.99\textwidth,height=6.4cm,keepaspectratio]{../user-manual-en/screenshots/fig-3-4-diff-history.png}
+  \caption{Revision Chain \& JSON Pointer Field Diff}
+  \label{fig:ui-diff}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.40\textwidth}
+  \centering
+  \uiframe[width=0.99\textwidth,height=6.4cm,keepaspectratio]{../user-manual-en/screenshots/fig-5-4-admin-console.png}
+  \caption{Admin Console, Policy Caps \& Audit Log}
+  \label{fig:ui-admin}
+\end{subfigure}
+\caption{Version History Comparison and Privileged Administration Interfaces}
+\label{fig:ui-diff-admin}
+\end{figure}

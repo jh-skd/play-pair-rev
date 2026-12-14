@@ -1,0 +1,39 @@
+flowchart TB
+    subgraph LaneHuman["Swimlane 1: Trip Organiser / Trip Member"]
+        H1(["Enter initial travel idea"])
+        H2["Answer guided question or<br/>request AI recommendation"]
+        H3{"[Confirm Publish V1?]"}
+        H4["Collaborate in shared space:<br/>chat / hard reqs / stances / proposals"]
+        H5{"[Save edit or apply?]"}
+    end
+
+    subgraph LaneSystem["Swimlane 2: Play Pair Business & Security Core"]
+        S1["Create trip & persist context"]
+        S2["Strict JSON decode,<br/>source rebinding & validation"]
+        S3{"[Valid & no in-flight AI?]"}
+        S4["Lock row & freeze<br/>immutable Baseline V1"]
+        S5["Verify base revision, one-way<br/>& member hard constraints"]
+        S6{"[Concurrency & checks pass?]"}
+        S7(["Append immutable new revision snapshot"])
+        S8["Return 409/422 detail,<br/>preserve local draft"]
+    end
+
+    subgraph LaneAI["Swimlane 3: «system» Controlled AI Advisor (Untrusted)"]
+        A1["Single-question guidance + bounded<br/>read-only search_web (≤3 calls)"]
+        A2["Summarise / extract candidates or<br/>draft private proposal (no search)"]
+    end
+
+    classDef aiStyle fill:#FFE0B2,stroke:#E65100,stroke-width:2px,color:#3E2723
+    class A1,A2 aiStyle
+
+    H1 --> S1 --> A1 --> S2 --> H2 --> H3
+    H3 -- "[No, keep refining]" --> A1
+    H3 -- "[Yes, publish V1]" --> S3
+    S3 -- "[Structural issues]" --> H2
+    S3 -- "[Validation passed]" --> S4 --> H4
+
+    H4 -->|"Explicit aid request"| A2 --> H4
+    H4 --> H5
+    H5 -- "[Submit change]" --> S5 --> S6
+    S6 -- "[No]" --> S8 --> H4
+    S6 -- "[Yes]" --> S7

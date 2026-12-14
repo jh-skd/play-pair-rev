@@ -1,0 +1,22 @@
+flowchart LR
+    subgraph DevStage["Stage 1: Development Testing"]
+        direction TB
+        L1["Layer 1: Unit Tests<br/>Pure domain invariants, normalisation, JSON diff,<br/>PoW, EP/BVA boundaries & state sequences"]
+        L2["Layer 2: Component & Static Contract<br/>Zero OpenAPI drift, service orchestration<br/>port interfaces & 3 interface fault classes"]
+        L3["Layer 3: Database Integration<br/>Real PostgreSQL 17 row-lock contention,<br/>partial unique indexes & cursor pagination"]
+        L1 --> L2 --> L3
+    end
+
+    subgraph RelStage["Stage 2: Release Testing"]
+        direction TB
+        L4["Layer 4: E2E & Fail-Soft Scenarios<br/>Headless browser regressions,<br/>optimistic lock races & 8-slot semaphore load"]
+        L5["Layer 5: Live Probe & Stress<br/>Real LLM / Geo API spot-checks &<br/>WAN soak tests (explicit trigger)"]
+        L4 --> L5
+    end
+
+    subgraph UserStage["Stage 3: User Testing"]
+        direction TB
+        U1["Alpha / Beta / Acceptance Boundary<br/>Controlled group user trials &<br/>desktop hardware sign-off (planned in Ch. 7)"]
+    end
+
+    DevStage --> RelStage --> UserStage

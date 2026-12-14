@@ -1,0 +1,79 @@
+\begin{titlepage}
+\singlespacing
+\centering
+\vspace*{0.15cm}
+{\large\sffamily\bfseries University of Aberdeen \par}
+\vspace{0.1cm}
+{\normalsize\sffamily JC2001: Introduction to Software Engineering (2026--27) \par}
+\vspace{0.45cm}
+\rule{\textwidth}{1.2pt}\\[0.28cm]
+{\LARGE\sffamily\bfseries Play Pair: A Controlled AI-Assisted Planning and Collaboration System for Group Leisure Travel \par}
+\vspace{0.18cm}
+{\large\sffamily Technical Report \par}
+\vspace{0.18cm}
+\rule{\textwidth}{1.2pt}
+\vspace{0.45cm}
+
+{\small
+\renewcommand{\arraystretch}{1.02}
+\begin{tabularx}{0.90\textwidth}{L{4.0cm} Y}
+\toprule
+\textbf{Course} & JC2001: Introduction to Software Engineering (2026--27) \\
+\textbf{Group No.} & Group CS10 \\
+\textbf{Tutor} & Jovan, Ferdian \\
+\textbf{Programme} & BSc (CS) \\
+\textbf{Submission Date} & 2026-12-14 \\
+\bottomrule
+\end{tabularx}
+}
+
+\vspace{0.45cm}
+\noindent{\small\bfseries Group Members}
+\vspace{0.15cm}
+
+{\small
+\renewcommand{\arraystretch}{0.96}
+\begin{tabularx}{0.90\textwidth}{L{0.8cm} Y L{3.6cm}}
+\toprule
+\textbf{\#} & \textbf{Member Name} & \textbf{Student ID} \\
+\midrule
+1 & Jincheng Huang & 50106121 \\
+2 & Ziqing Liu & 50106104 \\
+3 & Ruixuan Qiu & 50106105 \\
+4 & Jinghao Zhang & 50106027 \\
+5 & Baian Chen & 50106103 \\
+6 & Zhihao Chen & 50106120 \\
+7 & Zixuan Liang & 50106098 \\
+8 & Jingyi Hu & 50106088 \\
+9 & Hongyi Xie & 50106101 \\
+10 & Jiayi Zhong & 50106141 \\
+\bottomrule
+\end{tabularx}
+}
+
+\vfill
+{\footnotesize\color{SubtleGray} Prepared in compliance with the JC2001 Technical Report formatting and academic integrity guidelines. Body page count spans Chapters 1--7.}
+\end{titlepage}
+
+\clearpage
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Group leisure travel preparation typically begins with incomplete, conversational ideas, yet requires strict structural consistency across date ranges, destinations, daily routes, transport connections, itemised budgets, and accommodation arrangements. Although general-purpose conversational AI lowers the barrier to initial brainstorming and text drafting, it exhibits critical engineering shortcomings in multi-user collaborative settings: unconstrained outputs lack verifiable schemas, chat threads cannot maintain a single consistent shared state or separate informal discussion from binding decisions, and AI models cannot represent human preferences or arbitrate concurrent editing conflicts.
+
+To address these limitations, this report presents the design, implementation, and verification of \textbf{Play Pair}, a controlled AI-assisted planning and collaboration system for group leisure travel developed for JC2001. The system structures the collaborative lifecycle into three controlled phases: (1) an organiser initiates a trip from a single natural-language prompt and iterates through single-question guidance and bounded retrieval to assemble an initial draft, classifying subjective open items as non-blocking \textit{tentative assumptions} and unverified external claims as \textit{facts to confirm} before freezing an immutable Baseline V1 upon structural validation; (2) time-bounded, revocable invitation tokens provide redacted pre-login previews and authenticated onboarding; and (3) a shared workspace distinguishes hard constraints from soft preferences, tracks explicit three-state stances (support, oppose, withdraw) alongside independent non-voters, and enforces silent-overwrite prevention through transactional row-level locking, monotonically increasing revision counters, and append-only snapshot versioning. Across every phase, AI is confined within a four-layer zero-trust boundary spanning context assembly, tool invocation, structured output validation, and human-committed state persistence.
+
+From an engineering perspective, Play Pair adopts a contract-first workflow (OpenAPI 3.0.3 as the single source of truth generating Go and TypeScript bindings), a modular monolith governed by dependency inversion (decoupling business domains from HTTP transport, PostgreSQL persistence, and external providers), and a layered verification strategy. Alongside 362 Go unit/contract tests, 209 Vitest frontend logic tests, and 144 Playwright end-to-end browser scenarios, 26 real PostgreSQL 17 transactional integration tests/subtests (388 Go tests/subtests in total; 741 automated checks overall) and fail-soft overload benchmarks empirically validate functional compliance, concurrency integrity, and resilience, followed by a critical reflection on limitations and future evolution grounded in Lehman's laws.
+
+\vspace{0.6em}
+\noindent\textbf{Keywords:} Group Travel Planning; Controlled Generative AI; Requirements Engineering; Modular Monolith; Optimistic Concurrency Control; Software Verification and Evolution
+
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\clearpage
+\listoftables

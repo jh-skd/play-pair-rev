@@ -1,0 +1,33 @@
+sequenceDiagram
+    actor Organiser as "Trip Organiser"
+    participant Client as "Client Workbench"
+    participant Boundary as "Ingress & Auth Gate"
+    participant Core as "Planning Core"
+    participant Store as "Persistence Store"
+
+    Organiser->>+Client: Review draft & click Publish V1
+    Client->>+Boundary: POST /publish (Bearer + baseRevision)
+    Boundary->>+Core: Verify session identity & ownership
+    Core->>+Store: Query current draft & V1 record
+    alt Baseline V1 already exists
+        Store-->>Core: Return existing V1 record
+        Core-->>Boundary: Idempotently return existing V1
+        Boundary-->>Client: 200 OK (existing Baseline V1)
+    else Still in draft planning
+        Core->>Store: Begin TX & acquire row lock (FOR UPDATE)
+        Store-->>Core: Lock trip & return latest state
+        Core->>Core: Verify revision, zero in-flight msgs & integrity
+        alt In-flight msg, structural defect, or stale rev
+            Core-->>Boundary: Rollback & return issues or 409
+            Boundary-->>Client: Return error details (draft preserved)
+        else All checks pass
+            Core->>Store: Write immutable V1 & freeze draft read-only
+            Store-->>Core: Commit transaction
+            Core-->>Boundary: Return newly created Baseline V1
+            Boundary-->>Client: 200 OK (unlock invites & shared space)
+        end
+    end
+    deactivate Store
+    deactivate Core
+    deactivate Boundary
+    deactivate Client

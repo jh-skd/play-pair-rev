@@ -1,0 +1,34 @@
+flowchart LR
+    subgraph ClientNode["Client Runtime Nodes (Web / Desktop)"]
+        direction TB
+        Browser["Modern Web Browser<br/>React 19 SPA"]
+        Tauri["Tauri 2 Desktop Shell<br/>Native HTTP & Sandbox"]
+    end
+
+    subgraph ServerNode["Application Service Node (Container / Host)"]
+        direction TB
+        GoSrv["Go HTTP Main Server (cmd/server)<br/>Gin 1.12 +<br/>8-Slot Concurrency Semaphore"]
+        GoCLI["Standalone Ops CLI Suite<br/>migrate / seed-admin / admin"]
+    end
+
+    subgraph DataNode["Persistence Node (Docker Volume)"]
+        direction TB
+        PG[("PostgreSQL 17<br/>Relational Metadata + JSONB<br/>goose 00001..00017")]
+    end
+
+    subgraph CloudExt["External Stateless Cloud Services"]
+        direction TB
+        DS["DeepSeek API &<br/>Bounded Search Gateway"]
+        AMAP["Amap Geo / Walking / Static Map"]
+        METEO["Open-Meteo / MET / wttr"]
+        WIKI["Wikimedia / Pixabay / Pexels"]
+    end
+
+    Browser <-->|"HTTPS / JSON"| GoSrv
+    Tauri <-->|"Native HTTPS"| GoSrv
+    GoSrv <-->|"pgx Pool + Row Locks"| PG
+    GoCLI -->|"Migrations & Promotion"| PG
+    GoSrv -->|"Timeout-Bounded Calls"| DS
+    GoSrv -->|"Coords & Routes"| AMAP
+    GoSrv -->|"Forecast & Climate"| METEO
+    GoSrv -->|"Entity Media"| WIKI

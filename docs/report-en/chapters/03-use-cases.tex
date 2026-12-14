@@ -1,0 +1,145 @@
+\chapter{Use Cases and Requirements Modelling}
+\label{ch:usecases}
+
+\section{System-Level UML Use Case Model}
+\label{sec:usecase-overview}
+
+To translate the static specifications of Chapter~\ref{ch:requirements} into observable actor--system contracts, this chapter models externally visible behaviour using standard UML 2.x use-case notation~\citep{sommerville2015}. Key conventions in Figure~\ref{fig:usecase-diagram} include:
+\begin{itemize}
+  \item \textbf{System boundary and primary actors:} The central frame encloses 14 user-goal use cases (\uc{UC-01}--\uc{UC-14}) and two reusable sub-use cases. Four human primary actors stand outside on the left; the generalisation arrow from \textbf{Trip Organiser} to \textbf{Trip Member} indicates that an organiser inherits all collaborative member capabilities once V1 is published.
+  \item \textbf{\texttt{«include»} and \texttt{«extend»} semantics:} Dashed arrows distinguish mandatory reuse from conditional extensions~\citep{sommerville2015}---\textbf{\texttt{«include»}} points from base use cases to required subcases (\uc{UC-05}/\uc{UC-08}/\uc{UC-11} always invoke \textit{Structural Check}, and \uc{UC-07} includes \uc{UC-02} when joining); \textbf{\texttt{«extend»}} points from optional extensions to base flows (e.g., unregistered guests extend \uc{UC-07} via \uc{UC-01}, AI drafting \uc{UC-12} extends \uc{UC-11}, and \textit{PoW Challenge} conditionally extends registration or AI requests).
+  \item \textbf{External systems (\texttt{«system»}):} Four stateless external services on the right are invoked strictly under system control with zero direct persistence authority.
+\end{itemize}
+
+\afterpage{%
+\clearpage
+\begin{landscape}
+\thispagestyle{plain}
+\begin{figure}[p]
+\centering
+\resizebox{0.98\linewidth}{!}{\input{diagrams/fig-3-1-usecase}}
+\caption{System-Level UML Use Case Diagram of Play Pair}
+\label{fig:usecase-diagram}
+\end{figure}
+\end{landscape}
+}
+
+Table~\ref{tab:uc-summary} catalogues all 14 use cases with their primary actors, goals, traced FRs, and MoSCoW priority.
+
+\begin{longtable}{L{1.4cm} L{3.6cm} L{2.3cm} L{4.7cm} L{1.9cm}}
+\caption{Summary of System Use Cases (\uc{UC-01} to \uc{UC-14})}
+\label{tab:uc-summary} \\
+\toprule
+\textbf{ID} & \textbf{Use Case Name} & \textbf{Primary Actor} & \textbf{Core User Goal} & \textbf{FRs / Priority} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Use Case Name} & \textbf{Primary Actor} & \textbf{Core User Goal} & \textbf{FRs / Priority} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\uc{UC-01} & Register User Account & Invited Guest & Register securely using a one-time registration code & \req{FR-1.1}--\req{1.2} (Must) \\
+\uc{UC-02} & Sign In, Session \& Logout & All Users & Authenticate credentials, hold session token, and sign out & \req{FR-1.1}--\req{1.2} (Must) \\
+\uc{UC-03} & Create Trip \& Initiate Planning & Trip Organiser & Create a trip from natural language and start AI guidance & \req{FR-2.1}--\req{2.2}, \req{6.3} (Must) \\
+\uc{UC-04} & Guided Q\&A or Draft Delegation & Trip Organiser & Answer one question per turn or delegate full draft generation & \req{FR-2.2}--\req{2.3}, \req{6.3} (Must) \\
+\uc{UC-05} & Review Draft \& Publish V1 & Trip Organiser & Review structure, assumptions, and facts; freeze Baseline V1 & \req{FR-2.3}--\req{2.4} (Must) \\
+\uc{UC-06} & Create \& Manage Invitations & Trip Organiser & Generate time-limited invite links and revoke idempotently & \req{FR-3.1} (Must) \\
+\uc{UC-07} & Preview Overview \& Join Trip & Guest / Member & View redacted summary unauthenticated; join idempotently & \req{FR-3.1}--\req{3.2} (Must) \\
+\uc{UC-08} & Edit Shared Plan \& Membership & Member / Organiser & Save edits with optimistic locking; pin or leave trip & \req{FR-2.1}, \req{3.2} (Must) \\
+\uc{UC-09} & View History, Diff \& Revert & Member / Organiser & Inspect revision chain, compare field diffs, and revert safely & \req{FR-3.3} (Must) \\
+\uc{UC-10} & Express Reqs, Candidates \& Stances & Member / Organiser & Post linked chat, hard/soft reqs, place candidates, \& stances & \req{FR-4.1}--\req{4.2} (Must) \\
+\uc{UC-11} & Propose, Confirm, Apply/Withdraw & Member / Organiser & Move manual/AI revisions through review \& final locks & \req{FR-4.3}--\req{4.4} (Must) \\
+\uc{UC-12} & Request AI Chat or Private Draft & Member / Organiser & Trigger chat summary, candidate extraction, or private draft & \req{FR-4.4}, \req{6.3} (Should) \\
+\uc{UC-13} & Manage Codes, AI Policy \& Audit & Administrator & Issue/revoke reg codes, tune quotas/PoW, inspect audit trail & \req{FR-1.3}, \req{6.1}--\req{6.3} (Must) \\
+\uc{UC-14} & Places, Routes, Weather \& Export & Member / Organiser & Resolve places, estimate walking, view weather, and export & \req{FR-5.1}--\req{5.3} (Should) \\
+\end{longtable}
+
+\section{High-Risk Core Use Case Specifications}
+\label{sec:core-uc-specs}
+
+Routine authentication and workspace paths (\uc{UC-01}--\uc{UC-03}, \uc{UC-06}--\uc{UC-08}, \uc{UC-10}, \uc{UC-14}) follow directly from Table~\ref{tab:uc-summary} and Chapter~\ref{ch:requirements}. To avoid redundancy, this section details preconditions, main flows, and recovery contracts for the six most state-complex and concurrency-critical use cases (with live UI captures shown in Section~\ref{sec:gui-impl}).
+
+\subsection*{UC-04: Guided Q\&A or Delegated Draft Generation}
+\begin{itemize}
+  \item \textbf{Actors \& Preconditions:} Trip Organiser (primary), AI Model \& Bounded Search (supporting); V1 not yet published and no in-flight AI reply pending.
+  \item \textbf{Main Flow:} (1) AI poses exactly one structured question targeting one missing dimension (single/multi-select, dual-month calendar, or confirmation), always offering a ``let AI recommend'' option; (2) organiser submits an answer, which is persisted immediately; (3) when delegated, AI halts questioning, runs bounded search to ground external facts, and outputs a full skeleton draft; (4) the server decodes strict JSON, rebinds source URLs, tags subjective defaults as \textit{tentative assumptions}, and marks unbacked claims as \textit{facts to confirm}.
+  \item \textbf{Exceptions \& Recovery:} Invalid JSON or mixed question/draft payloads are rejected without touching the saved draft, preserving user input for one-click retry; search timeouts leave items tagged \textit{to confirm} rather than blocking; structural flaws are surfaced as an actionable checklist.
+  \item \textbf{Postconditions:} Draft and conversation persist with incremented revision (\req{FR-2.2}, \req{FR-2.3}, \req{NFR-1}, \req{NFR-3}).
+\end{itemize}
+
+\subsection*{UC-05: Review Draft and Publish Immutable Baseline V1}
+\begin{itemize}
+  \item \textbf{Actors \& Preconditions:} Trip Organiser; draft exists, no in-flight AI request, caller is trip owner.
+  \item \textbf{Main Flow:} (1) Organiser inspects structural status and optionally confirms tentative assumptions (unconfirmed ones do not block publication); (2) organiser submits publish with current revision; (3) under a row lock, the server verifies ownership, revision currency, zero pending AI turns, and all deterministic rules (non-empty destination, non-overlapping times, budget arithmetic, lodging span); (4) freezes immutable Baseline V1 and locks pre-V1 private chat read-only.
+  \item \textbf{Exceptions \& Recovery:} Structural violations or in-flight turns return itemized diagnostics; duplicate publish calls return the existing V1 idempotently; non-owners receive \texttt{403}.
+  \item \textbf{Postconditions:} Immutable V1 anchors subsequent collaboration (\req{FR-2.3}, \req{FR-2.4}, \req{NFR-3}, \req{NFR-6}).
+\end{itemize}
+
+\subsection*{UC-09: View Revision History, Compare Diffs, and Revert Safely}
+\begin{itemize}
+  \item \textbf{Actors \& Preconditions:} Trip Member or Organiser; active membership and shared revisions exist.
+  \item \textbf{Main Flow:} (1) Member browses reverse-chronological revisions (editor \& timestamp); (2) compares any two revisions via stable field-path diffs covering activities, ordering, dates, budgets, and constraints; (3) triggers revert against a target revision with current base revision; (4) server re-validates the target snapshot against structural, one-way, and active hard constraints before appending it as a \textbf{new current revision}.
+  \item \textbf{Exceptions \& Recovery:} Targets violating newly added budget or date constraints are rejected with explicit diagnostics; concurrent revision advances return \texttt{409} conflict.
+  \item \textbf{Postconditions:} Prior history remains intact and auditable (\req{FR-3.3}, \req{NFR-6}, \req{NFR-8}).
+\end{itemize}
+
+\subsection*{UC-11: Propose, Confirm, Apply, or Withdraw Plan Proposals}
+\begin{itemize}
+  \item \textbf{Actors \& Preconditions:} Trip Member or Organiser; shared collaboration phase active.
+  \item \textbf{Main Flow:} (1) Member submits manual or AI-drafted edits into a private \textit{awaiting confirmation} state; (2) author confirms publication, verifying material delta against the current plan and pre-computing constraint warnings before moving to \textit{pending}; (3) any member applies a pending proposal with latest base revision, triggering row-locked validation of revision currency, structure, active hard requirements, and \textbf{one-way hard-constraint protection} (tightening only); (4) server atomically appends a new revision and marks the proposal \textit{applied} (authors may withdraw prior to application).
+  \item \textbf{Exceptions \& Recovery:} Zero-delta proposals are blocked before publication; non-authors cannot inspect or confirm private proposals; stale revisions or constraint violations roll back cleanly (\texttt{409}/\texttt{422}).
+  \item \textbf{Postconditions:} Only author-confirmed, lock-validated proposals advance shared state (\req{FR-4.3}, \req{NFR-5}, \req{NFR-6}, \req{NFR-8}).
+\end{itemize}
+
+\subsection*{UC-12: Request AI Group Chat Assistance or Private Drafts}
+\begin{itemize}
+  \item \textbf{Actors \& Preconditions:} Trip Member (primary), AI Service (supporting); global AI enabled, quotas sufficient, and PoW solved if \texttt{all\_ai} is active.
+  \item \textbf{Main Flow:} (1) Member explicitly triggers summary, Q\&A, recommendation, or candidate extraction; after semaphore, PoW, and quota reservation, the server passes only current shared plan, recent chat, and requirements (no web search) and persists the reply or message-linked candidate; (2) alternatively, member requests a private proposal draft (optionally iterating on an unconfirmed proposal), saved privately with AI provenance.
+  \item \textbf{Exceptions \& Recovery:} Zero-delta AI edits trigger one corrective retry before failing cleanly; pre-LLM aborts release reserved daily quota; timeouts preserve user text without corrupting shared plans.
+  \item \textbf{Postconditions:} AI outputs stay within chat or private proposal boundaries (\req{FR-4.4}, \req{FR-6.3}, \req{NFR-2}, \req{NFR-5}).
+\end{itemize}
+
+\subsection*{UC-13: Manage Registration Codes, AI Policy, and Audit Log}
+\begin{itemize}
+  \item \textbf{Actors \& Preconditions:} Administrator; valid session elevated via privileged bootstrap/admin CLI.
+  \item \textbf{Main Flow:} (1) Issue one-time registration codes (plaintext shown once), filter status, or irreversibly revoke unused codes; (2) tune global AI toggle, per-user/global daily quotas, reasoning/search caps, and PoW mode/difficulty; (3) browse audit events with operator ID, target, and before/after config snapshots.
+  \item \textbf{Exceptions \& Recovery:} Non-admins are rejected with \texttt{403}; negative quotas or out-of-bounds caps fail validation; consumed/revoked codes cannot be reactivated.
+  \item \textbf{Postconditions:} Policy changes apply immediately with an immutable audit trail (\req{FR-1.3}, \req{FR-6.1}--\req{6.3}, \req{NFR-4}, \req{NFR-8}).
+\end{itemize}
+
+\section{Bidirectional Traceability Matrix}
+\label{sec:uc-traceability}
+
+Table~\ref{tab:uc-trace} maps all 14 use cases to Chapter~\ref{ch:requirements}'s 20 Functional Requirements and 9 Non-Functional Requirements, confirming complete specification coverage (extended to test cases in Section~\ref{sec:eval-trace}).
+
+\begin{table}[H]
+\centering
+\caption{Bidirectional Traceability Between Use Cases and Requirements}
+\label{tab:uc-trace}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{1.4cm} L{4.6cm} L{3.6cm} Y}
+\toprule
+\textbf{Use Case} & \textbf{Theme} & \textbf{Covered FRs} & \textbf{Supporting NFRs} \\
+\midrule
+\uc{UC-01} & Register User Account & \req{FR-1.1}, \req{FR-1.2} & \req{NFR-1}, \req{NFR-4} \\
+\uc{UC-02} & Sign In, Session \& Logout & \req{FR-1.1}, \req{FR-1.2} & \req{NFR-4} \\
+\uc{UC-03} & Create Trip \& Initiate Planning & \req{FR-2.1}, \req{FR-2.2}, \req{FR-6.3} & \req{NFR-1}, \req{NFR-2}, \req{NFR-3}, \req{NFR-5} \\
+\uc{UC-04} & Guided Q\&A / Delegate Draft & \req{FR-2.2}, \req{FR-2.3}, \req{FR-6.3} & \req{NFR-1}, \req{NFR-2}, \req{NFR-3}, \req{NFR-5}, \req{NFR-8} \\
+\uc{UC-05} & Review Draft \& Publish V1 & \req{FR-2.3}, \req{FR-2.4} & \req{NFR-3}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-06} & Create \& Manage Invitations & \req{FR-3.1} & \req{NFR-4}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-07} & Preview Overview \& Join Trip & \req{FR-3.1}, \req{FR-3.2} & \req{NFR-3}, \req{NFR-4}, \req{NFR-5} \\
+\uc{UC-08} & Edit Shared Plan \& Membership & \req{FR-2.1}, \req{FR-3.2} & \req{NFR-4}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-09} & View History, Diff \& Revert & \req{FR-3.3} & \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-10} & Reqs, Candidates \& Stances & \req{FR-4.1}, \req{FR-4.2}, \req{FR-4.4} & \req{NFR-4}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-11} & Propose, Confirm, Apply/Withdraw & \req{FR-4.3}, \req{FR-4.4} & \req{NFR-3}, \req{NFR-5}, \req{NFR-6}, \req{NFR-8} \\
+\uc{UC-12} & AI Chat Aid \& Private Drafts & \req{FR-1.2}, \req{FR-4.1}--\req{4.4}, \req{FR-6.3} & \req{NFR-2}, \req{NFR-3}, \req{NFR-5}, \req{NFR-8} \\
+\uc{UC-13} & Codes, AI Policy \& Audit & \req{FR-1.3}, \req{FR-6.1}--\req{6.3} & \req{NFR-4}, \req{NFR-8} \\
+\uc{UC-14} & Places, Routes, Weather \& Export & \req{FR-5.1}, \req{FR-5.2}, \req{FR-5.3} & \req{NFR-1}, \req{NFR-2}, \req{NFR-3}, \req{NFR-7}--\req{9} \\
+\bottomrule
+\end{tabularx}
+\end{table}

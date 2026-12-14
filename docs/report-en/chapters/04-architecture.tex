@@ -1,0 +1,224 @@
+\chapter{System Design and Architecture}
+\label{ch:architecture}
+
+To satisfy the quality constraints established in Chapter~\ref{ch:requirements}, Play Pair's architecture resolves two fundamental tensions: first, between \textbf{the probabilistic uncertainty of generative AI} and \textbf{the deterministic structural consistency required of group itineraries}; second, between \textbf{the flexibility of asynchronous collaboration} and \textbf{the strict prohibition of silent overwrites}. Drawing on \citet{kruchten1995}'s 4+1 View Model, \citet{sommerville2015}'s multi-perspective modelling and object-oriented design methods, and \citet{freeman2004}'s experience-reuse principles, this chapter presents the system context, logical layering, domain behaviour, concurrency interactions, and physical deployment.
+
+\section{Architectural Views and System Context}
+\label{sec:arch-views-context}
+
+\subsection{4+1 Architectural Views and Four Modelling Perspectives}
+
+According to \citet{sommerville2015}, explicit software architecture serves three essential functions: \textbf{stakeholder communication} (providing a shared vocabulary across non-technical users, developers, and operators), \textbf{system analysis} (evaluating non-functional properties such as concurrency and isolation before implementation), and \textbf{large-scale reuse} (capturing repeatable patterns and contracts). Accordingly, this chapter maps \citet{kruchten1995}'s \textbf{4+1 View Model} onto \citet{sommerville2015}'s \textbf{four modelling perspectives}:
+\begin{itemize}
+  \item \textbf{Scenario View (+1 View):} Established by the 14 UML use cases in Chapter~\ref{ch:usecases} (Figure~\ref{fig:usecase-diagram}).
+  \item \textbf{Logical View (External \& Structural Perspectives):} Figure~\ref{fig:context} defines the untrusted external boundary from an \textbf{external perspective}; Figures~\ref{fig:logic-arch} and~\ref{fig:domain-class} detail macro components and micro domain entities from a \textbf{structural perspective}.
+  \item \textbf{Process View (Behavioural \& Interaction Perspectives):} Figures~\ref{fig:state-machine} and~\ref{fig:activity-swimlane} capture event- and data-driven \textbf{behaviour}, while Figures~\ref{fig:seq-v1} and~\ref{fig:seq-proposal} model lock-protected \textbf{interactions}.
+  \item \textbf{Physical \& Development Views:} Figure~\ref{fig:deployment} maps runtime deployment nodes; concrete package layout and persistence schemas are detailed in Chapter~\ref{ch:implementation}.
+\end{itemize}
+
+At high abstraction levels (Figures~\ref{fig:context} and~\ref{fig:logic-arch}), informal block-and-arrow diagrams are deliberately chosen over fine-grained class UML. As \citet{sommerville2015} observes, macro architecture prioritises subsystem responsibilities, trust boundaries, and dependency direction; premature method signatures obscure isolation boundaries, which belong in domain class and sequence diagrams.
+
+\subsection{System Context and Transport Privacy Minimisation}
+
+Figure~\ref{fig:context} establishes the top-level architectural invariant: \textbf{authoritative business state is strictly confined within the Play Pair core; neither clients nor external services hold authoritative state, and all are treated as untrusted external domains~\citep{nist800207}.}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.52\textheight,keepaspectratio]{diagrams/fig-4-1-context.pdf}
+\caption{Play Pair System Context and Untrusted External Boundaries}
+\label{fig:context}
+\end{figure}
+
+Cross-boundary communication enforces two security and privacy invariants supporting \req{NFR-4} and \req{NFR-5}. First, external LLM, map, weather, and media services (\texttt{«system»}) are stateless with zero direct storage access; their outputs never mutate formal plans directly. Second, \textbf{transport privacy minimisation} requires the server to trim LLM payloads to the caller's authorised business slice, strictly excluding password hashes, session tokens, system configs, and other members' unconfirmed private proposals, while redacting guest invitation previews.
+
+\section{Logical Architecture, Pattern Composition, and Design Trade-Offs}
+\label{sec:logic-arch-tradeoffs}
+
+\subsection{Four Trust Tiers and Four AI Isolation Boundaries}
+
+Play Pair adopts a \textbf{decoupled frontend with a modular-monolith backend} (Figure~\ref{fig:logic-arch}), structured by dependency inversion across four trust tiers: untrusted client inputs, protocol ingress and policy enforcement (OpenAPI DTO decoding, session/RBAC checks, IP rate limits, PoW), a framework-agnostic core domain layer (declaring abstract persistence and external ports injected solely at startup), and controlled \texttt{PostgreSQL 17} persistence plus external untrusted providers.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.68\textheight,keepaspectratio]{diagrams/fig-4-2-architecture.pdf}
+\caption{Play Pair Logical Architecture, Modular Monolith, and Four Trust Tiers}
+\label{fig:logic-arch}
+\end{figure}
+
+To contain LLM hallucinations, prompt injection, and runaway costs, the \textit{Controlled AI Orchestration \& Tool Gateway} enforces a deterministic \textbf{four-layer AI isolation boundary}:
+\begin{enumerate}
+  \item \textbf{Context isolation:} Prompts receive only the caller's authorised minimal state, hiding credentials and peers' private drafts.
+  \item \textbf{Phased tool isolation:} Models never access the database directly. Pre-V1 guidance permits bounded read-only \texttt{search\_web} ($\le 3$ searches, $\le 4$ reasoning turns, $\le 128$ chars/query); post-V1 collaboration (\texttt{Discuss} / \texttt{AssistPlan}) disables all external search and mutation tools, operating purely over server-injected read-only snapshots.
+  \item \textbf{Strict decoding \& source rebinding:} Unknown JSON fields and zero-delta proposals are rejected; external facts are rebound against current-turn retrieval URLs, downgrading unbacked claims to \textit{facts to confirm}.
+  \item \textbf{Human-gated commits:} AI outputs land solely in drafts, tentative assumptions, or private proposals, requiring explicit human confirmation and server-side re-validation before advancing shared state.
+\end{enumerate}
+
+\subsection{Composition of Sommerville Architectural Patterns}
+
+The system integrates five classical patterns from \citet{sommerville2015} with targeted mitigations for their known weaknesses:
+\begin{itemize}
+  \item \textbf{Layered Architecture:} Enforces inward dependency flow (Client $\rightarrow$ Ingress/Auth $\rightarrow$ Pure Domain $\rightarrow$ Ports/Adapters), insulating core invariants from transport or vendor changes.
+  \item \textbf{Repository Pattern:} Centralises relational metadata and immutable \texttt{JSONB} snapshots in \texttt{PostgreSQL 17}. To avoid global lock contention and schema rigidity~\citep{sommerville2015}, per-trip row locks (\texttt{FOR UPDATE}) replace coarse table locks, while normalised \texttt{JSONB} snapshots encapsulate evolving itinerary details.
+  \item \textbf{Client--Server Pattern:} Web and desktop shells handle rendering while the server arbitrates state; network latency and DoS risks are bounded via $1$~MB payload limits, tiered timeouts, IP rate windows, and PoW challenges.
+  \item \textbf{Pipe-and-Filter Pattern:} Both the AI output pipeline (strict decode $\rightarrow$ integrity check $\rightarrow$ URL rebinding $\rightarrow$ empty-diff guard) and multi-source geocoding pipeline (query expansion $\rightarrow$ precision tiering $\rightarrow$ scoring $\rightarrow$ city-centre rejection) compose stateless, independently testable filters.
+  \item \textbf{MVC Pattern:} The React frontend treats authoritative server snapshots and negotiation state as a single Model synchronised across itinerary, budget, chat, and map Views via server-backed Controllers, avoiding split client state.
+\end{itemize}
+
+\subsection{Granularity Trade-Offs and Architectural Decision Matrix}
+
+Choosing a \textbf{modular monolith} over microservices reflects \citet{sommerville2015}'s core trade-off between \textbf{consistency/performance and maintainability/evolvability}. Publishing V1, applying proposals, and reserving dual-tier daily quotas demand strict ACID atomicity across permission checks, revision comparisons, hard-constraint validation, and snapshot persistence; distributed transactions across microservices would inflate partial-failure risk. A modular monolith achieves low-latency single-database serialisation via row locks while preserving clean module extraction seams through package boundaries and port interfaces.
+
+Together, these layering, concurrency, and fail-soft controls realise the nine non-functional requirements (\req{NFR-1}--\req{NFR-9}) of Chapter~\ref{ch:requirements}, verified experimentally in Chapter~\ref{ch:testing}. Table~\ref{tab:arch-decisions} summarises ten key architectural decisions and trade-offs.
+
+\begin{longtable}{L{2.5cm} L{3.6cm} L{3.8cm} L{4.0cm}}
+\caption{Key Architectural Design Decisions and Trade-Offs}
+\label{tab:arch-decisions} \\
+\toprule
+\textbf{Design Concern} & \textbf{Selected Option} & \textbf{Primary Rationale} & \textbf{Cost \& Limitations} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Design Concern} & \textbf{Selected Option} & \textbf{Primary Rationale} & \textbf{Cost \& Limitations} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+Module topology & Modular monolith with Port interfaces & Single-DB ACID atomicity with enforced inward dependencies & Requires package-boundary discipline against bypasses \\
+AI write authority & Generate replies, drafts, assumptions/facts, or private proposals only & Probabilistic outputs must not make binding group decisions & Requires explicit human review and confirmation steps \\
+Group consensus & Explicit support/oppose/withdraw stances by authenticated members & Preserves authentic ownership; blocks silent or AI consensus & Proposals do not auto-converge from inactivity \\
+Post-V1 evolution & Immutable V1; append-only snapshots for edits \& reverts & Supports arbitrary diffs, safe reverts, and full auditability & Stores per-revision snapshots and validates chains \\
+Overwrite safety & Optimistic concurrency via \texttt{baseRevision} + row lock & Fits review-centric workflow with whole-plan consistency & Conflicting writers must refresh, diff, and resubmit \\
+External outputs & Strict JSON, allowlists, URL rebinding, anti-degradation geo & Contains untrusted responses within fail-safe boundaries & Strict validation increases retry rate on malformed AI \\
+Ingress \& admin & Zero-trust per-request auth, CLI elevation, digest-only tokens & UI hiding is insufficient; prevents external abuse \& snooping & Adds auth, rate-limit, and audit-logging overhead \\
+Cost governance & In-lock dual quota reservation, 8-slot semaphore, call caps, PoW & Prevents runaway API bills, abuse, and process exhaustion & Peak traffic or active PoW adds wait/solve latency \\
+External outages & Unified adapter timeouts; preserve prior state on failure & Stops upstream jitter from corrupting plans or faking success & Auxiliary geo/weather/media features degrade temporarily \\
+Explainability & Persist sources, assumptions, message links, stances, audit diffs & Enables members \& ops to trace rationale and accountability & Event and audit tables grow alongside collaboration \\
+\end{longtable}
+
+\section{Core Domain Structure and Behavioural Modelling}
+\label{sec:domain-behavioral}
+
+\subsection{Five-Step OOD and Core Domain Class Model}
+
+Following \citet{sommerville2015}'s \textbf{five-step object-oriented design process} (define context $\rightarrow$ identify domain objects $\rightarrow$ specify typed attributes/methods $\rightarrow$ extract generalisations/associations $\rightarrow$ abstract minimal service interfaces), Figure~\ref{fig:domain-class} models the domain centred on the evolving \texttt{Trip} aggregate.
+
+\afterpage{%
+\clearpage
+\begin{landscape}
+\thispagestyle{plain}
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.98\linewidth,height=0.84\textwidth,keepaspectratio]{diagrams/fig-4-3-domain-class.pdf}
+\caption{Play Pair Core Domain UML Class Diagram (Attributes, Methods, and Multiplicities)}
+\label{fig:domain-class}
+\end{figure}
+\end{landscape}
+}
+
+Three structural choices in Figure~\ref{fig:domain-class} eliminate coupling hazards: (1) extracting value object \texttt{PlanSnapshot} (encapsulating \texttt{normalize()} and \texttt{validateIntegrity()}) composed by \texttt{Draft}, \texttt{PlanVersion}, and \texttt{PlanRevision} and referenced by \texttt{PlanProposal}, severing reverse coupling to mutable drafts; (2) modelling membership via association class \texttt{TripMembership} (holding \texttt{joinedAt} and per-user \texttt{pinned}) so personal preferences never pollute shared state; and (3) specialising \texttt{MemberRequirement} into \texttt{HardConstraint} (carrying \texttt{checkViolation(snapshot)}) and \texttt{SoftPreference} so write paths deterministically enforce hard rules only.
+
+\subsection{Three-Phase State Machine and Collaborative Superstate}
+
+From an \textbf{event-driven behavioural perspective}~\citep{sommerville2015}, Figure~\ref{fig:state-machine} specifies transitions across \texttt{DraftPlanning}, immutable \texttt{BaselineV1}, and the \texttt{SharedCollaboration} superstate containing two orthogonal regions: \texttt{PlanChain} (monotonically appending revisions from \texttt{Rev = 1} under \texttt{[rev matches \&\& hard checks pass]}) and the four-state \texttt{PlanProposal} lifecycle. Key transitions are summarised in Table~\ref{tab:state-transitions}.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-4-4-state-machine.pdf}
+\caption{Core Plan Lifecycle and \texttt{SharedCollaboration} Superstate Machine}
+\label{fig:state-machine}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of Core Lifecycle States, Guards, and Atomic Transitions}
+\label{tab:state-transitions}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{2.4cm} L{2.4cm} L{3.2cm} L{2.3cm} Y}
+\toprule
+\textbf{Current State} & \textbf{Trigger} & \textbf{Guard Condition} & \textbf{Target State} & \textbf{Atomic Side Effects \& Invariants} \\
+\midrule
+\texttt{Guiding} & Reply / delegate AI & No in-flight request \& quota OK & \texttt{DraftReady} & Save draft snapshot; tag assumptions \& facts to confirm \\
+\texttt{DraftPlanning} & Organiser publishes V1 & No in-flight AI, rev match, valid & \texttt{BaselineV1} & Freeze immutable V1; lock private chat read-only \\
+\texttt{BaselineV1} & Invite accepted & Valid unrevoked invite \& authed & \texttt{SharedCollab.} & Create membership; activate \texttt{Rev=1} workspace \\
+\texttt{ActiveRevision} & Save / revert / apply & Base rev matches \& constraints pass & \texttt{ActiveRevision} & Row-locked append of immutable \texttt{Rev+1} snapshot \\
+\texttt{AwaitingConfirm.} & Author confirms & Caller is author \& material delta & \texttt{Pending} & Pre-compute conflict warnings; expose to group \\
+\texttt{Pending} & Member applies & Rev, one-way \& hard reqs pass & \texttt{Applied} & Append new revision \& bind \texttt{appliedRevision} \\
+\texttt{Awaiting} / \texttt{Pending} & Author withdraws & Caller is author \& not \texttt{Applied} & \texttt{Withdrawn} & Permanently leave active queue while keeping history \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Cross-Swimlane Data Flow and AI Containment}
+
+From a \textbf{data-driven perspective}~\citep{sommerville2015}, Figure~\ref{fig:activity-swimlane} confines the untrusted \texttt{«system» Controlled AI Advisor} to Swimlane 3 using explicit \texttt{[guard]} gates: retrieval outputs must traverse Swimlane 2's strict decoder and source rebinder, while every baseline or revision transition stays guarded inside human and deterministic business-core lanes, returning \texttt{409} with local draft preservation on conflict.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-4-5-activity-swimlane.pdf}
+\caption{Three-Swimlane Activity Diagram Isolating Human Decisions, Core Guards, and Untrusted AI}
+\label{fig:activity-swimlane}
+\end{figure}
+
+\section{Concurrency Interactions and Physical Deployment}
+\label{sec:concurrent-deployment}
+
+\subsection{BCE Interaction Layering and Row-Locked Optimistic Control}
+
+Figures~\ref{fig:seq-v1} and~\ref{fig:seq-proposal} apply the \textbf{BCE (Boundary--Control--Entity)} pattern to two critical commit paths. In V1 publication (Figure~\ref{fig:seq-v1}), the Boundary forwards \texttt{POST /publish} to the Planning Core (Control), which short-circuits idempotently if V1 already exists; otherwise, it opens a transaction with an exclusive row lock (\texttt{FOR UPDATE}) on the trip Entity~\citep{postgresql_locking}, verifying \texttt{baseRevision}, zero in-flight AI turns, and structural consistency before freezing V1.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.68\textheight,keepaspectratio]{diagrams/fig-4-6-seq-publish-v1.pdf}
+\caption{Concurrent Sequence Diagram: Idempotent Locking and Publication of Baseline V1}
+\label{fig:seq-v1}
+\end{figure}
+
+In proposal application (Figure~\ref{fig:seq-proposal}), public confirmation (\texttt{/confirm}) is separated from formal merging (\texttt{/apply}): confirmation validates material delta and pre-computes warnings, whereas application re-verifies \texttt{baseRevision}, structure, one-way hard-constraint protection, and all active hard requirements inside a \texttt{FOR UPDATE} lock, rolling back with \texttt{409}/\texttt{422} on conflict.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.72\textheight,keepaspectratio]{diagrams/fig-4-7-seq-apply-proposal.pdf}
+\caption{Concurrent Sequence Diagram: Proposal Confirmation and Row-Locked Application}
+\label{fig:seq-proposal}
+\end{figure}
+
+\subsection{Physical Deployment View}
+
+Corresponding to \citet{kruchten1995}'s \textbf{Physical View}, Figure~\ref{fig:deployment} maps runtime artifacts: modern browsers (React 19 SPA) and the Tauri 2 desktop shell (native HTTP + \texttt{Documents} sandbox) share one frontend build~\citep{react_ts,tauri2} communicating over $\le 1$~MB HTTPS JSON with the server container. The backend separates the online HTTP daemon (\texttt{cmd/server}, Gin 1.12 + 8-slot AI semaphore) from privileged operations CLIs (\texttt{migrate} / \texttt{seed-admin} / \texttt{admin} / \texttt{place-check}) to minimise attack surface; \texttt{PostgreSQL 17} runs on a persistent volume managed by \texttt{goose}, while cloud LLM, geo, weather, and media services sit behind timeout-bounded adapters.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{diagrams/fig-4-8-deployment.pdf}
+\caption{Play Pair Physical Deployment View and Runtime Process Boundaries}
+\label{fig:deployment}
+\end{figure}
+
+\section{Design Pattern Mapping}
+\label{sec:design-patterns}
+
+For micro-level extensibility, Play Pair applies \citet{freeman2004}'s \textbf{experience reuse} and three core principles: \textbf{encapsulate what varies}, \textbf{programme to an interface}, and \textbf{favour composition over inheritance}. Table~\ref{tab:design-patterns} maps six classical design patterns to their concrete realisations (detailed in Chapter~\ref{ch:implementation}).
+
+\begin{table}[htbp]
+\centering
+\caption{Design Pattern Mapping and Architectural Value in Play Pair}
+\label{tab:design-patterns}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{2.3cm} L{4.2cm} Y}
+\toprule
+\textbf{Pattern} & \textbf{Concrete Realisation} & \textbf{Encapsulated Variation \& Engineering Value} \\
+\midrule
+Adapter & \texttt{internal/providers}, \texttt{internal/db}, Web/Tauri platform layer & Adapts external HTTP/JSON, pgx/SQL, and desktop file sandbox to minimal consumer interfaces injected via DI \\
+Façade & Controlled AI gateway, \texttt{placelookup} entry, \texttt{OpenAPI 3.0.3} contract~\citep{openapi303} & Hides quota locks, multi-source geo scoring, and 20+ backend packages behind unified facades enabling parallel development \\
+Strategy & \texttt{PoWMode} (\texttt{off} / \texttt{registration\_only} / \texttt{all\_ai}), Weather \texttt{Forecast}/\texttt{History}, 3-tier media & Switches anti-abuse difficulty, weather horizon, and Wikidata/Commons/stock media fallback without hardcoded conditionals \\
+Decorator & Gin middleware chain in \texttt{internal/api}~\citep{gin_doc} & Composes $1$~MB limits, panic recovery, logging, timeouts, rate limits, and per-request RBAC cleanly around handlers \\
+Observer \& Sync Trade-Off & React 19 state subscription vs server \texttt{eventCursor} pull & Multi-panel views react to one authoritative model; cursor polling avoids fragile persistent WebSocket auth/reconnect complexity \\
+Singleton Restraint & Startup-injected singletons in \texttt{internal/app} (DB pool, \texttt{slog}, 8-slot semaphore, weather cache) & Prohibits package-level mutable globals and hidden registries, keeping domain suites isolated while sharing runtime resources safely \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Having established the architectural contracts, concurrency model, and pattern boundaries, Chapter~\ref{ch:implementation} details Play Pair's concrete module implementation, persistence schemas, core algorithms, and cross-platform user interface.

@@ -1,0 +1,354 @@
+\chapter{Testing and Evaluation}
+\label{ch:testing}
+
+To verify that Play Pair fulfils Chapter~\ref{ch:requirements}'s commitments and Chapters~\ref{ch:architecture}--\ref{ch:implementation}'s invariants, a five-layer verification framework was constructed spanning static contracts, offline unit suites, real PostgreSQL transactional integration, headless browser scenarios, and overload benchmarks. This chapter details the testing strategy, boundary/interface fault cases, automated and database evidence, fail-soft benchmarks, and end-to-end requirements traceability.
+
+% ============================================================================
+\section{Testing Strategy, Course Phase Mapping, and Methodology}
+\label{sec:test-strategy}
+% ============================================================================
+
+Play Pair combines deterministic domain invariants (one-way hard constraints, budget arithmetic, optimistic locking, quota reservation) with stochastic external dependencies (LLMs, web search, geo, weather). To balance fast regression, fault reproducibility, and transactional fidelity, the project organises a five-layer risk-driven pyramid mapped to \citet{sommerville2015}'s three testing stages (Figure~\ref{fig:test-pyramid}):
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{diagrams/fig-6-1-test-pyramid.pdf}
+\caption{Five-Layer Verification Pyramid Mapped to Sommerville's Three Testing Stages}
+\label{fig:test-pyramid}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Development Testing (Layers 1--3):}
+  \textit{Unit testing (Layer 1)} isolates functions, objects, and state sequences via in-memory stubs (slow hashing, PoW, normalisation, JSON Pointer diff, one-way guards, anti-degradation geo scoring, frontend recovery state machines);
+  \textit{Component testing (Layer 2)} exercises composite service orchestration (\texttt{planning}, \texttt{negotiation}, \texttt{sharedplan}, HTTP gateway) via minimal Port interfaces and OpenAPI 3.0.3 build checks;
+  \textit{System testing (Layer 3)} pairs \texttt{internal/app} wiring and \texttt{sqlc} repositories with a real \texttt{PostgreSQL 17.11} container and \texttt{goose} migrations, verifying physical row locks, partial unique indexes, and cursor pagination unreachable by memory stubs.
+  \item \textbf{Release Testing (Layers 4--5):}
+  Layer 4 executes \textbf{requirements-based testing}, \textbf{scenario-based E2E testing} via headless Chromium with deterministic network stubs~\citep{playwright_vitest}, and \textbf{performance \& fail-soft stress benchmarks}. Layer 5 provides an explicitly triggered live-network probe (1 file, 4 tests) against real LLM/geo APIs, kept separate from offline baselines to avoid external flake.
+  \item \textbf{User Testing (Alpha / Beta / Acceptance Boundary):}
+  Technical pre-release verification is complete; however, controlled real-group user trials with System Usability Scale (SUS) scoring and code-signed desktop hardware sign-off remain outside the current technical baseline (detailed in Section~\ref{sec:eval-trace}).
+\end{enumerate}
+
+Methodologically, the suite combines \textbf{static verification with dynamic testing}~\citep{sommerville2015}---eliminating schema drift via \texttt{oapi-codegen}, \texttt{openapi-typescript}, \texttt{sqlc diff}, and strict Go/TS compilation before running \texttt{-race} dynamic suites---and pairs \textbf{validation testing} (happy paths) with \textbf{defect testing} (oversized bodies, zero-delta proposals, cross-scope PoW replays, out-of-order responses). Guided by \textbf{Dijkstra's maxim}~\citep{dijkstra1970} (testing shows the presence, not absence, of bugs), static contracts, database locks, and fail-soft guards bound residual risk.
+
+% ============================================================================
+\section{Boundary Design, Interface Fault Taxonomy, and Core Cases}
+\label{sec:test-cases}
+% ============================================================================
+
+\subsection{Equivalence Partitioning (EP) and Boundary Value Analysis (BVA)}
+
+For core numeric, capacity, and protocol constraints, Table~\ref{tab:ep-bva} applies Equivalence Partitioning (EP) and Boundary Value Analysis (BVA) across valid partitions and $\min-1$, $\min$, $\mathrm{mid}$, $\max$, $\max+1$ stimuli.
+
+{\footnotesize
+\begin{longtable}{L{2.7cm} L{2.6cm} L{3.1cm} L{5.4cm}}
+\caption{Equivalence Partitioning and Boundary Value Analysis Matrix (EP / BVA)}
+\label{tab:ep-bva} \\
+\toprule
+\textbf{Parameter / Field} & \textbf{Valid Partition} & \textbf{Invalid Partition} & \textbf{BVA Sample Points (Observed Behaviour)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Parameter / Field} & \textbf{Valid Partition} & \textbf{Invalid Partition} & \textbf{BVA Sample Points (Observed Behaviour)} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\texttt{password} length & $12$--$72$~B UTF-8 & $<12$~B or $>72$~B & $11$~B (reject), $12$~B (pass), $32$~B (pass), $72$~B (pass), $73$~B (reject) \\
+\texttt{participants} & $[1, 1000]$ int & $\le 0$ or $>1000$ & $0$ (reject), $1$ (pass), $4$ (pass), $1000$ (pass), $1001$ (reject) \\
+\texttt{trip\_days} & $[1, 61]$ days & $\le 0$ or $>61$ days & $0$ (reject), $1$ (pass), $7$ (pass), $61$ (pass), $62$ (reject) \\
+\texttt{activity} span & $(0, 24]$~h & $\le 0$~h or $>24$~h & $0$~h (reject), $0.5$~h (pass), $4$~h (pass), $24$~h (pass), $24.5$~h (reject) \\
+\texttt{ModelCalls} & $[0, 4]$ / op & $<0$ or $>4$ & $-1$ (reject), $0$ (pass), $2$ (pass), $4$ (pass), $5$ (reject) \\
+\texttt{SearchCalls} & $[0, 3]$ / op & $<0$ or $>3$ & $-1$ (reject), $0$ (pass), $1$ (pass), $3$ (pass), $4$ (reject) \\
+\texttt{PoW} difficulty & $[0, 64]$ bits & $<0$ or $>64$ & $-1$ (reject), $0$ (pass), $14$ (pass), $64$ (pass), $65$ (reject) \\
+JSON body limit & $(0, 1\text{ MiB}]$ & $>1\text{ MiB}$ ($1,048,576$~B) & $1$~B (pass), $16$~KiB (pass), $1\text{ MiB}$ (pass), $1.2\text{ MiB}$ (\texttt{413}) \\
+\texttt{search\_web} query & $[1, 128]$ chars & Empty or $>128$ Unicode & $0$ (reject), $1$ (pass), $24$ (pass), $128$ (pass), $129$ (reject) \\
+\end{longtable}
+}
+
+\subsection{Interface Fault Taxonomy and Security Verification Cases}
+
+Targeting \citet{sommerville2015}'s \textbf{three interface error classes}---\textbf{Interface Misuse}, \textbf{Interface Misunderstanding}, and \textbf{Timing Errors}---alongside \textbf{OWASP ASVS} security baselines~\citep{owasp_asvs}, Table~\ref{tab:tc-core} consolidates 15 representative backend and frontend cases. Parameterised \texttt{sqlc} queries block SQLi, $1$~MiB strict decoding mitigates DoS, React text escaping prevents XSS, and scoped PoW plus dummy-hash \texttt{bcrypt} checks defeat replay and account enumeration.
+
+{\footnotesize
+\begin{longtable}{L{1.55cm} L{2.05cm} L{1.45cm} L{4.05cm} L{3.35cm} L{0.85cm}}
+\caption{Core Backend and Frontend Boundary, Interface Fault, and Security Test Cases}
+\label{tab:tc-core} \\
+\toprule
+\textbf{ID / Req} & \textbf{Fault / Security} & \textbf{Layer} & \textbf{Scenario \& Fault Injection} & \textbf{Expected Assertion \& Guard} & \textbf{Result} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID / Req} & \textbf{Fault / Security} & \textbf{Layer} & \textbf{Scenario \& Fault Injection} & \textbf{Expected Assertion \& Guard} & \textbf{Result} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{6}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\multicolumn{6}{l}{\textbf{Part I: Backend Boundary, Concurrency, and Security Cases (\tc{TC-BE-01} to \tc{TC-BE-08})}} \\
+\midrule
+\tc{TC-BE-01} \newline \req{FR-1.1}, \req{1.3} & Misuse \newline Anti-enum / SQLi & Unit / System & Inject admin field on signup; race duplicate reg code; compare bad pass vs unknown email & Reject privilege field; 1 success only; uniform error \& timing; \texttt{sqlc} blocks SQLi & Pass \\
+\midrule
+\tc{TC-BE-02} \newline \req{FR-1.2}, \req{NFR-4} & Misunderstanding \newline PoW Replay & Unit / System & Submit \texttt{registration} PoW to \texttt{all\_ai}; replay solved challenge twice & Cross-scope and replay rejected; 5-min expired challenges rejected & Pass \\
+\midrule
+\tc{TC-BE-03} \newline \req{FR-2.3}, \req{NFR-1} & Misunderstanding \newline Provenance & Component & Draft holds unconfirmed assumptions and fabricated URL missing from retrieval set & Publish succeeds keeping assumptions; fake URL stripped \& tagged \textit{to confirm} & Pass \\
+\midrule
+\tc{TC-BE-04} \newline \req{FR-2.4}, \req{NFR-6} & Timing Error \newline Lock \& Idemp. & Component / System & Publish V1 with budget/overlap error or in-flight AI; call publish twice on valid draft & Defects/in-flight blocked; V1 freezes once; repeat call idempotently returns V1 & Pass \\
+\midrule
+\tc{TC-BE-05} \newline \req{FR-3.1}--\req{3.2} & Timing Error \newline Redaction & Comp. / Sys. / Fail-Soft & Guest previews invite; duplicate invite accept; two members save with stale rev & Zero private leaks; join idempotent; second writer receives \texttt{409} conflict & Pass \\
+\midrule
+\tc{TC-BE-06} \newline \req{FR-4.3}, \req{NFR-5} & Misuse / Misund. \newline Isolation & Unit / Comp. / System & Confirm zero-delta proposal; apply budget-loosening proposal; peer reads private draft & Empty diff blocked; one-way \& hard reqs block apply; private draft hidden (\texttt{404}) & Pass \\
+\midrule
+\tc{TC-BE-07} \newline \req{FR-4.4}, \req{6.2}--\req{6.3} & Misuse \newline Payload DoS & Component / Fail-Soft & AI echoes original plan; out-of-range admin config; $>1$~MiB body or pre-LLM abort & Auto-retry/reject empty edit; reject bad config; $>1$~MiB returns \texttt{413}; quota refunded & Pass \\
+\midrule
+\tc{TC-BE-08} \newline \req{FR-5.1}, \req{NFR-3} & Misunderstanding \newline Anti-Degrade & Unit / Component & Lookup ``Chenzhou West Station'' when geo provider falls back to city centre & Refuse city-centre spoof for transit hub; mark \texttt{unresolved} & Pass \\
+\midrule
+\multicolumn{6}{l}{\textbf{Part II: Frontend Interaction, Timing, and Recovery Cases (\tc{TC-FE-01} to \tc{TC-FE-07})}} \\
+\midrule
+\tc{TC-FE-01} \newline \req{FR-1.2}, \req{NFR-1} & Timing \newline Async Solve & Unit / Interface & Submit registration code triggering PoW; verify main-thread responsiveness \& abort & Web Worker solves with cancelable progress bar; preserves reg code & Pass \\
+\midrule
+\tc{TC-FE-02} \newline \req{FR-2.2}, \req{NFR-3} & API Fault \newline Draft Safety & Unit / Interface & Submit dual-month calendar; inject 5xx/timeout on chat send; reload mid-question & Debounces double clicks; offers ``Restore to input''; reload restores latest prompt & Pass \\
+\midrule
+\tc{TC-FE-03} \newline \req{FR-2.1}, \req{NFR-5} & \textbf{Timing Error} \newline Stale Response & Interface & Trigger slow AI call in Trip A, switch immediately to Trip B, deliver A's late reply & Trip/request ID guard discards A's late payload without polluting Trip B & Pass \\
+\midrule
+\tc{TC-FE-04} \newline \req{FR-3.1}--\req{3.2} & \textbf{Timing Error} \newline Conflict Keep & Interface & Guest previews invite, logs in, and hits \texttt{409} conflict on shared edit & Login redirects back to invite; \texttt{409} retains unsaved user edits for diff/retry & Pass \\
+\midrule
+\tc{TC-FE-05} \newline \req{FR-4.2}--\req{4.3} & \textbf{Timing Error} \newline Late Poll & Unit / Interface & Member votes 3-state stance; apply proposal, then inject stale earlier-revision poll & Non-voters listed separately; apply asks confirmation; stale poll never rolls back UI & Pass \\
+\midrule
+\tc{TC-FE-06} \newline \req{FR-5.1}--\req{5.3} & Misunderstanding \newline XSS Defence & Unit / Interface & Query far-future weather; test 1440/390/320~px viewports; inject script string & Switches to ``historical climate ref''; zero overflow; IME safe; XSS escaped & Pass \\
+\midrule
+\tc{TC-FE-07} \newline \req{FR-1.3}, \req{FR-6.1} & Misuse \newline RBAC \& Secret & Interface & Member visits admin route; toggle AI off; close one-time reg-code dialog & Redirects non-admins; double-confirms AI disable; purges plaintext code on close & Pass \\
+\end{longtable}
+}
+
+% ============================================================================
+\section{Automated Regression and Real PostgreSQL Integration Evidence}
+\label{sec:test-results}
+% ============================================================================
+
+On the verified branch (Go \texttt{1.27.4 darwin/arm64}, \texttt{postgres:17.11-alpine}), the full static contract, backend/frontend unit, browser E2E, and real database integration suites passed (Table~\ref{tab:test-summary}, Figure~\ref{fig:integration-summary}).
+
+{\footnotesize
+\begin{longtable}{L{2.85cm} L{4.25cm} L{3.1cm} L{3.6cm}}
+\caption{Summary of Layered Automated Regression and Real PostgreSQL 17 Integration Runs}
+\label{tab:test-summary} \\
+\toprule
+\textbf{Suite / Layer} & \textbf{Command \& Controlled Environment} & \textbf{Scope} & \textbf{Outcome \& Timing} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Suite / Layer} & \textbf{Command \& Controlled Environment} & \textbf{Scope} & \textbf{Outcome \& Timing} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+OpenAPI \& SQLC Gate & \texttt{make generate-check} (\texttt{check-openapi.sh}, \texttt{sqlc diff}, \texttt{check-api-contract.mjs}) & 56 paths / 65 ops, all SQL queries \& TS types & \textbf{Pass} (exit 0, \texttt{check-openapi.sh} 0.623~s, zero drift) \\
+\midrule
+Frontend Build & Strict TypeScript compile \& Vite production bundle & All frontend sources (2,013 modules) & \textbf{Pass} (exit 0, bundle 762~ms, 0 errors) \\
+\midrule
+Backend Go Unit & \texttt{go test -race -count=1 -json -timeout 90s ./...} (memory stubs) & 30 packages: 23 tested, 7 no-test pkgs & \textbf{Pass} (185 top + 177 subtests = \textbf{362} cases, wall 9.807~s, sum 45.233~s, 0 races) \\
+\midrule
+Frontend Vitest Unit & Vitest virtual DOM \& mocked transport~\citep{playwright_vitest} & 21 test files & \textbf{Pass} (\textbf{209} cases passed, 493~ms, 0 failed/skipped) \\
+\midrule
+Playwright E2E & Real headless browser + deterministic network stubs~\citep{playwright_vitest} & 17 end-to-end scenario suites & \textbf{Pass} (\textbf{144} cases passed, 3.6~min, 0 failed/skipped) \\
+\midrule
+Real PostgreSQL 17 Integration & \texttt{postgres:17.11-alpine} + \texttt{goose} (\texttt{migrate up} exit 0) + \texttt{go test -race -json -timeout 120s -tags=integration ./...} & 14 integration files (\texttt{internal/app} 4 / \texttt{internal/db} 10) & \textbf{Pass} (integration: 25 + 1 = \textbf{26} cases, sum 57.540~s; full tagged 23 pkgs 210 + 178 = \textbf{388} cases, wall 35.040~s, 0 races) \\
+\midrule
+Live Network Probe & Explicit manual trigger with real credentials & 1 file (4 external probe cases) & \textbf{On-demand only} (isolates live keys \& WAN jitter from offline suite) \\
+\end{longtable}
+}
+
+Under \texttt{-race}, the PostgreSQL 17 suite verified physical transaction semantics unreachable by memory stubs: \texttt{internal/db} (10 files, 20 tests + 1 subtest, sum 25.210~s) verified idempotent \texttt{goose} migrations, concurrent accept-vs-revoke invite races (\texttt{accept\_\allowbreak{}races\_\allowbreak{}with\_\allowbreak{}revoke}), single-use cross-TX registration code \& PoW consumption, dual-tier AI quota reserve/release, shared row locks, and atomic admin auditing; \texttt{internal/app} (4 files, 5 cross-layer tests, sum 32.330~s) validated M1--M3 API wiring, PoW policies, and quota toggles end-to-end.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{evidence/integration/fig-6-integration-summary.pdf}
+\caption{Package-Level Breakdown of Go Unit (362) and PostgreSQL 17 Integration (26) Suites}
+\label{fig:integration-summary}
+\end{figure}
+
+% ============================================================================
+\section{Performance and Overload Fail-Soft Benchmarks}
+\label{sec:perf-failsoft}
+% ============================================================================
+
+On a controlled host (Apple M5 10-core, 24~GiB RAM, macOS 27.0.1 Build \texttt{26A434}, Go \texttt{go1.27.4 darwin/arm64}), five-round benchmarks (\texttt{-count=5}) and concurrency races ran through the real \texttt{api.New(...)} router, OpenAPI validator, and \texttt{httptest.NewRecorder()} over in-memory repositories, alongside \texttt{go test -race ./...} (0 data races).
+
+\subsection{Core Domain Algorithms and PoW Microbenchmarks}
+
+Table~\ref{tab:perf-bench} and Figure~\ref{fig:perf-latency} demonstrate four performance properties: scaling from 3 days/8 activities to 21 days/80 activities ($10\times$ load), \texttt{Normalize} and \texttt{Problems} grow sub-linearly under $21\,\mu\text{s}$; \texttt{CompareDrafts} scales linearly to $0.569\text{ ms}$; hot write guards \texttt{ValidateExistingConstraints} and \texttt{CheckMemberRequirements} run in \textbf{zero heap allocations} at sub-microsecond latency; and \texttt{PoWVerify} stays constant at $\sim 50\text{ ns}$, providing a $>7.8\times 10^{4}\times$ asymmetry over 16-bit solving.
+
+{\footnotesize
+\begin{longtable}{L{5.0cm} L{2.25cm} >{\RaggedLeft\arraybackslash}p{1.70cm} >{\RaggedLeft\arraybackslash}p{1.70cm} >{\RaggedLeft\arraybackslash}p{1.35cm} >{\RaggedLeft\arraybackslash}p{1.2cm}}
+\caption{Core Domain Algorithm and PoW Microbenchmark Results (\texttt{-count=5})}
+\label{tab:perf-bench} \\
+\toprule
+\textbf{Benchmark} & \textbf{Scale / Difficulty} & \textbf{Mean (ns/op)} & \textbf{Median (ns/op)} & \textbf{Mem (B/op)} & \textbf{Allocs} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Benchmark} & \textbf{Scale / Difficulty} & \textbf{Mean (ns/op)} & \textbf{Median (ns/op)} & \textbf{Mem (B/op)} & \textbf{Allocs} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{6}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\texttt{Normalize} & Small (3d, 8a) & 13,957.6 & 13,976.0 & 2,104 & 23 \\
+\texttt{Normalize} & Medium (7d, 25a) & 14,831.8 & 14,815.0 & 2,408 & 27 \\
+\texttt{Normalize} & Large (21d, 80a) & 17,349.6 & 17,273.0 & 3,448 & 41 \\
+\midrule
+\texttt{Problems} & Small (3d, 8a) & 14,187.2 & 14,077.0 & 2,760 & 18 \\
+\texttt{Problems} & Medium (7d, 25a) & 16,258.6 & 15,779.0 & 4,616 & 22 \\
+\texttt{Problems} & Large (21d, 80a) & 20,538.2 & 20,575.0 & 11,728 & 41 \\
+\midrule
+\texttt{CompareDrafts} & Small (3d, 8a) & 98,436.8 & 97,763.0 & 98,323 & 1,546 \\
+\texttt{CompareDrafts} & Medium (7d, 25a) & 203,731.0 & 203,501.0 & 237,900 & 3,221 \\
+\texttt{CompareDrafts} & Large (21d, 80a) & 569,076.0 & 568,689.0 & 752,795 & 8,698 \\
+\midrule
+\texttt{ValidateExistingConstraints} & Small (3d, 8a) & 269.1 & 267.0 & 0 & 0 \\
+\texttt{ValidateExistingConstraints} & Medium (7d, 25a) & 274.7 & 271.3 & 0 & 0 \\
+\texttt{ValidateExistingConstraints} & Large (21d, 80a) & 267.5 & 269.1 & 0 & 0 \\
+\midrule
+\texttt{CheckMemberRequirements} & Small (4 reqs) & 178.0 & 177.5 & 0 & 0 \\
+\texttt{CheckMemberRequirements} & Medium (12 reqs) & 403.5 & 403.0 & 0 & 0 \\
+\texttt{CheckMemberRequirements} & Large (30 reqs) & 918.3 & 909.4 & 0 & 0 \\
+\midrule
+\texttt{PoWVerify} & 8 / 12 / 14 / 16 bits & 49.9--50.7 & 50.0--50.3 & 0 & 0 \\
+\texttt{PoWSolve} & 8 bits (146.5 hashes) & 7,540.0 & 7,550.0 & 8 & 1 \\
+\texttt{PoWSolve} & 12 bits (4,727.2 hashes) & 250,328.6 & 250,054.0 & 8 & 1 \\
+\texttt{PoWSolve} & 14 bits (17,826.8 hashes) & 955,870.6 & 946,565.0 & 8 & 1 \\
+\texttt{PoWSolve} & 16 bits (74,005.8 hashes) & 3,909,401.8 & 3,907,595.0 & 8 & 1 \\
+\end{longtable}
+}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{evidence/benchmarks/fig-6-perf-latency.pdf}
+\caption{Algorithm Latency Scaling and Asymmetric PoW Cost Curve}
+\label{fig:perf-latency}
+\end{figure}
+
+\subsection{Overload Fail-Soft Boundaries and Optimistic-Lock Contention}
+
+Table~\ref{tab:failsoft-bench} and Figure~\ref{fig:failsoft-concurrency} confirm that all three capacity guards trigger fail-soft rejections (\texttt{429}/\texttt{413}) in microseconds to sub-milliseconds with clean post-load recovery. Across $N \in \{10, 20, 50\}$ concurrent writers racing on the same revision over 20 rounds each, exactly 1 succeeds per round while all others receive \texttt{409} (0 silent overwrites; $N=50$ P99 $= 1.039\text{ ms}$). These measurements validate router, rate-limit, and state-machine invariants directly, without claiming WAN multi-user LLM P95 SLAs.
+
+{\footnotesize
+\begin{longtable}{L{3.2cm} L{3.2cm} L{3.8cm} L{3.6cm}}
+\caption{Overload Fail-Soft Guards and Concurrent Optimistic-Lock Contention Results}
+\label{tab:failsoft-bench} \\
+\toprule
+\textbf{Guard / Scenario} & \textbf{Stimulus \& Load} & \textbf{Accept / Reject \& Invariant} & \textbf{Reject Cost / Tail Latency} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Guard / Scenario} & \textbf{Stimulus \& Load} & \textbf{Accept / Reject \& Invariant} & \textbf{Reject Cost / Tail Latency} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+8-Slot AI Semaphore \newline (\texttt{planning.Service}) & 20 concurrent \texttt{POST /\allowbreak{}trips/:id/\allowbreak{}messages} (slow gen) & Peak=8; 8$\times$200 (rev $1\to 3$), 12$\times$\texttt{429} (rev stays 1); recovers after release & Reject: \textbf{2,934.0 ns/op}, 8,602~B/op, 46 allocs (0 panics) \\
+\midrule
+IP 10 req/min Limiter \newline (\texttt{authLimiter}) & 20 calls from \texttt{198.51.100.42} to \texttt{POST /sessions} & First 10$\times$201; next 10$\times$\texttt{429} (\texttt{Retry-After: 60}); other IP passes & Reject: \textbf{2,009.2 ns/op}, 7,250~B/op, 31 allocs \\
+\midrule
+$>1$~MiB Body Guard \newline (\texttt{MaxBytesReader}) & 1.2~MiB ($1,258,291$~B) \texttt{PUT /\allowbreak{}trips/trip/\allowbreak{}shared-plan} & Immediate \texttt{413} (\texttt{request\_\allowbreak{}too\_large}); rev stays 1; normal edit advances to 2 & Reject: \textbf{707,517.6 ns/op}, 4,207,863~B/op, 85 allocs \\
+\midrule
+Optimistic Lock Race \newline ($N=10$, 20 rounds / 200 reqs) & 10 goroutines racing same rev & \textbf{20}$\times$200 OK (1/round), \textbf{180}$\times$409, \textbf{0} overwrites & P50 \textbf{0.117 ms}, P95 \textbf{0.575 ms}, P99 \textbf{0.662 ms} (234,639.4~ns/rd) \\
+\midrule
+Optimistic Lock Race \newline ($N=20$, 20 rounds / 400 reqs) & 20 goroutines racing same rev & \textbf{20}$\times$200 OK (1/round), \textbf{380}$\times$409, \textbf{0} overwrites & P50 \textbf{0.080 ms}, P95 \textbf{0.344 ms}, P99 \textbf{0.646 ms} (467,126.0~ns/rd) \\
+\midrule
+Optimistic Lock Race \newline ($N=50$, 20 rounds / 1,000 reqs) & 50 goroutines racing same rev & \textbf{20}$\times$200 OK (1/round), \textbf{980}$\times$409, \textbf{0} overwrites & P50 \textbf{0.202 ms}, P95 \textbf{0.727 ms}, P99 \textbf{1.039 ms} (1,046,360.0~ns/rd) \\
+\end{longtable}
+}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth,height=0.45\textheight,keepaspectratio]{evidence/benchmarks/fig-6-failsoft-concurrency.pdf}
+\caption{Overload Fail-Soft Distribution and 10/20/50-Way Optimistic Lock Contention Latency}
+\label{fig:failsoft-concurrency}
+\end{figure}
+
+% ============================================================================
+\section{Requirements Evaluation and End-to-End Traceability Closure}
+\label{sec:eval-trace}
+% ============================================================================
+
+Synthesising Sections~\ref{sec:test-results}--\ref{sec:perf-failsoft}, Table~\ref{tab:e2e-trace} closes the bidirectional traceability chain across requirements (\req{FR-1}--\req{FR-6}), use cases (\uc{UC-01}--\uc{UC-14}), implementation mechanisms, and verified test evidence, while Table~\ref{tab:nfr-eval} evaluates \req{NFR-1}--\req{NFR-9} explicitly noting User/Release gaps.
+
+{\footnotesize
+\begin{longtable}{L{2.25cm} L{1.45cm} L{3.95cm} L{3.85cm} L{2.2cm}}
+\caption{End-to-End Functional Requirements Evaluation and Traceability Matrix}
+\label{tab:e2e-trace} \\
+\toprule
+\textbf{FR Group} & \textbf{UC IDs} & \textbf{Architecture / Impl.} & \textbf{Test Cases, Benchmarks \& Layers} & \textbf{Status \& Gap} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{FR Group} & \textbf{UC IDs} & \textbf{Architecture / Impl.} & \textbf{Test Cases, Benchmarks \& Layers} & \textbf{Status \& Gap} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\req{FR-1} (\req{1.1}--\req{1.3}) \newline Access, PoW \& RBAC & \uc{UC-01}, \uc{02}, \uc{13} & Constant-time \texttt{bcrypt}, SHA-256 digests, scoped PoW, \texttt{authLimiter}, CLI setup & \tc{TC-BE-01/02}, \tc{TC-FE-01/07}; PoW/rate benchmarks; PG17 single-use \& policy tests (Unit/E2E/PG17) & Core pass; no 3rd-party pentest \\
+\midrule
+\req{FR-2} (\req{2.1}--\req{2.4}) \newline Cold Start \& V1 & \uc{UC-03}--\uc{05} & 2-phase save, strict decode, URL rebind, bounded norm, unique V1 lock & \tc{TC-BE-03/04}, \tc{TC-FE-02/03}; \texttt{Normalize}/\texttt{Problems}; PG17 planning \& \texttt{M1} integration & Core pass; live LLM spot-checked \\
+\midrule
+\req{FR-3} (\req{3.1}--\req{3.3}) \newline Invites, Lock \& Revert & \uc{UC-06}--\uc{09} & Redacted preview, revision optimistic lock, append chain, JSON Pointer diff & \tc{TC-BE-05}, \tc{TC-FE-04}; 10/20/50 races; PG17 invite race, RW locks \& \texttt{M2} integration & Core pass; no snapshot compaction \\
+\midrule
+\req{FR-4} (\req{4.1}--\req{4.4}) \newline Chat, Stances \& Proposals & \uc{UC-10}--\uc{12} & Hard/soft reqs, 3-state event fold, 4-state proposals, one-way guard, AI self-heal & \tc{TC-BE-06/07}, \tc{TC-FE-05}; zero-alloc guards; PG17 \texttt{M3} negotiation flow & Core pass; no final lock; polling sync \\
+\midrule
+\req{FR-5} (\req{5.1}--\req{5.3}) \newline Places, Weather \& Export & \uc{UC-14} & Anti-degradation geo score, Amap walking, climate fallback, \texttt{Documents} sandbox & \tc{TC-BE-08}, \tc{TC-FE-06}; viewport E2E; PG17 places/media persistence & Logic pass; live quota limited; desktop signing pending \\
+\midrule
+\req{FR-6} (\req{6.1}--\req{6.3}) \newline Codes, Audit \& Quota & \uc{UC-13}, \uc{04}, \uc{12} & Dual-tier quota locks \& release, 8-slot semaphore, JSONB audit, codegen & \tc{TC-BE-07}, \tc{TC-FE-07}; semaphore \& $1$~MiB stress; \texttt{make generate-check}; PG17 quota \& audit & Core pass; no visual admin charts \\
+\end{longtable}
+}
+
+{\footnotesize
+\begin{longtable}{L{1.3cm} L{2.2cm} L{5.1cm} L{5.2cm}}
+\caption{Empirical Assessment of Non-Functional Requirements and Remaining Boundaries}
+\label{tab:nfr-eval} \\
+\toprule
+\textbf{ID} & \textbf{Quality} & \textbf{Verified Guarantees \& Evidence} & \textbf{Objective Limits \& User/Release Gaps} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Quality} & \textbf{Verified Guarantees \& Evidence} & \textbf{Objective Limits \& User/Release Gaps} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\req{NFR-1} & Usability & Zero-form cold start, 400~ms notes autosave, 100\% input recovery, bilingual/a11y verified in Vitest \& 144 E2E & No controlled group \textbf{User Testing (SUS \& field trials)} conducted yet \\
+\req{NFR-2} & Efficiency & 8-slot AI semaphore \& 10~req/min limiter pass Fail-Soft benchmarks; microsecond domain ops & Single-host stub benchmarks do not establish WAN commercial-LLM P95 SLAs \\
+\req{NFR-3} & Reliability & 0\% plan damage \& idempotent writes under simulated 5xx/timeouts; PG quota/state consistent on aborts & Upstream LLM/geo availability uncontrolled; PG physical failover not drilled \\
+\req{NFR-4} & Security & Constant-time \texttt{bcrypt}, SHA-256 tokens, anti-replay PoW, \texttt{sqlc} anti-SQLi, $1$~MiB \texttt{413} verified & External penetration testing and red-team exercises not yet performed \\
+\req{NFR-5} & Privacy & Prompt stripping, redacted guest previews, private proposal isolation verified across unit \& PG17 suites & Upstream LLM provider data-retention policies remain governed by external terms \\
+\req{NFR-6} & Concurrency & 0 silent overwrites in 10/20/50-way races, PG17 row-lock contention, and stale-poll guards & Multi-node production-scale sustained concurrency soak tests remain future work \\
+\req{NFR-7} & Maintainability & \texttt{make generate-check}, \texttt{sqlc diff}, and frontend builds green; clean modular boundaries & Future WebSocket/SSE push adoption will require parallel async schema checks \\
+\req{NFR-8} & Auditability & Immutable V1, append-only snapshots, URL rebinding, stance streams, and JSONB audit verified in PG17 & Long-term snapshot compaction and visual quota analytics remain unimplemented \\
+\req{NFR-9} & Portability & \texttt{postgres:17.11-alpine}, \texttt{goose} migrations, health probes, and Vite bundle (762~ms) verified & Target-machine code signing for Windows/macOS Tauri installers pending release sign-off \\
+\end{longtable}
+}

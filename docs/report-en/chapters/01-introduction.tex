@@ -1,0 +1,117 @@
+\chapter{Introduction and Project Context}
+\label{ch:intro}
+
+\section{Problem Statement and Software Product Positioning}
+\label{sec:problem}
+
+Organising group leisure travel---such as multi-day holidays, weekend getaways, or student society excursions---appears routine in daily life, yet constitutes a tightly coupled, asynchronous multi-actor decision problem in software engineering. Unlike solo planning, group trips rarely start with a complete specification; they typically originate from a fragmented prompt (e.g., ``find a warm city during winter break for a few days; exact dates and budget TBD''). Members must subsequently reconcile date ranges, destinations, daily routes, inter-city transport, itemised budgets, and lodging. These elements are interdependent: a small shift in travel dates triggers a ripple effect across transport and accommodation, while a late-arriving budget cap or return-date constraint from one member can invalidate an entire draft.
+
+In practice, conventional tools and general-purpose conversational AI exhibit three structural deficiencies in this setting:
+\begin{enumerate}
+  \item \textbf{Tension between high-uncertainty cold starts and rigid forms.} Groups need systematic guidance precisely when requirements are most ambiguous, yet conventional planners demand upfront entry of headcount, exact dates, and budgets, pushing cold-start overhead back onto users.
+  \item \textbf{Gap between natural-language prose and structurally consistent plans.} Actionable itineraries must satisfy deterministic invariants (date bounds enclosing all activities and stays, non-overlapping time slots, itemised budgets summing exactly to total cost) while honestly separating internal structural consistency from external real-world facts (ticket prices, opening hours, availability).
+  \item \textbf{Consensus distortion and overwrite races in informal chat.} In instant-messaging threads, hard constraints are easily buried under casual conversation, silence or ``anything is fine'' is mistaken for unanimous agreement, and ad-hoc document copies cause race conditions and lost version provenance.
+\end{enumerate}
+
+From a software engineering perspective, wrapping a large language model (LLM) as a generic chatbot yields only \textbf{prototype software}---capable of producing fluent text, but lacking access boundaries, persistent shared state, concurrency locking, and external fault isolation~\citep{sommerville2015}. As \citet{sommerville2015} emphasises when contrasting prototypes with commercial \textbf{software products}, production engineering requires compatibility integration, security and authorisation, fault tracking, and controlled evolution; neglecting concurrent access and state validation risks severe race-condition failures. Accordingly, the core engineering challenge addressed by Play Pair is not ``having an LLM write travelogues,'' but rather: \textbf{given highly incomplete initial input, how can controlled AI guidance and bounded retrieval construct a structurally consistent, source-transparent, and auditable shared travel plan while strictly reserving preference confirmation and revision authority for authenticated human members?}
+
+\section{Project Objectives, Stakeholders, and Conflict Resolution}
+\label{sec:goals-stakeholders}
+
+Play Pair targets realistic group planning cycles spanning days or weeks, conforming to the JC2001 project specification~\citep{jc2001_spec} through a unified Web browser and cross-platform desktop workbench. The system establishes five core engineering objectives:
+\begin{enumerate}
+  \item \textbf{Low-friction cold start:} Initiate trips from a single unstructured sentence, converging via single-question structured guidance and non-blocking \textit{tentative assumptions}.
+  \item \textbf{Trustworthy baseline freezing:} Enforce deterministic structural consistency checks prior to publication, allowing the organiser to freeze an immutable Baseline V1.
+  \item \textbf{Controlled collaborative editing:} Support time-bounded, revocable invitations with redacted guest previews, authenticated onboarding, and revision-checked optimistic concurrency control to eliminate silent overwrites.
+  \item \textbf{Structured, transparent negotiation:} Separate informal chat, hard/soft requirements, verified place candidates, three-state explicit stances (support, oppose, withdraw, with non-voters listed separately), and formal plan proposals.
+  \item \textbf{Zero-trust AI advisory boundary:} Confine models to minimal read-only context and bounded tools, binding external facts to verified sources or flagging them as \textit{facts to confirm} with full auditability.
+\end{enumerate}
+
+Accurate identification of \textbf{system stakeholders} and reconciliation of their conflicting priorities are essential to keep software engineering aligned with real operational needs~\citep{sommerville2015}. Play Pair serves three end-user scenarios alongside platform operations governance and external stateless capability providers, as summarised in Table~\ref{tab:stakeholders}.
+
+\begin{table}[htbp]
+\centering
+\caption{Play Pair System Stakeholders and Conflict Reconciliation}
+\label{tab:stakeholders}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{3.2cm} L{4.6cm} Y}
+\toprule
+\textbf{Stakeholder} & \textbf{Core Needs} & \textbf{Key Tensions \& System Reconciliation} \\
+\midrule
+Trip Organisers \& Long-Haul Groups (2--10 members) & Single-sentence cold start, rapid structured drafting, source cross-checking, and safe co-editing & Desire minimal form friction alongside guaranteed plan consistency; balanced via non-blocking tentative assumptions and a ``let AI recommend'' escape hatch \\
+\midrule
+Short-Trip \& Constrained Event Groups & Enforcing strict return times/budget caps, walking-distance checks, and preventing silent consent & Individual hard limits conflict with frequent edits; resolved via one-way hard-constraint guards and explicit non-voter separation \\
+\midrule
+Platform Administrators & Controlling open registration, capping metered LLM/search costs, and auditing privileged actions & Cost/abuse control conflicts with frictionless AI usage; reconciled via one-time registration codes, dual-tier quota reservation, and configurable PoW \\
+\midrule
+External Providers (AI / Maps / Weather / Media) & Serving stateless requests within rate limits, call depth, and licensing rules & External latency spikes, hallucinations, and outages threaten internal integrity; isolated via minimal read-only context, bounded timeouts, URL rebinding, and fail-soft fallbacks \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Core Product Journey, Design Principles, and Scope}
+\label{sec:journey-scope}
+
+As illustrated in Figure~\ref{fig:journey}, Play Pair structures group travel preparation as a sequential three-phase lifecycle built around three core domain concepts:
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{diagrams/fig-1-1-journey.pdf}
+\caption{Overview of the Three-Phase Play Pair Product Journey}
+\label{fig:journey}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Three-state plan evolution:} A private \textbf{Draft} passes structural validation and explicit organiser publication to freeze as an \textbf{immutable Baseline V1}; thereafter, every direct save, applied proposal, or historical revert appends a new immutable snapshot with a monotonically increasing revision number.
+  \item \textbf{Explicit separation of uncertainty:} Unsettled subjective choices (e.g., provisional dates or budgets) are recorded as non-blocking \textbf{tentative assumptions}, whereas unverified external claims (fares, opening hours) lacking retrieval backing are tagged as \textbf{facts to confirm}.
+  \item \textbf{Decoupled negotiation entities:} \textbf{Hard constraints} (earliest start, latest end, budget cap, required places) are enforced on all write paths, while \textbf{soft preferences} remain advisory; \textbf{place candidates} bind to real discussion messages and verified coordinates; members cast \textbf{explicit stances} (support/oppose/withdraw) while inactive members appear as non-voters.
+\end{itemize}
+
+Five engineering principles govern the system: (1) low-threshold initiation paired with deterministic structural safeguards; (2) \textbf{decoupling internal consistency from real-world feasibility}---corresponding to software \textbf{verification} (building the plan right against deterministic rules) and \textbf{validation} (confirming suitability against external reality and group intent)~\citep{sommerville2015}; (3) treating AI strictly as a fallible, untrusted advisor; (4) prioritising explicit confirmation so silence never implies consent; and (5) full auditability with zero silent overwrites.
+
+To prevent scope creep within the academic delivery window, the team strictly scoped the PoC to authenticated planning, V1 baseline freezing, concurrent editing, three-state negotiation, quota governance, and cross-platform map/weather/export tooling. Conversely, \textbf{self-service email password recovery, online payment or live booking inventory locks, enterprise multi-tenancy, native mobile apps, and irreversible multi-signature final locks} were explicitly placed \textit{Out of Scope} to guarantee product-grade reliability on core collaborative invariants.
+
+\section{Development Process Selection and Risk Management}
+\label{sec:process-risk}
+
+\subsection{Software Process Model Trade-Offs}
+
+Given Play Pair's exploratory AI interaction patterns and course team structure, the project adopts a hybrid \textbf{Incremental Agile and Reuse-Oriented Integration (Integration and Configuration)} process model~\citep{sommerville2015}:
+\begin{itemize}
+  \item \textbf{Rejection of pure Waterfall:} Waterfall requires fully frozen specifications prior to design, fitting safety-critical systems with static regulations~\citep{sommerville2015}. Play Pair faced high interaction uncertainty---AI guidance card mechanics, snapshot normalisation bounds, and multi-source geocoding anti-degradation heuristics required rapid iterative prototyping; Big Design Up Front (BDUF) would have amplified rework.
+  \item \textbf{Incremental delivery with XP/Scrum discipline:} Development proceeded in 1--2 week sprints across five increments (controlled access $\rightarrow$ cold-start \& V1 $\rightarrow$ invitations \& optimistic locking $\rightarrow$ negotiation \& AI aid $\rightarrow$ geo/weather workbench), interleaving specification, implementation, and automated regression. XP practices (continuous integration, refactoring, test-first invariants) and an OpenAPI single contract prevented the ``system structure degradation'' common in naive agile builds.
+  \item \textbf{Integration and Configuration mitigation:} Reusing DeepSeek, Amap, Open-Meteo/MET/wttr.in, and Wikimedia compressed delivery time and enriched domain utility, at the cost of losing control over external evolution and response reliability~\citep{sommerville2015}. Chapter~\ref{ch:architecture} isolates these dependencies behind abstract ports and fail-soft fallbacks.
+\end{itemize}
+
+\subsection{System Risk Assessment and Mitigation Matrix}
+
+Following \citet{sommerville2015}'s risk cycle (identification, analysis, planning) and six-category taxonomy (estimation, organisational, people, requirements, technology, tools), Table~\ref{tab:risk-matrix} summarises six critical project risks and their ALARP-aligned controls.
+
+\begin{table}[htbp]
+\centering
+\caption{Play Pair Risk Assessment and Engineering Mitigation Matrix}
+\label{tab:risk-matrix}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{1.8cm} L{2.9cm} L{1.2cm} L{1.5cm} L{1.9cm} Y}
+\toprule
+\textbf{Category} & \textbf{Risk \& Cause} & \textbf{Prob.} & \textbf{Impact} & \textbf{ALARP Level} & \textbf{Mitigation (Avoid / Minimise / Contingency)} \\
+\midrule
+Technology (AI Trust) & LLM fabricates prices/URLs or emits invalid JSON corrupting state & High & Serious & \textbf{High} (Tolerable w/ controls) & Avoid: read-only context \& phased tool bans; Minimise: strict JSON decode + authoritative URL rebinding; Contingency: preserve user draft for one-click retry \\
+\midrule
+Technology (Concurrency \& Security) & Concurrent edits silently overwrite state; privilege escalation or credential leak & Med & Catastrophic & \textbf{Intolerable} (Must eliminate) & Avoid: row locks + revision optimistic locking (\texttt{409}); Minimise: dummy-hash constant-time login, SHA-256 token digests, per-request auth; Contingency: append-only revert chain \\
+\midrule
+Technology (External Availability) & Third-party LLM, geo, or weather APIs time out, rate-limit, or return city centres & High & Tolerable & \textbf{Medium} (Tolerable w/ controls) & Avoid: anti-degradation geo scoring rejecting city centres; Minimise: tiered timeouts, 2-min media circuit breaker, 30-min weather cache; Contingency: mark ``unresolved'' or ``climate ref'' \\
+\midrule
+Requirements (Drift \& Scope) & Feature creep (payments/live sync) or frontend-backend schema drift & Med & Serious & \textbf{High} (Tolerable w/ controls) & Avoid: strict MoSCoW Out-of-Scope \& fixed-time planning; Minimise: OpenAPI 3.0.3 codegen; Contingency: CI drift gate blocks unaligned merges \\
+\midrule
+Estimation \& Cost & Malicious AI spam or reasoning loops exhaust external API budgets & Med & Serious & \textbf{High} (Tolerable w/ controls) & Avoid: one-time reg codes + IP rate limit + PoW; Minimise: dual-tier daily quota locks (8-slot cap, 4-turn/3-search limit); Contingency: global admin AI kill switch \\
+\midrule
+Tools \& People & Cross-platform drift or concurrency toolchain misunderstandings & Low & Tolerable & \textbf{Low} (Acceptable) & Avoid: Go modular monolith + shared Web/Tauri SPA build; Minimise: containerised PG \& CI regression; Contingency: standalone ops CLIs \& offline stubs \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Practical Value and Engineering Significance}
+\label{sec:value}
+
+In practical terms, Play Pair minimises coordination friction between raw travel ideas and auditable group consensus: organisers start without rigid forms, collaborators avoid piecing together chat screenshots, and individual time or budget red lines receive immediate server-side protection. From an engineering standpoint, the project demonstrates a verifiable architectural pattern for embedding probabilistic generative AI safely inside a strongly consistent collaborative system. Chapter~\ref{ch:requirements} formalises these goals and risk controls into testable requirements.

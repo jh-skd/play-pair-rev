@@ -1,0 +1,57 @@
+flowchart TB
+    subgraph UntrustedClients["Client Input Boundary (Untrusted Origin)"]
+        direction LR
+        WebDesktop["Web Browser / Tauri Desktop Workbench"]
+        AdminUI["System Admin Console"]
+    end
+
+    subgraph SystemBoundary["Play Pair Server Application Boundary (Modular Monolith)"]
+        direction TB
+        Gateway["Protocol Ingress, OpenAPI DTO Decoding & Error Mapping"]
+        AuthGate["Session Auth, RBAC Enforcement, IP Rate Limit & PoW Gate"]
+        Bootstrap["Application Wiring & Lifecycle<br/>(Startup Injection Only)"]
+
+        subgraph CoreDomain["Core Business Domain Layer (Zero Framework & DB Coupling)"]
+            UserMod["Users & Auth<br/>(users/auth)"]
+            PlanningMod["Cold-Start & Guidance<br/>(planning)"]
+            CollabMod["Invites & Membership<br/>(collab)"]
+            SharedMod["Shared Plan & Diff<br/>(shared)"]
+            NegMod["Reqs, Stances & Proposals<br/>(negotiation)"]
+            AuxMod["Places, Routes & Weather<br/>(places/aux)"]
+            GovMod["Quotas & Audit Governance<br/>(governance)"]
+        end
+
+        AIGateway["Controlled AI Orchestration & Tool Gateway<br/>(Four-Layer Trust Isolation)"]
+        RepoPort["Abstract Persistence Port Interfaces"]
+        ExtPort["Abstract External Capability Port Interfaces"]
+    end
+
+    subgraph DataBoundary["Controlled Data Boundary"]
+        DB[("PostgreSQL 17<br/>Relational Metadata +<br/>JSONB Snapshots")]
+    end
+
+    subgraph UntrustedExternals["External Untrusted Service Boundary"]
+        direction LR
+        LLM["DeepSeek LLM & Search"]
+        Geo["Amap / OSM Geo Services"]
+        Weather["Open-Meteo / MET / wttr"]
+        Media["Wikimedia / Stock Media"]
+    end
+
+    WebDesktop --> Gateway
+    AdminUI --> Gateway
+    Gateway --> AuthGate
+    AuthGate --> CoreDomain
+
+    CoreDomain --> AIGateway
+    CoreDomain --> RepoPort
+    CoreDomain --> ExtPort
+
+    RepoPort --> DB
+    AIGateway --> ExtPort
+    ExtPort --> LLM
+    ExtPort --> Geo
+    ExtPort --> Weather
+    ExtPort --> Media
+
+    Bootstrap -. "Startup Repository & Adapter Injection" .-> CoreDomain

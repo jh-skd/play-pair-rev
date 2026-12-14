@@ -1,0 +1,163 @@
+\chapter{Functional and Non-Functional Requirements}
+\label{ch:requirements}
+
+\section{Requirements Engineering Process and Validation}
+\label{sec:re-process}
+
+Following \citet{sommerville2015} and \citet{ieee830}, Play Pair employs a spiral requirements engineering process integrating elicitation, specification, validation, and change management:
+\begin{enumerate}
+  \item \textbf{Elicitation and scenario analysis:} Grounded in observed group-chat planning failures, four core pain points (incomplete ideas, buried hard limits, silence mistaken for consent, overwrite races) were refined into a three-phase operational model via interactive prototypes.
+  \item \textbf{Layered specification:} High-level \textbf{User Requirements (UR)} for stakeholders are strictly separated from contract-grade \textbf{System Requirements (FR/NFR)}. System requirements specify \emph{what} the system does without leaking implementation details, using \textbf{shall} for mandatory invariants and \textbf{should} for desirable capabilities while avoiding requirement amalgamation~\citep{sommerville2015}.
+  \item \textbf{Requirements validation (5 checks $\times$ 3 techniques):} Every requirement was audited for \textbf{validity, consistency, completeness, realism, and verifiability} through peer reviews, UI walkthroughs, and reverse test-case derivation (Chapter~\ref{ch:testing}).
+  \item \textbf{Bidirectional traceability:} A continuous link maps User Requirements $\rightarrow$ FR/NFR $\rightarrow$ Use Cases (Chapter~\ref{ch:usecases}) $\rightarrow$ Architecture Contracts (Chapter~\ref{ch:architecture}) $\rightarrow$ Test Cases (Chapter~\ref{ch:testing}).
+\end{enumerate}
+
+\section{User Roles and Authorisation Boundaries}
+\label{sec:actors-rbac}
+
+Permissions are enforced on every server request using authenticated session state and resource ownership; UI button hiding serves only usability, never security. Applying \citet{sommerville2015}'s principle that requirements must explicitly state what a system \emph{must not} allow, Table~\ref{tab:role-matrix} defines role boundaries across all four actors.
+
+\begin{table}[H]
+\centering
+\caption{User Roles, Permitted Actions, and Explicit Prohibitions}
+\label{tab:role-matrix}
+\scriptsize
+\begin{tabularx}{\textwidth}{L{2.1cm} L{2.5cm} L{5.1cm} Y}
+\toprule
+\textbf{Role} & \textbf{Admission} & \textbf{Permitted Core Actions} & \textbf{Explicitly Prohibited (System Must Block)} \\
+\midrule
+Invited Guest (Unauthenticated) & Valid shared invitation URL & View redacted overview (title, destination summary, basic status) & Viewing full itinerary, budgets, chat, or member list; joining directly or mutating any data \\
+\midrule
+Trip Organiser & Registered via reg code; creates trip & Submit idea \& run multi-turn guidance; confirm tentative assumptions; freeze Baseline V1; issue/revoke invites; delete owned trip; collaborate post-V1 as member & Publishing V1 with structural defects; accessing others' private trips; editing frozen private draft/chat after V1 \\
+\midrule
+Trip Member & Authenticated; accepts valid invite & Read shared plan \& history; view diffs \& revert safely; post/withdraw hard or soft reqs \& 3-state stances; resolve candidates; submit, confirm, apply, or withdraw proposals; trigger AI chat/drafts; leave trip & Accessing pre-V1 private organiser chat; voting for others or viewing unconfirmed private proposals; silent overwrites with stale revisions; deleting trip or accessing admin console \\
+\midrule
+Administrator & Elevated via bootstrap CLI or admin CLI & Issue, inspect, and irreversibly revoke one-time reg codes; toggle global AI; configure daily quotas, turn/search caps, and PoW policy; inspect audit log & Reading/modifying user trips without invitation; persisting out-of-range policy values; bypassing daily AI quotas when acting as a regular user \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{User Requirements and Functional Specifications}
+\label{sec:ur-fr}
+
+Table~\ref{tab:user-reqs} summarises five high-level User Requirements (\req{UR-1}--\req{UR-5}) capturing business value for non-technical stakeholders, while Table~\ref{tab:fr-spec} details the contract-level Functional Requirements (\req{FR-1}--\req{FR-6}).
+
+\begin{table}[H]
+\centering
+\caption{Summary of High-Level User Requirements}
+\label{tab:user-reqs}
+\small
+\begin{tabularx}{\textwidth}{L{1.3cm} L{3.5cm} Y L{2.4cm}}
+\toprule
+\textbf{ID} & \textbf{Theme} & \textbf{User-Perspective Requirement} & \textbf{Derived FRs} \\
+\midrule
+\req{UR-1} & Controlled Access & Protect itinerary privacy via controlled registration and role isolation, preventing platform abuse. & \req{FR-1.1}--\req{FR-1.3} \\
+\req{UR-2} & Zero-Friction Cold Start & Start from a vague idea and converge via AI guidance to a consistent, source-transparent V1 baseline. & \req{FR-2.1}--\req{FR-2.4} \\
+\req{UR-3} & Safe Co-Editing & Invite peers safely to preview and join, while preventing concurrent edits from silently overwriting each other. & \req{FR-3.1}--\req{FR-3.3} \\
+\req{UR-4} & Transparent Consensus & Separate casual chat from hard constraints, expose clear stance distributions, and keep humans in final control of AI edits. & \req{FR-4.1}--\req{FR-4.4} \\
+\req{UR-5} & Grounded Info \& Governance & Verify real place reachability and weather; let administrators govern AI resource limits and audit privileged changes. & \req{FR-5.1}--\req{FR-6.3} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{longtable}{L{1.5cm} L{2.7cm} L{9.7cm}}
+\caption{System Functional Requirements Specification (\req{FR-1} to \req{FR-6})}
+\label{tab:fr-spec} \\
+\toprule
+\textbf{ID} & \textbf{Capability} & \textbf{System Requirement (\shall{} / \should{} Contract)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Capability} & \textbf{System Requirement (Continued)} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{3}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\req{FR-1.1} & Registration \& Auth & The system \shall{} require a valid email, policy-compliant password, and unconsumed non-expired registration code for public registration, atomically invalidating the code upon success; login failures \shall{} return identical responses for unknown accounts and wrong passwords, supporting bearer session creation and logout. \\
+\req{FR-1.2} & Rate Limit \& PoW & The system \shall{} enforce origin-based rate and concurrency limits on public auth endpoints; when anti-automation is enabled, it \shall{} verify single-use computational PoW tokens bound to purpose and caller. \\
+\req{FR-1.3} & Privilege Isolation & The system \shall{} restrict public registration to standard member accounts and verify administrator role per request on all admin endpoints. \\
+\midrule
+\req{FR-2.1} & Idea Creation \& List & The system \shall{} allow authenticated users to create trips from a natural-language description (editable pre-V1) and \shall{} support paginated trip listing, pinning, owner deletion, and member departure. \\
+\req{FR-2.2} & Single-Question Guidance & Prior to V1 when details are incomplete, the system \shall{} constrain AI to ask one focused structured question per turn (with contextual options and a ``let AI recommend'' escape); upon delegation, AI \shall{} cease questioning and generate a complete draft preserving user-specified destinations. \\
+\req{FR-2.3} & Drafts, Assumptions \& Provenance & The system \shall{} record unsettled choices as non-blocking ``tentative assumptions'' and tag unbacked external prices or hours as ``facts to confirm''; on AI dispatch failure, the UI \should{} preserve unsent text for one-click retry. \\
+\req{FR-2.4} & Integrity \& V1 Freeze & Only the organiser, with zero in-flight AI requests, \shall{} publish V1 after validating destination, timezone, headcount, non-overlapping times, budget arithmetic, and lodging spans; publication freezes an immutable V1 baseline idempotently. \\
+\midrule
+\req{FR-3.1} & Invites \& Redacted Preview & Post-V1, the organiser \shall{} generate time-bounded, idempotently revocable invitation links; unauthenticated visitors \shall{} view only redacted trip title, destination summary, and dates. \\
+\req{FR-3.2} & Onboarding \& Optimistic Locking & Authenticated invitees \shall{} join idempotently; all shared edits \shall{} carry a base revision, and stale revisions \shall{} be rejected with a conflict response rather than overwriting newer state. \\
+\req{FR-3.3} & Revision Chain, Diff \& Revert & Every valid save or applied proposal \shall{} append an immutable snapshot with revision, editor, and timestamp; members \shall{} inspect field-path diffs between any two revisions and revert to a prior snapshot only after re-validating all constraints as a new current revision. \\
+\midrule
+\req{FR-4.1} & Linked Chat \& Requirements & Members \shall{} post discussion messages referencing places, proposals, or revisions (never mutating the plan directly), and submit or withdraw requirements tagged as ``hard constraints'' (dates/budget cap/must-visit) or ``soft preferences,'' enforcing active hard constraints on write paths. \\
+\req{FR-4.2} & Candidates \& 3-State Stances & Place candidates \shall{} reference real messages and support coordinate binding or reasoned rejection; members \shall{} record ``support/oppose/withdraw'' stances on candidates and public proposals, with counts and non-voters aggregated from latest events. \\
+\req{FR-4.3} & 3-Step Proposals \& One-Way Guard & Plan proposals \shall{} transition through ``awaiting author confirmation (private) $\rightarrow$ pending (public, material delta \& conflict pre-check) $\rightarrow$ applied''; applying \shall{} verify base revision, active hard constraints, and a one-way guard (tightening allowed, loosening blocked) under a row lock. \\
+\req{FR-4.4} & Controlled AI Aid & Only upon explicit member trigger, AI \shall{} summarise chat, answer questions, recommend, extract candidates, or draft private proposals (auto-correcting or rejecting zero-delta outputs); negotiation views \should{} sync incrementally via event cursors. \\
+\midrule
+\req{FR-5.1} & Anti-Degradation Places & The system \should{} resolve attractions across multiple geo sources with city/country context, marking misses ``unresolved'' and \shall{} prohibit substituting pure city-centre coordinates; the workbench \should{} provide interactive maps, manual pinning, and domestic walking distance/time estimates. \\
+\req{FR-5.2} & Weather \& Climate & The workbench \should{} fetch daily destination forecasts and clearly switch to ``historical climate reference'' when trip dates exceed the forecast window. \\
+\req{FR-5.3} & Inspiration, Local Tools \& Export & The workbench \should{} offer external guide links with curated metadata backfill, animated journey preview, local-only notes/expenses, and structured portable export (path-sandboxed on desktop). \\
+\midrule
+\req{FR-6.1} & Reg Code Lifecycle & Administrators \shall{} issue one-time plaintext registration codes, inspect available/consumed/revoked/expired states, and irreversibly revoke unused codes. \\
+\req{FR-6.2} & Policy \& Audit & Administrators \shall{} configure global AI toggle, per-user/global daily quotas, reasoning/search depth caps, and PoW policy (server \shall{} reject out-of-range inputs); every privileged action \shall{} atomically write an audit record with before/after JSONB state. \\
+\req{FR-6.3} & Quota Reserve \& Release & Before AI invocation, the system \shall{} lock-reserve per-user and global daily quotas and enforce concurrency slots; if aborted before hitting the external LLM, reserved quota \shall{} be released automatically. \\
+\end{longtable}
+
+\section{Non-Functional Requirements and Verifiable Criteria}
+\label{sec:nfr}
+
+As \citet{sommerville2015} notes, non-functional requirements govern emergent system properties whose failure renders the entire application unusable. Following Sommerville's three-way taxonomy (Product, Organisational, External), Table~\ref{tab:nfr-spec} specifies nine verifiable quality requirements (\req{NFR-1}--\req{NFR-9}), distinguishing architectural enforcement caps from measured load benchmarks.
+
+\begin{longtable}{L{1.3cm} L{2.2cm} L{4.6cm} L{5.8cm}}
+\caption{System Non-Functional Requirements Specification (Sommerville Taxonomy)}
+\label{tab:nfr-spec} \\
+\toprule
+\textbf{ID} & \textbf{Category} & \textbf{Quality Target \& Constraint} & \textbf{Verifiable Criterion \& Evidence} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Category} & \textbf{Quality Target \& Constraint} & \textbf{Verifiable Criterion \& Evidence} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{4}{r}{\textit{Continued on next page}} \\
+\endfoot
+\bottomrule
+\endlastfoot
+
+\req{NFR-1} & Product: Usability & Zero-form cold start and single-question guidance; non-blocking assumptions; bilingual EN/ZH-CN toggle \& accessible controls. & 0 upfront required forms; local notes autosave at 400~ms debounce (max 4,000 chars); 100\% unsent-input retention on send failure; bilingual \& keyboard checks pass E2E. \\
+\req{NFR-2} & Product: Efficiency & Enforce hard timeouts and concurrency caps on requests to prevent resource exhaustion or indefinite hangs. & Standard API $\le 15$~s, batch places $\le 65$~s, AI default $120$~s (max $300$~s); $\le 8$ concurrent AI slots, $\le 4$ turns, $\le 3$ searches (verified via concurrency benchmarks, not WAN P95 SLA). \\
+\req{NFR-3} & Product: Reliability & Preserve existing plans and stances intact on external 5xx/malformed responses; core write paths \shall{} be idempotent. & 0\% plan corruption under simulated 5xx/timeouts; 0 duplicate records on repeated V1 publish or invite accept calls. \\
+\req{NFR-4} & Product: Security & Zero-trust validation: slow-hashed credentials, digest-only tokens, anti-enumeration, rate limits, and sandboxed file I/O. & 12--72~B bcrypt passwords; auth rate limit $10$~req/min (conc $\le 8$); 5-min single-use PoW; payload $\le 1$~MB; desktop export confined to Documents root. \\
+\req{NFR-6} & Product: Concurrency & Prevent concurrent saves, proposal applications, or reverts from silently overwriting committed revisions. & Under 10/20/50-way races, exactly 1 writer succeeds and others receive \texttt{409} (0\% silent overwrites in both unit \& PG 17 lock integration tests). \\
+\req{NFR-7} & Product/Org: Maintainability & Decouple core domain logic from HTTP/DB/providers; drive API \& schema via single-source code generation. & Zero OpenAPI drift across Go/TS bindings; swapping external provider adapters requires zero changes to domain validation packages. \\
+\req{NFR-8} & Org: Auditability & Persist V1 baselines, revisions, fact sources, explicit stances, and admin policy edits for accountability. & 100\% of admin mutations record before/after JSONB audit entries; 100\% of verified facts bind current-turn retrieval URLs. \\
+\req{NFR-9} & Org: Portability & Containerised reproducible server build, idempotent DB migrations, health probes, and unified Web/Desktop SPA build. & Docker image, goose migrations, and liveness/readiness probes pass; single frontend build targets both browser \& Tauri desktop. \\
+\req{NFR-5} & External: Privacy & Minimise LLM context to authorised data only; never leak unconfirmed private proposals or strip media attribution. & 0\% leak of passwords, session tokens, or unconfirmed proposals in prompts; 100\% preservation of media author \& licence metadata. \\
+\end{longtable}
+
+\section{Requirement Prioritisation and Scope Boundaries}
+\label{sec:moscow}
+
+To focus engineering effort on primary concurrency and AI-safety risks, requirements follow MoSCoW prioritisation aligned with \req{shall}/\req{should} contracts (Table~\ref{tab:moscow}).
+
+\begin{table}[H]
+\centering
+\caption{MoSCoW Prioritisation and Scope Boundaries}
+\label{tab:moscow}
+\small
+\begin{tabularx}{\textwidth}{L{3.1cm} L{5.3cm} Y}
+\toprule
+\textbf{Priority \& Contract} & \textbf{Covered Requirements} & \textbf{Rationale} \\
+\midrule
+Must Have (\req{shall}) & \req{FR-1.1}--\req{1.3}, \req{FR-2.1}--\req{2.4}, \req{FR-3.1}--\req{3.3}, \req{FR-4.1}--\req{4.4}, \req{FR-6.1}--\req{6.3}; core \req{NFR-2}--\req{NFR-8} & Minimum viable closed loop from incomplete prompt to consistent baseline, overwrite-safe collaboration, and cost governance \\
+\midrule
+Should Have (\req{should}) & PoW policy (\req{FR-1.2}), anti-degradation geo/walking (\req{FR-5.1}), weather/climate (\req{FR-5.2}), bilingual \& a11y (\req{NFR-1}, \req{NFR-9}) & Enhances spatial realism, anti-abuse resilience, and multi-platform robustness while allowing graceful degradation when offline \\
+\midrule
+Could Have & External inspiration backfill, journey preview, local notes/expenses, portable export (\req{FR-5.3}) & Improves pre-trip logistics and source convenience without altering core domain state-machine invariants \\
+\midrule
+Won't Have (Out of Scope) & Email password reset, live payment/booking locks, multi-tenancy, native mobile apps, irreversible group lock & Keeps focus on collaborative planning \& controlled AI boundaries rather than commercial transaction processing \\
+\bottomrule
+\end{tabularx}
+\end{table}

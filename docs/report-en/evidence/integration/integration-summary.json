@@ -1,0 +1,861 @@
+{
+  "metadata": {
+    "branch": "feat/report-v4-latex-and-benchmarks",
+    "go_version": "go1.27.4 darwin/arm64",
+    "postgres_image": "postgres:17.11-alpine",
+    "race_enabled": true,
+    "generate_check": "passed",
+    "migrations": "passed",
+    "unit_command": "go test -race -count=1 -json -timeout 90s ./...",
+    "integration_command": "go test -race -json -timeout 120s -tags=integration ./..."
+  },
+  "unit_suite": {
+    "total_module_packages": 30,
+    "tested_packages": 23,
+    "skipped_no_test_files_packages": 7,
+    "tests_passed": 185,
+    "subtests_passed": 177,
+    "total_cases_passed": 362,
+    "wall_clock_sec": 9.807,
+    "sum_package_elapsed_sec": 45.233
+  },
+  "integration_suite": {
+    "integration_only": {
+      "packages": 2,
+      "package_names": [
+        "internal/app",
+        "internal/db"
+      ],
+      "files": 14,
+      "files_by_package": {
+        "internal/app": 4,
+        "internal/db": 10
+      },
+      "tests_passed": 25,
+      "subtests_passed": 1,
+      "total_cases_passed": 26,
+      "sum_test_elapsed_sec": 57.54,
+      "sum_tagged_package_elapsed_sec": 60.697
+    },
+    "full_tagged_run": {
+      "total_module_packages": 30,
+      "tested_packages": 23,
+      "skipped_no_test_files_packages": 7,
+      "tests_passed": 210,
+      "subtests_passed": 178,
+      "total_cases_passed": 388,
+      "wall_clock_sec": 35.04,
+      "sum_package_elapsed_sec": 106.137
+    }
+  },
+  "per_package": [
+    {
+      "package": "cmd/admin",
+      "full_package": "github.com/Jason-skd/play-pair-rev/cmd/admin",
+      "unit": {
+        "status": "skip",
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "elapsed_sec": 0.0
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 0.0,
+        "tagged_status": "skip"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "cmd/migrate",
+      "full_package": "github.com/Jason-skd/play-pair-rev/cmd/migrate",
+      "unit": {
+        "status": "skip",
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "elapsed_sec": 0.0
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 0.0,
+        "tagged_status": "skip"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "cmd/place-check",
+      "full_package": "github.com/Jason-skd/play-pair-rev/cmd/place-check",
+      "unit": {
+        "status": "skip",
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "elapsed_sec": 0.0
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 0.0,
+        "tagged_status": "skip"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "cmd/seed-admin",
+      "full_package": "github.com/Jason-skd/play-pair-rev/cmd/seed-admin",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 2,
+        "subtests_passed": 6,
+        "elapsed_sec": 1.517
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.592,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "cmd/server",
+      "full_package": "github.com/Jason-skd/play-pair-rev/cmd/server",
+      "unit": {
+        "status": "skip",
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "elapsed_sec": 0.0
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 0.0,
+        "tagged_status": "skip"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/admin",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/admin",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 3,
+        "subtests_passed": 0,
+        "elapsed_sec": 2.369
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 2.554,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/api",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/api",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 43,
+        "subtests_passed": 71,
+        "elapsed_sec": 9.287
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 9.899,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/api/generated",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/api/generated",
+      "unit": {
+        "status": "skip",
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "elapsed_sec": 0.0
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 0.0,
+        "tagged_status": "skip"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/app",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/app",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 6,
+        "subtests_passed": 14,
+        "elapsed_sec": 1.539
+      },
+      "integration": {
+        "has_integration_tests": true,
+        "integration_files": 4,
+        "tests_passed": 5,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 32.33,
+        "tagged_full_package_elapsed_sec": 33.973,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/collaboration",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/collaboration",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 4,
+        "subtests_passed": 12,
+        "elapsed_sec": 1.381
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.445,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/db",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/db",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 3,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.419
+      },
+      "integration": {
+        "has_integration_tests": true,
+        "integration_files": 10,
+        "tests_passed": 20,
+        "subtests_passed": 1,
+        "integration_only_elapsed_sec": 25.21,
+        "tagged_full_package_elapsed_sec": 26.724,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/db/internal/sqlc",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/db/internal/sqlc",
+      "unit": {
+        "status": "skip",
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "elapsed_sec": 0.0
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 0.0,
+        "tagged_status": "skip"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/fault",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/fault",
+      "unit": {
+        "status": "skip",
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "elapsed_sec": 0.0
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 0.0,
+        "tagged_status": "skip"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/geo",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/geo",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 4,
+        "subtests_passed": 12,
+        "elapsed_sec": 1.376
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.445,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/media",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/media",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 7,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.668
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.454,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/negotiation",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/negotiation",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 7,
+        "subtests_passed": 4,
+        "elapsed_sec": 1.386
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.46,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/placelookup",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/placelookup",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 11,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.368
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.461,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/places",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/places",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 3,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.351
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.474,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/plan",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/plan",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 10,
+        "subtests_passed": 10,
+        "elapsed_sec": 1.347
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.442,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/planning",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/planning",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 14,
+        "subtests_passed": 5,
+        "elapsed_sec": 1.365
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.492,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/pow",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/pow",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 2,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.334
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.453,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/providers",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/providers",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 43,
+        "subtests_passed": 18,
+        "elapsed_sec": 1.458
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.597,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/registration",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/registration",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 2,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.316
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.448,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/sharedplan",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/sharedplan",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 4,
+        "subtests_passed": 25,
+        "elapsed_sec": 1.333
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.441,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/trip",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/trip",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 3,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.337
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.472,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/tripimages",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/tripimages",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 5,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.329
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.451,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/tripplaces",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/tripplaces",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 4,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.346
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.484,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/usage",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/usage",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 1,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.339
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.459,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/user",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/user",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 3,
+        "subtests_passed": 0,
+        "elapsed_sec": 5.74
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 6.435,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    },
+    {
+      "package": "internal/weather",
+      "full_package": "github.com/Jason-skd/play-pair-rev/internal/weather",
+      "unit": {
+        "status": "pass",
+        "tests_passed": 1,
+        "subtests_passed": 0,
+        "elapsed_sec": 1.328
+      },
+      "integration": {
+        "has_integration_tests": false,
+        "integration_files": 0,
+        "tests_passed": 0,
+        "subtests_passed": 0,
+        "integration_only_elapsed_sec": 0,
+        "tagged_full_package_elapsed_sec": 1.482,
+        "tagged_status": "pass"
+      },
+      "race_enabled": true
+    }
+  ],
+  "integration_tests": [
+    {
+      "package": "internal/app",
+      "name": "TestAIPoWPolicyIntegration",
+      "elapsed_sec": 8.17,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/app",
+      "name": "TestAIQuotaAndSwitchIntegration",
+      "elapsed_sec": 2.79,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/app",
+      "name": "TestM1APIIntegration",
+      "elapsed_sec": 9.32,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/app",
+      "name": "TestM2APIIntegration",
+      "elapsed_sec": 6.32,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/app",
+      "name": "TestM3NegotiationIntegration",
+      "elapsed_sec": 5.73,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestAIQuotaIsAtomicAndDurable",
+      "elapsed_sec": 1.18,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestAIQuotaZeroSwitchAndRelease",
+      "elapsed_sec": 1.16,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestAIReservationRemainsAfterProviderFailure",
+      "elapsed_sec": 1.14,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestAccountsAndTripsIntegration",
+      "elapsed_sec": 2.27,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestAdministratorPromotionPersistsAndAuditsOnce",
+      "elapsed_sec": 2.27,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestAdmissionWindowConcurrentLimit",
+      "elapsed_sec": 0.17,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestAdmissionWindowPersistsAndResets",
+      "elapsed_sec": 0.16,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestCreateInvitationIntegration",
+      "elapsed_sec": 3.32,
+      "subtests_passed": 1,
+      "subtests": [
+        {
+          "name": "TestCreateInvitationIntegration/accept_races_with_revoke",
+          "elapsed_sec": 0.52,
+          "status": "pass"
+        }
+      ],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestFirstAdministratorCanBeSeededOnEmptyDatabase",
+      "elapsed_sec": 2.22,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestMigrationsIntegration",
+      "elapsed_sec": 0.09,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestPlanningTransactionsIntegration",
+      "elapsed_sec": 1.23,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestPoWChallengeExpiryReplayAndRestart",
+      "elapsed_sec": 1.21,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestPoWConcurrentConsumption",
+      "elapsed_sec": 1.19,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestPoWIssuanceLimitPersists",
+      "elapsed_sec": 1.18,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestProductionMigrationsRoundTripIntegration",
+      "elapsed_sec": 0.65,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestRegistrationCodeConsumesOnceAcrossConcurrentTransactions",
+      "elapsed_sec": 1.64,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestRegistrationCodeRevocationAndExpiryPersist",
+      "elapsed_sec": 1.77,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestSharedPlanReadAndSaveIntegration",
+      "elapsed_sec": 2.18,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestStoreIntegration",
+      "elapsed_sec": 0.02,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    },
+    {
+      "package": "internal/db",
+      "name": "TestTripPlaceAndImagePersistenceIntegration",
+      "elapsed_sec": 0.16,
+      "subtests_passed": 0,
+      "subtests": [],
+      "status": "pass"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+flowchart TB
+    subgraph AuthGroup["1. Identity, Admission & Sessions"]
+        UserAccount["users (email UNIQUE)"]
+        SessionRecord["sessions & rate_windows<br/>& pow_challenges"]
+        RegCode["registration_codes<br/>(SHA-256)"]
+        UserAccount -->|"owns / consumes"| SessionRecord
+        UserAccount -->|"consumes"| RegCode
+    end
+
+    subgraph TripGroup["2. Trips & Immutable Revision Chain"]
+        TripProject["trips (idea & draft JSONB)"]
+        BaselineV1["plan_versions (PK: trip_id)"]
+        SharedRevision["trip_plan_revisions<br/>(PK: trip_id, revision)"]
+        TripProject -->|"freezes"| BaselineV1 -->|"appends"| SharedRevision
+    end
+
+    subgraph CollabGroup["3. Invitations & Membership"]
+        TripMember["trip_members<br/>(PK: trip_id, user_id)"]
+        InviteRecord["trip_invitations<br/>(SHA-256)"]
+    end
+
+    subgraph NegGroup["4. Collaborative Negotiation Context"]
+        NegEvents["trip_negotiation_events<br/>& discussion_messages"]
+        ReqPosCand["requirements / position_events<br/>/ candidates"]
+        PlanProposal["trip_plan_proposals<br/>(FK bound to revision)"]
+        AICallLog["trip_ai_calls"]
+    end
+
+    subgraph GovGroup["5. AI Cost Governance & Audit"]
+        AIConfig["ai_config (singleton row)"]
+        DailyQuota["ai_usage<br/>(dual partial unique indexes)<br/>& ai_reservations"]
+        AuditEvent["admin_audit_events<br/>(before/after JSONB)"]
+    end
+
+    subgraph MediaGroup["6. Persistent Geo & Media Bindings"]
+        PlaceBinding["trip_places<br/>(coords & fingerprint)"]
+        MediaBinding["trip_images<br/>& trip_covers"]
+    end
+
+    UserAccount -->|"initiates"| TripProject
+    UserAccount -->|"joins"| TripMember
+    UserAccount -->|"manages"| AIConfig
+    TripProject -->|"binds"| CollabGroup
+    TripProject -->|"owns"| NegGroup
+    TripProject -->|"binds"| MediaGroup
+    SharedRevision -.->|"composite FK constraint"| PlanProposal

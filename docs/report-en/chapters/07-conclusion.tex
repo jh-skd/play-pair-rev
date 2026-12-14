@@ -1,0 +1,71 @@
+\chapter{Conclusions and Future Work}
+\label{ch:conclusion}
+
+Addressing the software engineering problem of transforming fragmented group travel ideas into structurally consistent, auditable, privacy-preserving, and cost-governed collaborative itineraries, this project completed the requirements engineering, UML modelling, four-tier modular architecture, contract-driven implementation, and multi-layer verification of \textbf{Play Pair}. This chapter synthesises the core engineering contributions, objective limitations, and evolution roadmap grounded in software evolution theory.
+
+% ============================================================================
+\section{Summary of Core Engineering Contributions}
+\label{sec:conclusion-achievements}
+% ============================================================================
+
+Synthesising Chapters~\ref{ch:requirements}--\ref{ch:testing}, Play Pair delivers three mutually reinforcing contributions:
+
+\begin{enumerate}
+  \item \textbf{Collaborative user value: eliminating cold-start friction and chat consensus distortion.} By replacing ad-hoc chat threads and rigid upfront forms with a progressive pipeline---single-sentence ideation, single-question structured guidance, non-blocking tentative assumptions, deterministic Baseline V1 freezing, and overwrite-safe co-editing---incomplete early preferences evolve safely into formal baselines. Post-V1, explicit separation of chat from hard/soft requirements and three-state stance aggregation (support/oppose/withdraw plus explicit non-voters) prevent silence from masquerading as consent, unifying spatial verification, weather, local notes, and export inside one workbench.
+  \item \textbf{Controlled AI and strong consistency: deterministic guards over probabilistic models.} Against LLM hallucinations, concurrent overwrites, and metered API abuse, the boundary layer closes all three risk loops: pre-V1 planning allows bounded read-only search with authoritative URL rebinding, while post-V1 collaboration restricts AI to minimal read-only snapshots with human-gated merging; anti-degradation geo scoring blocks ``city-centre spoofing'' for specific transit hubs; and row-level database locks paired with optimistic revision checks eliminate silent overwrites alongside two-phase input retention, empty-diff retries, and lock-reserved dual-tier quotas.
+  \item \textbf{Software engineering discipline: single-source contracts and layered empirical evidence.} A Go modular monolith with consumer-defined Port interfaces isolates domain invariants from HTTP, SQL, and external SDKs, driven by OpenAPI 3.0.3 and \texttt{goose} migrations as single sources of truth. Security follows zero-trust and OWASP ASVS baselines, backed by 362 Go unit tests (\texttt{-race}), 209 Vitest unit tests, 144 Playwright E2E scenarios, 26 real PostgreSQL 17 transactional integration cases (388 Go tests/subtests; 741 automated checks total), and fail-soft microbenchmarks.
+\end{enumerate}
+
+% ============================================================================
+\section{Objective System Limitations}
+\label{sec:conclusion-limitations}
+% ============================================================================
+
+Measured against production groupware and full lifecycle evaluation standards, five limitations remain:
+
+\begin{itemize}
+  \item \textbf{Absence of a unanimous Final Sign-Off Lock:} While V1 freezing and proposal merging are strictly guarded, the system does not yet offer a pre-departure workflow where all active members explicitly sign off on a target revision to freeze editing (reopenable only via joint unlock).
+  \item \textbf{Missing pre-departure convergence reminders:} Non-blocking tentative assumptions and \textit{facts to confirm} smooth early planning, yet no automated pre-trip checklist blocks or alerts members to clear unresolved items within a departure window.
+  \item \textbf{Cursor-based polling rather than real-time push:} Incremental event-cursor polling with stale-poll guards prevents bandwidth waste and UI rollbacks, but introduces multi-second update lag during rapid bursts and idle polling overhead.
+  \item \textbf{Unclosed User Testing, WAN soak tests, and signed desktop release:} As noted in Section~\ref{sec:eval-trace}, controlled user studies with SUS scoring, multi-user WAN P95 SLA testing against live commercial LLMs, target-machine Tauri code signing, and external penetration testing remain unexecuted.
+  \item \textbf{Linear snapshot growth and basic admin analytics:} Appending full JSONB snapshots per edit simplifies arbitrary diffs and reverts but grows storage linearly over long-lived trips; the admin console tracks audit trails without aggregated quota-trend or provider-health dashboards.
+\end{itemize}
+
+% ============================================================================
+\section{Evolution Roadmap Grounded in Software Evolution Theory}
+\label{sec:conclusion-evolution}
+% ============================================================================
+
+Once delivered, software enters continuous evolution. Under \textbf{Lehman's Laws of Software Evolution}~\citep{lehman1996}, active collaborative products are governed by three laws: \textbf{Continuing Change (Law I)} demands ongoing adaptation to user habits and external LLM/geo APIs; \textbf{Increasing Complexity (Law II)} warns that ad-hoc feature additions erode modularity unless countered by architectural governance; and \textbf{Continuing Growth (Law VI)} reflects expanding functional expectations.
+
+Mapped to \citet{sommerville2015}'s \textbf{three software maintenance categories}, Table~\ref{tab:evolution-roadmap} charts Play Pair's post-PoC evolution path.
+
+\begin{table}[H]
+\centering
+\caption{Future Evolution Roadmap Aligned with Sommerville Maintenance and Lehman's Laws}
+\label{tab:evolution-roadmap}
+\small
+\begin{tabularx}{\textwidth}{L{2.8cm} L{4.6cm} Y}
+\toprule
+\textbf{Maintenance Type} & \textbf{Planned Evolution Initiatives} & \textbf{Engineering Value \& Constraint Controls} \\
+\midrule
+\textbf{Functionality Addition} &
+1.~Add unanimous Final Sign-Off lock state machine and 72-h pre-departure unresolved checklist;\newline
+2.~Add verified-email password reset while retaining one-time reg-code admission;\newline
+3.~Add redacted site-wide quota trends and provider-health charts to \texttt{/admin}. &
+Addresses \textbf{Continuing Change} and \textbf{Continuing Growth}: closes pre-trip sign-off and recovery gaps while keeping core state machines and audit boundaries orthogonal. \\
+\midrule
+\textbf{Environmental Adaptation} &
+1.~Replace cursor polling with WebSocket / SSE push (retaining revision optimistic locks on reconnect) plus async contract checks;\newline
+2.~Integrate containerised PG concurrency soak tests and controlled SUS user trials into QA;\newline
+3.~Complete Windows/macOS Tauri code signing and sandbox release sign-off. &
+Adapts to real-time collaboration expectations, OS distribution policies, and production observability, establishing empirical WAN SLAs and usability scores. \\
+\midrule
+\textbf{Preventive Optimisation / Refactoring} &
+Introduce periodic keyframe full snapshots plus intervening structured JSON Patches for trips exceeding a revision threshold. &
+Directly counters \textbf{Increasing Complexity} and linear storage growth, curbing long-term DB footprint without altering diff or revert semantics. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Crucially, resisting Lehman's Law of Increasing Complexity relies on upfront structural defences rather than reactive fixes. Play Pair's four engineering pillars---domain/driver isolation inside one Go modular monolith, consumer-defined Port dependency inversion, OpenAPI 3.0.3 and \texttt{sqlc} zero-drift code generation, and the 388-case backend (including real PG17), 209-case frontend, and 144-case E2E safety net---enable each roadmap item to land via bounded, verifiable \textbf{incremental refactoring}, preventing long-term decay into costly \textbf{legacy reengineering}~\citep{sommerville2015}.

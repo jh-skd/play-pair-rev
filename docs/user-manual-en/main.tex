@@ -1,0 +1,369 @@
+\input{preamble}
+
+\begin{document}
+
+% ==================== Title Header ====================
+\thispagestyle{plain}
+\begin{center}
+  {\footnotesize\sffamily\color{SubtleGray} University of Aberdeen \textperiodcentered{} JC2001: Introduction to Software Engineering (2026--27) \textperiodcentered{} Group CS10 \par}
+  \vspace{0.14cm}
+  \rule{\textwidth}{1.1pt}\\[0.14cm]
+  {\LARGE\sffamily\bfseries Play Pair User Manual \& Assessor Guide \par}
+  \vspace{0.06cm}
+  {\normalsize\sffamily Controlled AI-Assisted Planning and Collaboration System for Group Leisure Travel \par}
+  \vspace{0.12cm}
+  \rule{\textwidth}{1.1pt}
+\end{center}
+\vspace{0.12cm}
+
+% ==================== Assessor Quick Access Box ====================
+\begin{assessorbox}{Assessor Quick Access \& Live Evaluation Credentials}
+\footnotesize\singlespacing
+\textbf{Live Hosted Endpoints:}
+\begin{itemize}[nosep,leftmargin=1.3em]
+  \item \textbf{Web Application:} \url{https://play-pair.iridoporth.top}
+  \item \textbf{Admin Console:} \url{https://play-pair.iridoporth.top/admin} \quad (\textbf{REST API Base:} \url{https://play-pair.iridoporth.top/api})
+\end{itemize}
+\vspace{0.15em}
+\textbf{Provisioned Evaluation Accounts} (use the top-right language selector to choose \textit{English} or \textit{Simplified Chinese}; all evaluation data below is 100\% English):
+\vspace{0.15em}
+\begin{center}
+\scriptsize
+\begin{tabularx}{0.98\linewidth}{L{2.8cm} L{5.3cm} L{3.1cm} Y}
+\toprule
+\textbf{Role} & \textbf{Email} & \textbf{Password} & \textbf{Purpose} \\
+\midrule
+Admin & \texttt{jc2001-admin@playpair.example} & \texttt{e8\^{}ctgHD@*hCt1@Usq} & Manage reg codes, AI quotas, PoW \& audit log \\
+Member 1 (Organiser) & \texttt{jc2001-organiser@playpair.example} & \texttt{Ik@F4GcGBnSxW*BqHk} & Host/owner of seeded Edinburgh demo trip \\
+Member 2 (Collaborator) & \texttt{jc2001-member@playpair.example} & \texttt{H!k31FzcxxTdyFH46w} & Collaborator on seeded demo trip \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\vspace{0.15em}
+\textbf{Extended-Expiry One-Time Registration Codes} (active until \texttt{2027-06-30T23:59:59Z}; live PoW mode is \textit{Registration only} at \texttt{16} bits, auto-solving in $\sim$0.01--0.2\,s in the browser):
+\begin{itemize}[nosep,leftmargin=1.3em]
+  \item \texttt{ny6ibFtwKnGxh9vwi-bbspxUDAgR1EXNhbEq4ImD3Ko}
+  \item \texttt{iNRqWSqTIG9W69\_zto6sBUwpjUy7476QIFpKGi-XYXI}
+  \item \texttt{W53JKE0TR\_e25JTtSQzTBA8zR3Wkmg9eb2XUuZrqL54}
+  \item \texttt{aB-Zd-6nVXflCbeTdbfOtX8PYwaoXH3JGP6TNNQgPnE}
+\end{itemize}
+\vspace{0.15em}
+\textbf{Seeded Demo Trips \& Unused Invitation Preview:}
+\begin{itemize}[nosep,leftmargin=1.3em]
+  \item \textbf{Primary Collaboration Demo Trip (Edinburgh):} \textit{Edinburgh Heritage and Hills Walk, 16--18 April 2027} (ID: \texttt{CMPW7UL663AS3WDI5FWGUKLQ7Y}, 3 days, 14 stops, GBP~877/900 budget, Revision~6, 17/17 pinned map points, 3 active requirements, 1 verified place candidate, and 1 pending Blackford Hill proposal with mixed stances).
+  \item \textbf{Map \& Walking-ETA Demo Trip (Guangzhou, China):} \textit{Guangzhou Heritage Trails: A Two-Day Walking Journey, 15--16 May 2027} (ID: \texttt{LJCPQ6FFZHIT3DSFDITDEWQH53}, 2 days, 8 stops, CNY~1,800 budget, Revision~4, 6/8 pinned map points; also hosted under \texttt{jc2001-organiser@playpair.example} so assessors can inspect detailed AMap street/building tiles and live AMap walking distance/ETA directly in the Web workbench).
+  \item \textbf{Unused Invite Preview Link:} \url{https://play-pair.iridoporth.top/invite/m8TD1XVKB3PgSns6asSbD-kEt4AUpu4_2w9tUnTL5XI} (expires \texttt{2027-06-30T23:59:59Z}; open logged out to verify the redacted pre-login preview, or sign in with a newly registered account to test joining).
+\end{itemize}
+\vspace{0.15em}
+\textbf{Creating Fresh Registration Codes on Demand in \texttt{/admin}:}
+\begin{enumerate}[nosep,leftmargin=1.4em]
+  \item Sign in at \url{https://play-pair.iridoporth.top} as \texttt{jc2001-admin@playpair.example}.
+  \item Click the \textbf{Shield} icon in the top navigation bar (or open \url{https://play-pair.iridoporth.top/admin}).
+  \item Under \textbf{Registration code}, click \textbf{Create code} and copy the \textbf{one-time plaintext code} immediately from the banner (the server stores only its SHA-256 digest and cannot reveal it again).
+  \item Optionally click \textbf{Revoke} on any \textit{Available} code, or adjust \textbf{AI usage settings} (currently \texttt{200} daily per-account / \texttt{1000} global quota, \texttt{4} model calls, \texttt{3} searches, PoW \texttt{16} bits) and click \textbf{Save AI settings}.
+\end{enumerate}
+\end{assessorbox}
+
+% ==================== Section 1: Overview & Quick-Start Paths ====================
+\section{Why Play Pair and How to Run It}
+
+Group travel planning usually breaks down in one of two ways: free-form AI chat overwrites agreed dates and budgets without warning, or group messaging threads bury concrete decisions under casual banter. \textbf{Play Pair} solves both problems by separating trip planning into three disciplined stages:
+
+\begin{enumerate}
+  \item \textbf{Private Drafting \& Publishable Baseline (V1):} One organiser shapes an initial idea through focused single-question AI prompts, inspects structural validation checks and provisional \textbf{Trip suggestions}, and freezes an immutable \textbf{V1} snapshot before inviting anyone.
+  \item \textbf{Privacy-Preserving Onboarding:} Invited friends inspect a read-only preview of V1 while logged out---the organiser's private AI chat is never exposed---and join explicitly only after signing in and clicking \textbf{Agree and join}.
+  \item \textbf{Shared Editing, Structured Negotiation \& Map Workbench:} Group members co-edit a single shared plan guarded by optimistic concurrency (\texttt{baseRevision}) and one-way hard constraints, resolve preferences inside \textbf{Shared negotiation} without mutating the itinerary prematurely, and inspect stops on an interactive street map and animated route preview.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Evaluation Paths and Platform Differences (Web vs.\ Desktop)}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{2.5cm} L{5.7cm} Y}
+\toprule
+\textbf{Access Path} & \textbf{Location / URL} & \textbf{What to Expect} \\
+\midrule
+Live Web App \newline (Recommended) & \url{https://play-pair.iridoporth.top} & Zero-install three-pane workbench, isolated embedded \textbf{ConciergeMap} street map, and \textbf{JourneyFilm} OSRM/OSM animated route playback. \\
+Pre-Built Desktop App & \texttt{runnable/desktop/macos/} \newline \texttt{runnable/desktop/windows/} & Tauri~2 native wrapper pointing to the live API. Uses Leaflet + Esri World Street Map tiles in \textbf{Map}, step-through schematic player in \textbf{Preview}, and \texttt{Documents}-sandboxed Markdown \textbf{Export}. \\
+Local Source Build & \texttt{source/play-pair-rev/} \newline \texttt{source/play-pair-rev-\allowbreak frontend/} & Full Go + PostgreSQL~17 backend and React~19 + TypeScript frontend for local compilation, migrations, and test verification. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Quick Setup Notes for Desktop and Local Source}
+\begin{itemize}
+  \item \textbf{Web Locale:} If the browser defaults to Chinese, use the top-right language selector on the login page or top bar to switch to \textbf{English}.
+  \item \textbf{macOS Desktop (\texttt{.dmg} / \texttt{Play Pair.app}):} Built for Apple Silicon (\texttt{aarch64-\allowbreak apple-darwin}). Because this academic PoC bundle is unsigned, right-click \texttt{Play Pair.app} $\rightarrow$ \textbf{Open} $\rightarrow$ \textbf{Open} (or run \texttt{xattr -dr com.apple.quarantine "Play Pair.app"}) on first launch.
+  \item \textbf{Windows Desktop (\texttt{-setup.exe}):} Installs per-user without administrator privileges. On a standard SmartScreen prompt for this unsigned academic PoC binary, choose \textbf{More info} $\rightarrow$ \textbf{Run anyway}. On machines enforcing \textbf{Smart App Control} or managed \textbf{WDAC / App Control} policies (which block unsigned binaries with no local bypass), use the recommended \textbf{Live Web App} (\url{https://play-pair.iridoporth.top}) or build locally from \texttt{source/}.
+  \item \textbf{Local Source Build:} Requires Go~1.27+, Node.js~24+, pnpm~11.25+, and Docker Compose~v2 (PostgreSQL~17). Copy \texttt{.env.example} to \texttt{.env} in \texttt{source/play-pair-rev/} and add your API keys; run \texttt{pnpm install --frozen-lockfile} in \texttt{source/play-pair-rev-\allowbreak frontend/}; then run \texttt{make local} in \texttt{source/play-pair-rev/} to start Postgres, apply migrations, and launch the API (\texttt{127.0.0.1:8080}) and Vite UI (\texttt{127.0.0.1:5173}). To bootstrap a local admin after loading \texttt{.env} (\texttt{set -a; . ./.env; set +a; export DATABASE\_URL="\$\{DATABASE\_URL:-\$TEST\_DATABASE\_URL\}"}), run \texttt{printf '\%s\textbackslash n' '<password>' | go run ./cmd/seed-admin --email admin@local.test --actor bootstrap}. Full manual setup, desktop build, and verification commands are detailed in \texttt{README.md} at the PoC root.
+\end{itemize}
+
+% ==================== Section 2: Authentication & PoW ====================
+\section{Signing In, Registration Codes, and Proof-of-Work}
+
+Accounts are controlled by administrator-issued one-time registration codes and protected against automated abuse by an in-browser SHA-256 Proof-of-Work (PoW) check.
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.80\textwidth,height=5.2cm,keepaspectratio]{screenshots/fig-5-3-auth-bilingual.png}
+  \caption{Sign-Up Screen with One-Time Registration Code Input and Language Switcher}
+  \label{fig:um-auth}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Sign In:} On the \textbf{Sign in} tab, enter your email and password and click \textbf{Sign in}. Your session token stays only in the current browser tab's \texttt{sessionStorage}; your password is never stored client-side.
+  \item \textbf{Create an Account:} Switch to \textbf{Sign up} (Figure~\ref{fig:um-auth}), enter an unused email, a password (12--72 UTF-8 bytes), and one unused registration code from the Assessor Quick Access box (or generated in \texttt{/admin}).
+  \item \textbf{Non-Blocking Proof-of-Work:} Clicking \textbf{Create account} requests a 5-minute challenge and solves it in a background Web Worker (at 16~bits this takes under 0.2\,s). A progress banner lets you keep reading the page or click \textbf{Cancel check} to abort. Once created, sign in on the \textbf{Sign in} tab.
+\end{enumerate}
+
+% ==================== Section 3: Home Hub, Guided Planning & V1 ====================
+\section{Starting a Trip: Home Hub, Guided Chat, and Publishing V1}
+
+After signing in, the \textbf{Home} hub (Figure~\ref{fig:um-home}) gives you three immediate starting points without navigating menus:
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.86\textwidth,height=5.6cm,keepaspectratio]{screenshots/fig-um-home-hub.png}
+  \caption{Home Hub: Quick-Idea Bar, Four Preset Style Pills, Trip Cards, New Chat, and Join a Chat}
+  \label{fig:um-home}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Quick-Idea Bar (\textit{Where to next?}):} Type a destination, duration, or budget directly in the hero box---or click one of the four inspiration pills (\textbf{Weekend getaway}, \textbf{City wandering}, \textbf{Culture and history}, \textbf{Mountains and sea}) to prefill an idea---and submit to launch a guided trip chat.
+  \item \textbf{Action Cards (\textit{New chat} \& \textit{Join a chat}):} Click \textbf{New chat} to open the idea dialog with an editable topic prompt, or paste a friend's invite link/code into \textbf{Join a chat} and click \textbf{View invite}.
+  \item \textbf{My Trips:} Active and published trips appear as cards with \textbf{View trip} links; in the left-hand \textbf{My chats} sidebar, each trip's action menu lets you \textbf{Pin to top} / \textbf{Unpin}, \textbf{Delete trip} (organiser only, removes server state), or \textbf{Leave trip} (collaborators).
+\end{itemize}
+
+\subsection{Single-Question AI Guidance, Draft Recovery, and Chat Map Concierge}
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.86\textwidth,height=5.6cm,keepaspectratio]{screenshots/fig-3-2-guidance-recovery.png}
+  \caption{Single-Question Guidance Card, Explicit Escapes, and Draft Recovery Drawer}
+  \label{fig:um-guidance}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Focused Single-Question Prompts:} Instead of walls of text, Play Pair asks one structured question at a time (\textit{single choice}, \textit{multiple choice}, \textit{date range}, or \textit{confirm}) alongside quick composer shortcuts (\textbf{Keep it relaxed}, \textbf{Add a budget}, \textbf{Add a place}). You can always click \textbf{Generate the plan now} to draft immediately with provisional defaults, or \textbf{Not sure yet --- let AI decide}.
+  \item \textbf{Zero-Loss Draft Recovery:} Your prompt is saved before the AI call runs. If the upstream model times out or the network drops, your unsent message stays inside \textbf{Messages to recover} (Figure~\ref{fig:um-guidance}) with a one-click \textbf{Restore to composer} button.
+  \item \textbf{PlayPair Concierge \textperiodcentered{} English (Chat-to-Map Controls):} Above the composer, click \textbf{Open map} or type inspect-only map commands such as \texttt{"Show day 2 on the map"}, \texttt{"Fit all stops"}, or \texttt{"Show Edinburgh Castle on the map"} to pan and filter the right-hand street map without consuming AI quota or altering your itinerary. When an AI reply mentions a planned stop, a \textbf{View mentioned stop on map} button appears right under that message.
+\end{itemize}
+
+\subsection{Trip Suggestions (Read Receipts) and Publishing V1}
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.86\textwidth,height=5.4cm,keepaspectratio]{screenshots/fig-um-trip-suggestions.png}
+  \caption{Trip Suggestions with Personal Read Receipts (\textit{Unread} / \textit{Mark all as read})}
+  \label{fig:um-suggestions}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Trip Suggestions (Non-Blocking Read Receipts):} Provisional AI assumptions appear under \textbf{Trip suggestions} (Figure~\ref{fig:um-suggestions}) with per-account read badges (\textbf{Unread} / \textbf{Read}) and an unread counter (\texttt{4 unread}) stored locally in your browser's \texttt{localStorage}. As the UI states directly: \textit{``Marking these as read doesn't mean you agree. Unread suggestions won't block publishing.''} Click \textbf{Mark all as read} (which switches to \textbf{All read}) whenever you have reviewed them.
+  \item \textbf{Publishing Baseline V1:} Open \textbf{Plan} to inspect the daily schedule, lodging, budget breakdown, and expandable \textbf{Before you go} checklist (hard constraints, recorded requirements, verified facts, and references). As soon as structural validation reports zero errors (valid dates, non-overlapping times, complete lodging, consistent budget total, valid sources), click \textbf{Publish V1} to lock an immutable baseline snapshot.
+\end{itemize}
+
+% ==================== Section 4: Invitations & Shared Plan ====================
+\section{Inviting Friends and Co-Editing the Shared Plan}
+
+Once V1 is published, the organiser can click \textbf{Invite friends} in the trip header to generate a 7-day-valid, revocable invitation link (stored server-side as a SHA-256 digest).
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.84\textwidth,height=5.4cm,keepaspectratio]{screenshots/fig-um-invite-preview.png}
+  \caption{Unauthenticated Redacted Invitation Preview (\texttt{/invite/:token})}
+  \label{fig:um-invite}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Privacy-Preserving Preview:} Anyone opening an invite URL while signed out sees only the trip header, planned group size, and read-only Baseline V1 itinerary (Figure~\ref{fig:um-invite}). The organiser's private AI chat is permanently excluded.
+  \item \textbf{Explicit Consent to Join:} Signing in never enrols someone silently. After signing in, the invitee reviews the preview and clicks \textbf{Agree and join} to enter the shared workspace.
+  \item \textbf{Shared Plan Editing \& Concurrency Guard:} All members edit the \textbf{Current shared plan} while V1 remains preserved under \textbf{View published plan}. Click \textbf{Edit plan} for direct form editing or \textbf{Edit with AI} for targeted changes. Every save carries your \texttt{baseRevision}; if another member saved first, Play Pair returns \texttt{409 Conflict} with options to \textbf{View latest version}, \textbf{Discard my changes}, or \textbf{Keep editing on the latest version}---never overwriting silently.
+  \item \textbf{One-Way Hard-Constraint Guard:} Shared edits cannot weaken agreed group boundaries: moving the start date earlier, extending the end date later, raising the budget cap, changing currency while a cap exists, or deleting required places or recorded needs is rejected at the server boundary.
+  \item \textbf{Custom Cover Provenance (\textit{Set cover}) \& Export:} Click \textbf{Set cover} on the trip banner (Figure~\ref{fig:um-cover}) to upload a custom cover photo. Choose \textbf{Taken by me} (optional link) or \textbf{Third-party image} (requires \textbf{Source name} and an \texttt{http(s)} \textbf{Original link}) so attribution stays transparent across the group. Click \textbf{Export} in the top header at any time to download the itinerary as Markdown.
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.55\textwidth,height=4.8cm,keepaspectratio]{screenshots/fig-um-set-cover.png}
+  \caption{Trip Cover Editor Enforcing Image Provenance (\textit{Taken by me} vs.\ \textit{Third-party image})}
+  \label{fig:um-cover}
+\end{figure}
+
+% ==================== Section 5: Interactive Map, Places & JourneyFilm ====================
+\section{Interactive Street Map, Places Precision, and Journey Preview}
+
+The right-hand \textbf{Trip tools} panel keeps spatial planning, venue verification, and route playback beside your itinerary without losing context as you switch tabs.
+
+\subsection{Map Tab (\texttt{ConciergeMap}) and Walking Estimator}
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.86\textwidth,height=5.6cm,keepaspectratio]{screenshots/fig-1-2-plan-map-walking.png}
+  \caption{Shared Plan Workbench (Seeded Guangzhou Itinerary) with Detailed AMap Street Tiles, Day Filters, \textit{View whole trip on map}, and Live Walking ETA (\textit{Shamian Island} to \textit{Sacred Heart Cathedral}: 2.2\,km, 30\,min)}
+  \label{fig:um-map-main}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Filter, Fit, Inspect \& Expand:} Use \textbf{All days} or \textbf{Day 1}--\textbf{Day $N$} pills to filter stops, click \textbf{Fit stops} to frame visible pins, click any stop in the map or list to focus it (and show \textbf{View full itinerary}), or click any point on the street map to inspect its coordinates without adding it to the plan. Use the top-right expand icon (\textbf{Expand map} / \textbf{Minimise map}, Figure~\ref{fig:um-map-expanded}) for a full-screen map modal (\texttt{Esc} to close). Your map zoom and selected day stay alive when you switch to other \textbf{Trip tools} tabs. If tiles fail to load within 20\,s, a \textbf{Retry} button recovers without losing your itinerary.
+  \item \textbf{Whole-Trip Playback Launch \& Walking Distance:} Click \textbf{View whole trip on map} directly below the map to launch the full-screen \textbf{JourneyFilm} player. Below it, \textbf{Walking distance} lets you pick two mapped stops (\textbf{From} / \textbf{To}, with a swap button) and click \textbf{Check walking}.
+\end{itemize}
+
+\begin{notebox}{Map Provider Coverage Boundary (Web vs.\ Desktop)}
+\begin{itemize}
+  \item \textbf{Mainland China (Web \texttt{ConciergeMap} \& Walking ETA):} The isolated Web \texttt{ConciergeMap} renderer uses \textbf{AMap JS API v2} (\texttt{lang: 'en'}) together with server-side AMap walking routing, delivering detailed street and building tiles plus live walking distance/ETA across mainland China (demonstrated on the seeded Guangzhou trip).
+  \item \textbf{Outside Mainland China (JourneyFilm \& Desktop App):} Overseas (such as on the seeded Edinburgh trip), AMap renders only coarse landmass outlines at city zoom and does not serve walking ETAs. For non-China itineraries, use \textbf{JourneyFilm} (\textbf{View whole trip on map}, powered by OpenStreetMap/OSRM street routing) on Web or the \textbf{Desktop app} (Leaflet + Esri World Street Map tiles).
+\end{itemize}
+\end{notebox}
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.84\textwidth,height=5.0cm,keepaspectratio]{screenshots/fig-um-concierge-expanded.png}
+  \caption{Expanded \texttt{ConciergeMap} Modal (Seeded Guangzhou Itinerary) Showing Detailed AMap Street Tiles, Day Filter Bar, and Numbered Stop List}
+  \label{fig:um-map-expanded}
+\end{figure}
+
+\subsection{Places Tab: Precision Statuses and Manual Pinning}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.49\textwidth}
+    \centering
+    \uiframe[width=0.96\textwidth,height=5.0cm,keepaspectratio]{screenshots/fig-um-places-precision.png}
+    \caption{Places Tab: Precision Badges \& Click-to-Map}
+    \label{fig:um-places}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.49\textwidth}
+    \centering
+    \uiframe[width=0.96\textwidth,height=5.0cm,keepaspectratio]{screenshots/fig-5-7-journey-preview-ui.png}
+    \caption{\texttt{JourneyFilm}: Animated Street-Map Route Playback on the Guangzhou Itinerary (\texttt{1/2 mapped route legs})}
+    \label{fig:um-preview}
+  \end{subfigure}
+  \caption{Place Location Verification and OSRM/OSM Route Playback}
+  \label{fig:um-places-preview}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Precision Indicators:} Open \textbf{Places} (Figure~\ref{fig:um-places}) to inspect how each stop was resolved: \textbf{City reference}, \textbf{Area reference}, \textbf{Scenic entrance reference}, \textbf{Entrance reference}, \textbf{Manually confirmed}, or \textbf{No map lookup needed} (for generic meals/rests). Clicking any stop name with $\nearrow$ jumps straight to that stop on the \textbf{Map} tab.
+  \item \textbf{Retry Lookup \& Manual Pinning (\textit{Pick location}):} Unresolved or approximate stops offer \textbf{Retry lookup} and \textbf{Pick location}. In \textbf{Pick location}, search global places by name or enter exact decimal \textbf{Latitude} and \textbf{Longitude} and click \textbf{Use coordinates}. Pins persist server-side; if saving fails, an alert keeps your input intact so you can retry.
+\end{itemize}
+
+\subsection{Preview Tab: Map-Linked Journey Playback (\texttt{JourneyFilm})}
+Open \textbf{Preview} and click \textbf{Play map journey} (or \textbf{View whole trip on map} from \textbf{Map}) to step through your trip stop by stop (Figure~\ref{fig:um-preview}).
+\begin{itemize}
+  \item \textbf{Consent-Gated Street Routing:} Before fetching street routes, Play Pair displays an explicit privacy notice: \textit{``Playing this trip can send stop coordinates to the OpenStreetMap routing service, not names or chats.''} Click \textbf{Load routes without playing} or \textbf{Play journey} to load dashed \textbf{Walk} and solid \textbf{Ride} legs via OSRM/OpenStreetMap.
+  \item \textbf{Honest Leg Accounting:} The legend reports the exact ratio of mapped route legs (e.g., \texttt{1/2 mapped route legs}) or explains why no line is drawn (\textit{``First stop of the day''}, \textit{``No single supported travel mode is specified''}, or \textit{``No adjacent pinned stops on the same day''}).
+\end{itemize}
+
+% ==================== Section 6: Shared Negotiation & Version Diff ====================
+\section{Shared Negotiation, Stances, and Version History}
+
+Click \textbf{Negotiation workspace} in the trip header to open \textbf{Shared negotiation} with four tabs: \textbf{AI chat}, \textbf{Discussion}, \textbf{Decisions}, and \textbf{History}.
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.86\textwidth,height=5.2cm,keepaspectratio]{screenshots/fig-3-3-negotiation-stances.png}
+  \caption{Shared Negotiation: Verified Place Candidates, Three-State Stances, and Plan Suggestions}
+  \label{fig:um-negotiation}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{Discussion \& Bounded AI Helpers:} Messages under \textbf{Discussion} never mutate the itinerary automatically. Under \textbf{AI chat}, members can run bounded helpers (\textit{Summarize discussion}, \textit{Answer a question}, \textit{Recommend an itinerary}, \textit{Extract place candidates}) or ask AI to draft a scoped revision suggestion.
+  \item \textbf{Member Requirements (\textit{Decisions}):} Declare advisory \textbf{Soft preferences} or enforced \textbf{Hard requirements} (earliest date, latest date, maximum budget, or required destination). Members can withdraw only their own requirements.
+  \item \textbf{Place Candidates \& Explicit Stances:} Candidates extracted from discussion can be verified against real geocoded venues and voted on with three explicit actions: \textbf{Support}, \textbf{Oppose}, or \textbf{Withdraw position} (Figure~\ref{fig:um-negotiation}). Summaries always list \textbf{Undeclared members} separately so silence is never treated as agreement.
+  \item \textbf{Four-State Plan Suggestions:} A member's \textbf{Plan suggestion} starts privately as \textit{Private \textperiodcentered{} Awaiting your confirmation}, becomes \textit{Public \textperiodcentered{} Pending} once shared with the group, and moves to \textit{Applied} (creating a new shared revision if all active constraints still pass) or \textit{Withdrawn}.
+\end{enumerate}
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.86\textwidth,height=5.2cm,keepaspectratio]{screenshots/fig-3-4-diff-history.png}
+  \caption{History Tab: Field-Level Comparison Across Revisions}
+  \label{fig:um-diff}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Compare \& Lossless Restore (\textit{History}):} Click \textbf{Compare with current} on any past revision (Figure~\ref{fig:um-diff}) to view added, removed, and modified itinerary fields side by side. Clicking \textbf{Restore this version} re-validates that historical snapshot against current hard constraints and appends it as a \textbf{new current revision}, keeping history append-only.
+\end{itemize}
+
+% ==================== Section 7: Inspiration, Notes & Layout ====================
+\section{Trip Inspiration, Personal Tools, and Workspace Layout}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[b]{0.49\textwidth}
+    \centering
+    \uiframe[width=0.96\textwidth,height=5.0cm,keepaspectratio]{screenshots/fig-um-inspiration-tab.png}
+    \caption{Inspiration Tab: Trip Queries, Cited Sources \& Bookmarks}
+    \label{fig:um-inspiration}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.49\textwidth}
+    \centering
+    \uiframe[width=0.96\textwidth,height=5.0cm,keepaspectratio]{screenshots/fig-1-4-notes-weather-expenses.png}
+    \caption{Notes Tab: Scratchpad, Open-Meteo Climate \& Expenses}
+    \label{fig:um-notes}
+  \end{subfigure}
+  \caption{Trip Inspiration, Weather/Climate Reference, and Browser-Local Personal Utilities}
+  \label{fig:um-insp-notes}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Inspiration Tab:} Displays seasonal search shortcuts under \textbf{Search for this trip}, automatically lists \textbf{Sources cited by this trip}, and stores personal bookmarks under \textbf{My saved inspiration} (saved in \texttt{localStorage} on the current browser only; Xiaohongshu titles/covers must be pasted manually because browsers cannot reliably scrape them). Clicking \textbf{Use as edit reference} on any card prefills an AI edit prompt in \textbf{Shared negotiation} asking AI to evaluate it without modifying the plan directly.
+  \item \textbf{Notes Tab (Personal Scratchpad, Weather \& Expenses):}
+    \begin{itemize}
+      \item \textbf{Notes \& reminders:} Autosaved in your browser's \texttt{localStorage} (up to 4,000 characters); other members never see it.
+      \item \textbf{Weather:} Shows 1--10 day live forecasts (MET~Norway + wttr.in rain probability) when trip dates fall within the forecast window, or automatically loads Open-Meteo Archive \textbf{Historical climate reference} temperatures and precipitation for future trip dates (Figure~\ref{fig:um-notes}).
+      \item \textbf{Expenses:} Tracks personal out-of-pocket items in the trip currency on this browser without altering the group's shared budget cap.
+    \end{itemize}
+  \item \textbf{Resizable Workbench \& Layout Reset:} Drag column dividers (or use arrow keys on the WAI-ARIA splitters) to resize \textbf{My chats} and \textbf{Trip tools}, or collapse either panel from the trip header. To restore default widths and open panels, open \textbf{Settings} $\rightarrow$ \textbf{Layout} $\rightarrow$ \textbf{Reset layout}.
+\end{itemize}
+
+% ==================== Section 8: Admin Console ====================
+\section{Administrator Console (\texttt{/admin})}
+
+Accounts with the \texttt{admin} role see a \textbf{Shield} icon in the top bar leading to \url{https://play-pair.iridoporth.top/admin} (Figure~\ref{fig:um-admin}).
+
+\begin{figure}[H]
+  \centering
+  \uiframe[width=0.70\textwidth,height=6.4cm,keepaspectratio]{screenshots/fig-5-4-admin-console.png}
+  \caption{Administrator Console: Registration Codes, AI Usage \& PoW Policy, and Audit Log}
+  \label{fig:um-admin}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Registration Codes:} Filter and review codes with status badges (\textit{Available}, \textit{Used}, \textit{Revoked}, \textit{Expired}), issue new one-time codes via \textbf{Create code}, or invalidate unused codes immediately via \textbf{Revoke}.
+  \item \textbf{AI Usage Settings \& PoW Policy:} Toggle \textbf{Enable AI discussions} (with a confirmation guard before pausing), configure \textbf{Daily discussions per account} and \textbf{Daily discussions across all accounts} (resetting at midnight \texttt{Asia/Shanghai}; \texttt{0} disables AI), bound \textbf{Model calls per discussion} and \textbf{Searches per discussion}, set \textbf{PoW difficulty (bits)} (\texttt{0}--\texttt{64}), and choose \textbf{PoW mode}: \textbf{Turn proof of work off}, \textbf{Registration only}, or \textbf{Registration and AI discussions}.
+  \item \textbf{Audit Log:} Every registration-code creation/revocation, admin promotion, and AI/PoW policy change appends an immutable entry with actor ID, timestamp, and field-level diffs.
+\end{itemize}
+
+% ==================== Section 9: Storage & Boundaries Reference ====================
+\section{Privacy, Storage, and System Boundaries}
+
+For both first-time travellers and assessors verifying data isolation, Table~\ref{tab:um-boundaries} summarises where each piece of data lives and what external boundaries apply.
+
+\begin{table}[H]
+\centering
+\caption{Data Scope, Persistence, and Known System Boundaries}
+\label{tab:um-boundaries}
+\footnotesize
+\begin{tabularx}{\textwidth}{L{3.8cm} L{3.6cm} Y}
+\toprule
+\textbf{Feature / Data} & \textbf{Scope \& Persistence} & \textbf{Key Boundary / Behaviour} \\
+\midrule
+Shared itinerary, requirements, candidates, stances, suggestions, history, uploaded cover & Server PostgreSQL (shared across trip members) & Protected by \texttt{baseRevision} optimistic locking and one-way hard-constraint guards; private V1 chat is never shared. \\
+Auth session token & Browser \texttt{sessionStorage} (per tab) & Password is never stored; closing the tab clears the session. \\
+Trip suggestions read state, Notes, Expenses, Saved inspiration, Layout prefs & Browser \texttt{localStorage} (device-only) & Personal to the current browser/account; never synced to other members. \\
+Interactive street map tiles (\texttt{ConciergeMap}) & Web iframe $\rightarrow$ AMap; Desktop $\rightarrow$ Leaflet/Esri & Web AMap renders detailed streets and buildings across mainland China (coarse outlines overseas); the Desktop app uses Leaflet + Esri World Street Map globally. \\
+Walking distance ETA & Live server $\rightarrow$ AMap & Supports mainland China routes; non-China pairs return a graceful error (use \textbf{JourneyFilm} for global walking routes). \\
+JourneyFilm route legs & Opt-in client $\rightarrow$ OSRM/OSM & Coordinates (never names or chats) are sent only after clicking \textbf{Load routes without playing} or \textbf{Play journey}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Third-Party Acknowledgements and Academic Integrity}
+\begin{itemize}
+  \item \textbf{Open-Source Software \& Libraries:} Built on Go, Gin, PostgreSQL~17, \texttt{goose}, \texttt{sqlc}, \texttt{oapi-codegen}, React~19, TypeScript, Vite, Tauri~v2, Leaflet, Vitest, and Playwright (pinned in \texttt{go.mod} and \texttt{package.json}).
+  \item \textbf{External APIs \& Visual Assets:} Integrates DeepSeek API, AMap JS/Web Services, OpenStreetMap/OSRM routing, Esri World Street Map tiles, MET~Norway, wttr.in, Open-Meteo Archive, and Wikimedia/Pixabay/Pexels. The decorative login/empty-state photo (\texttt{public/assets/friends-outdoors.jpg}) is \textit{``Friends Picnic''} by Helena Lopes (StockSnap/Openverse, CC0~1.0; attribution in \texttt{source/play-pair-rev-\allowbreak frontend/\allowbreak THIRD-PARTY.md}).
+  \item \textbf{Academic Integrity \& AI Disclosure:} System architecture, implementation, integration, and verification are Group~CS10's own work; AI-assisted development and drafting adhered to the University of Aberdeen Academic Integrity guidelines, with all outputs reviewed and verified by group members.
+\end{itemize}
+
+\end{document}

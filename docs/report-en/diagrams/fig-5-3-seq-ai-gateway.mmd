@@ -1,0 +1,29 @@
+sequenceDiagram
+    actor User as "Trip Organiser"
+    participant API as "Protocol Ingress (internal/api)"
+    participant Service as "Planning Core (planning)"
+    participant DB as "PostgreSQL"
+    participant Gateway as "AI & Bounded Search Gateway"
+
+    User->>+API: Submit message & base revision
+    API->>+Service: Verify session, ownership & payload bounds
+    Service->>Service: Acquire AI concurrency semaphore (max 8 slots)
+    Service->>+DB: Verify PoW & lock-reserve daily quota
+    Service->>DB: Check revision, persist user msg & clear confirmations
+    DB-->>-Service: Commit Phase 1 write (user input preserved)
+    Service->>+Gateway: Assemble read-only context & invoke bounded LLM
+    loop Up to 4 reasoning turns / ≤ 3 searches
+        Gateway->>Gateway: Validate search_web query (≤ 128 chars)
+        Gateway-->>Gateway: Return web summary or emit fact-to-confirm
+    end
+    Gateway-->>-Service: Strict JSON decode & source URL rebinding
+    Service->>Service: Bounded normalisation & structural check
+    alt Timeout, malformed JSON, or validation failure
+        Service-->>API: Return error code, revision & saved flag
+        API-->>User: 4xx/5xx (UI preserves input for one-click retry)
+    else Valid reply, guidance, or draft produced
+        Service->>+DB: Persist reply, guidance, or draft at new revision
+        DB-->>-Service: Commit TX & return latest state
+        Service-->>-API: Return updated planning state
+        API-->>-User: 200 OK (render guidance card or draft)
+    end

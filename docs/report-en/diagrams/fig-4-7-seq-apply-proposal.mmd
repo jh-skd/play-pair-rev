@@ -1,0 +1,38 @@
+sequenceDiagram
+    actor Author as "Proposal Author"
+    actor Member as "Trip Member"
+    participant Client as "Client Workbench"
+    participant Boundary as "Ingress & Auth Gate"
+    participant Core as "Negotiation & Shared Core"
+    participant Store as "Persistence Store"
+
+    Author->>+Client: Review private proposal & confirm public
+    Client->>+Boundary: POST /proposals/{id}/confirm
+    Boundary->>+Core: Verify member session & authorship
+    Core->>+Store: Read shared plan & active requirements
+    Store-->>Core: Return baseline snapshot & requirement list
+    Core->>Core: Verify material delta & compute constraint conflicts
+    Core->>Store: Save issue list & transition to pending
+    Store-->>Core: Return updated proposal state
+    Core-->>Boundary: Return public pending proposal
+    Boundary-->>-Client: 200 OK (visible via incremental sync)
+    deactivate Core
+    deactivate Client
+
+    Member->>+Client: Request applying proposal at latest revision
+    Client->>+Boundary: POST /proposals/{id}/apply (baseRevision)
+    Boundary->>+Core: Verify membership permissions
+    Core->>Store: Begin TX with FOR UPDATE row lock on plan & hard reqs
+    Store-->>Core: Deliver locked state
+    Core->>Core: Verify base revision, structural & one-way hard checks
+    alt Stale revision or constraint violation
+        Core-->>Boundary: Rollback & block apply (409 / 422)
+        Boundary-->>Client: Return conflict reason & guide diff refresh
+    else All final checks pass
+        Core->>Store: Atomically append new revision & mark applied
+        Store-->>Core: Commit transaction
+        Core-->>-Boundary: Return new revision number
+        Boundary-->>-Client: 200 OK (refresh to latest plan)
+    end
+    deactivate Store
+    deactivate Client

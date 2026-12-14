@@ -1,0 +1,40 @@
+\input{preamble}
+
+\begin{document}
+
+% ==================== Frontmatter (excluded from 40-60 body page count) ====================
+\pagenumbering{gobble}
+\input{chapters/00-frontmatter}
+
+% ==================== Body Chapters (strictly 40-60 pages, target 48-56) ====================
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+\label{body:start}
+
+\input{chapters/01-introduction}
+\input{chapters/02-requirements}
+\input{chapters/03-use-cases}
+\input{chapters/04-architecture}
+\input{chapters/05-implementation}
+\input{chapters/06-testing}
+\input{chapters/07-conclusion}
+
+\clearpage
+\label{body:end}
+
+% ==================== References and Appendix A (excluded from body page count) ====================
+\bibliographystyle{apalike}
+\bibliography{references}
+\addcontentsline{toc}{chapter}{References}
+
+\appendix
+\renewcommand{\thechapter}{\Alph{chapter}}
+\titleformat{\chapter}[hang]
+  {\normalfont\Large\bfseries\sffamily}
+  {Appendix \thechapter}
+  {1em}
+  {}
+\input{chapters/appendix-a}
+
+\end{document}

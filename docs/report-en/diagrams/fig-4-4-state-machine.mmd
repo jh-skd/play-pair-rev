@@ -1,0 +1,31 @@
+stateDiagram-v2
+    [*] --> DraftPlanning : Create trip (natural-language idea)
+
+    state "Phase 1: Draft Planning (DraftPlanning)" as DraftPlanning {
+        direction LR
+        [*] --> Guiding : Incomplete info
+        Guiding --> Guiding : Single-question guidance / AI clarification
+        Guiding --> DraftReady : Delegate or info complete
+        DraftReady --> Guiding : Follow-up edits
+    }
+
+    DraftPlanning --> BaselineV1 : Publish V1 [no in-flight AI & structurally consistent]
+    note right of BaselineV1 : Baseline V1 is immutable, private chat becomes read-only
+
+    BaselineV1 --> SharedCollaboration : Issue invites & onboard members
+
+    state "Phase 3: Collaborative Evolution Superstate (SharedCollaboration)" as SharedCollaboration {
+        state "Shared Plan Chain (PlanChain)" as PlanChain {
+            [*] --> ActiveRevision : Rev = 1 (V1 origin)
+            ActiveRevision --> ActiveRevision : Direct save / revert<br/>[rev matches && hard constraints pass]
+            ActiveRevision --> ActiveRevision : Apply public proposal<br/>[rev matches &&<br/>one-way hard constraints pass]
+        }
+        --
+        state "Four-State Proposal Flow (PlanProposal)" as ProposalFlow {
+            [*] --> AwaitingConfirmation : Submit or AI draft<br/>(author-only visibility)
+            AwaitingConfirmation --> Pending : Author confirms public<br/>[material delta exists]
+            AwaitingConfirmation --> Withdrawn : Author withdraws
+            Pending --> Applied : Member applies [rev & checks pass]
+            Pending --> Withdrawn : Author withdraws
+        }
+    }
